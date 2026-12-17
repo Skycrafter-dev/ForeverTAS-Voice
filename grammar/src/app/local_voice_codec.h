@@ -28,14 +28,18 @@ std::optional<LocalSearchPlan> DecodeLocalSearchPlan(const QJsonObject &json, QS
 QJsonObject EncodeLocalSearchPrefix(const LocalSearchPrefix &prefix);
 std::optional<LocalSearchPrefix> DecodeLocalSearchPrefix(const QJsonObject &json, QString *error);
 
-// A program step as a module step: {"capability", "args"}. Commands are "voice.<action id>" with
-// EncodeLocalIntent args; setup steps are "setup.box_target", "setup.box_place", "setup.box_size",
-// "setup.input_window" (from_ms/to_ms: the step's seconds rounded to ms exactly as the program
-// runner rounds them) and "setup.condition", with the step's own fields.
+// A program step as a module step: {"capability", "args"}. Commands are "<action id>" with
+// EncodeLocalIntent args; setup steps are "setup.box_target" (no args), "setup.box_place",
+// "setup.box_size" (height_m only when there is one), "setup.input_window" (from_ms/to_ms: the
+// step's seconds rounded to ms exactly as the program runner rounds them) and "setup.condition",
+// with the step's own fields: what the program runner reads.
 QJsonObject EncodeLocalProgramStep(const LocalProgramStep &step);
 std::optional<LocalProgramStep> DecodeLocalProgramStep(const QJsonObject &step, QString *error);
-// "voice.<id>" <-> the catalog action.
+// The capability of a catalog action (its id, e.g. "viewer.seek") and back.
 QString VoiceCapabilityName(LocalAction action);
 std::optional<LocalAction> VoiceCapabilityAction(const QString &capability);
+// Registers this codec as the answer check's decoder of "local_voice_codec/1" arguments
+// (catalog actions and search.apply_plan): every program that checks answers calls it once.
+void RegisterLocalVoiceCodec();
 
 }  // namespace forevertas::app

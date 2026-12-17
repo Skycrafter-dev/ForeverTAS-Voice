@@ -1,6 +1,8 @@
 #include "app/local_voice_codec.h"
 
 #include <QHash>
+
+#include "app/voice_answer_check.h"
 #include <QJsonArray>
 
 #include <climits>
@@ -267,13 +269,26 @@ std::optional<LocalSearchPrefix> DecodeLocalSearchPrefix(const QJsonObject &json
     return p;
 }
 
-QString VoiceCapabilityName(LocalAction action) { return QStringLiteral("voice.") + QString::fromLatin1(LocalActionId(action)); }
+QString VoiceCapabilityName(LocalAction action) { return QString::fromLatin1(LocalActionId(action)); }
 
-std::optional<LocalAction> VoiceCapabilityAction(const QString &capability)
+std::optional<LocalAction> VoiceCapabilityAction(const QString &capability) { return LocalActionFromId(capability); }
+
+namespace {
+QString decodeArgs(const QString &capability, const QJsonObject &args)
 {
-    if (!capability.startsWith(QLatin1String("voice."))) return std::nullopt;
-    return LocalActionFromId(capability.mid(6));
+    QString why;
+    if (capability == QLatin1String("search.apply_plan")) {
+        if (!DecodeLocalSearchPlan(args, &why)) return why.isEmpty() ? QStringLiteral("not a search plan") : why;
+        return {};
+    }
+    const auto intent = DecodeLocalIntent(args, &why);
+    if (!intent) return why.isEmpty() ? QStringLiteral("not a command") : why;
+    if (VoiceCapabilityName(intent->action) != capability) return QStringLiteral("the arguments are for %1").arg(VoiceCapabilityName(intent->action));
+    return {};
 }
+}  // namespace
+
+void RegisterLocalVoiceCodec() { SetVoiceArgsDecoder(QStringLiteral("local_voice_codec/1"), &decodeArgs); }
 
 namespace {
 struct SetupName { const char *kind; const char *capability; };
@@ -292,6 +307,9 @@ QJsonObject EncodeLocalProgramStep(const LocalProgramStep &step)
     for (const SetupName &n : kSetupNames)
         if (step.kind == QLatin1String(n.kind)) capability = QLatin1String(n.capability);
     QJsonObject args = step.fields;
+    if (step.kind == QLatin1String("target")) args = QJsonObject{};  // the program runner reads nothing from it
+    if (step.kind == QLatin1String("box_size") && !args.value(QLatin1String("height_m")).isDouble())
+        args.remove(QStringLiteral("height_m"));  // no height: the runner keeps the box's own
     if (step.kind == QLatin1String("window")) {
         args = QJsonObject{{"from_ms", windowMs(step.fields.value(QLatin1String("from_s")))},
                            {"to_ms", windowMs(step.fields.value(QLatin1String("to_s")))}};

@@ -308,3 +308,50 @@ option's enum value), `predicate` = [integer, integer] (filter kind, operand), `
 | `viewer.step` | view | `integer` (-1, -10, -2) |
 | `viewer.telemetry` | read | — |
 | `viewer.trajectory` | view | `integer` (1) |
+
+## Change (17 Dec, cc-release): the surface is generated from the app; names
+Per the coordinator, the capabilities document lists what the APP can do, not today's catalog:
+- `kind: "member"` (377 now): every public Q_INVOKABLE and writable Q_PROPERTY of 36 controller objects, named
+  `<object>.<member_snake>` (e.g. `search.start_search`, `search.set_modifier_pass_enabled(index, enabled)`,
+  `tabs.branch_tas(tas_id, at_ms, name, new_tab)`, `setups.use(id, tab_index)`, `viewer.set_playback_speed(value)`),
+  argument names/types from Qt metadata (enums with their values), plus `scope` (`tab` = the shown tab's object,
+  `app`) and `returns` for reads. New controller methods appear by themselves (unclassified ones are `review`).
+- `kind: "action"` (133): today's voice actions, renamed `voice.<id>` (e.g. `voice.viewer.seek`), because several
+  plain ids now collide with member names (`setups.use`, `search.evaluate_base`, ...). Recipes may keep calling them
+  while they move onto members.
+- `kind: "setup"` (5): unchanged (`setup.box_place` ...).
+- New top-level keys: `objects` (name, class, scope), `excluded` (254 entries with reasons: on-screen items, window
+  plumbing, internal bookkeeping, files/folders, structured or object arguments, network sharing, live driving input,
+  consent-only), `context` now also lists every readable simple property as `<object>.<property_snake>` (366 values).
+Capability names now match `^[a-z_]+(\.[a-z_0-9]+)+$` (dots in `voice.*`). Arguments of `voice.*` stay `args_pending`
+until Appendix A.
+
+## Change 2 (19:5x, cc-voice): the decision cascade lives in the module
+- Request adds: `"mode": "typed"|"speech"`, `"confidence": number|null` (calibrated engine confidence; null = none),
+  `"native_final": bool`, `"stable": bool` (repeated native partial = final), `"preview_staged": bool` (a composed-search
+  preview is staged in the app). `final=false` = live partial: the module returns kind `none` plus `"prefix"`.
+- Response adds: `"uncertain": true` on a program the user must confirm (the app shows a one-option card when the program
+  validates against the current state, else puts the transcript back in the box); `"status_hint": "blocked"|"invalid"`
+  on refuse; `"prefix"` (search prefix for the live preview, codec JSON) on partials.
+- Interface-1 args are the lossless codec JSON (cc-engine's local_voice_codec) of today's objects: commands = LocalIntent,
+  `search.apply_plan` = LocalSearchPlan, `setup.*` = program steps. The app decodes and runs today's execution functions.
+- The N-best path is not part of 0.5.0 (mse has no alternatives); `alternatives` in the request stays optional and unused.
+
+## Change 3 (21:2x, cc-voice): N-best alternatives and live binding (mse 1.0.2) — replaces Change 2's last line
+- Request: `"alternatives": [{"text", "logprob" (total), "tokens": [{"text","logprob"}]}]` on finals only, `[0]` = the
+  final, at most 4, filled by the app from mse's N-best (cc-engine 8a6c579). Plus, optional,
+  `"bindings": [{"intent": <codec intent>, "bound": <codec intent> | null}]` (see below).
+- The card logic is the module's: today's RankHypotheses (consensus / disagreement / unsupported), InspectBeamChoices (the
+  card's options, numbers, unavailable readings, top grounded, withdrawal, navigation), the native witness, and the voice
+  answer to a card (`pending` -> ResolveChoiceAnswer with today's confidence gates).
+- Live binding stays in the app (the module cannot see the run): when the module's loops need to know whether a reading
+  binds now, it answers `{"kind": "bind", "intents": [<codec intent>, ...]}`. The app decodes each intent, binds it to the
+  live state with its own function, appends `{"intent", "bound"}` (`bound` = the bound intent in the codec, `null` = does
+  not bind) to the request's `bindings` and calls `fv_understand` again with that request, in the same turn (the state must
+  not move between rounds). At most 4 rounds; a 5th `bind` = no action (logged). The module asks again only for intents it
+  has not been given; intents compare by the whole codec object.
+- The final answer is one of the usual kinds: a program (consensus, or beam navigation = the top reading's text through
+  the cascade), a clarify with options = the card (each option: text, numbers, program; `allow_default`; message
+  "Which number?" / "Which command?"), or refuse/none with today's reason. Choosing an option (click or voice) re-binds
+  that option's intent the same way before it runs.
+- Golden rows for this path carry the complete final `bindings` list, so the module is checked without a run.
