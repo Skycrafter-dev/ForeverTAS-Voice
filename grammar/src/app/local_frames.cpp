@@ -685,7 +685,7 @@ QString StripDiscourse(const QString &spoken) {
         t.replace(ackTail, QString());
         // Polite tails: "... at your earliest convenience", "..., ta", "... if you could".
         static const QRegularExpression politeTail(QStringLiteral(
-            R"((?<![a-z0-9'])\s*[,;]?\s*\b(?:for me|for us|at your earliest convenience|when you (?:get|have) a (?:chance|moment|sec|second)|if you (?:could|would|can|don't mind|do not mind|please)|if possible|please|ta|cheers|thanks|thank you|thx|ty)\s*[.?!]*$)"),
+            R"((?<![a-z0-9'])\s*[,;]?\s*\b(?:for now|for the moment|for a moment|for me|for us|at your earliest convenience|when you (?:get|have) a (?:chance|moment|sec|second)|if you (?:could|would|can|don't mind|do not mind|please)|if possible|please|ta|cheers|thanks|thank you|thx|ty)\s*[.?!]*$)"),
             QRegularExpression::CaseInsensitiveOption);
         if (const auto m = politeTail.match(t); m.hasMatch() && m.capturedStart() > 0 && !unsafe.match(m.captured(0)).hasMatch())
             t = t.left(m.capturedStart()).trimmed();

@@ -2069,7 +2069,7 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // Trailing off ("Go to checkpoint...") is still thinking.
     if(raw.contains(QLatin1String("...")) || raw.contains(QChar(0x2026))) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     // A request that stops on a connector is unfinished ("enable passes 2 to").
-    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|is|are|about|my|your|our|its|than)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|about|my|your|our|its|than)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression question(R"(^(?:what|where|which|how|who|when)\b|\?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(dangling.match(raw.trimmed()).hasMatch() && !question.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     static const QRegularExpression politeStart(R"(^(?:would you|could you|can you|please |(?:okay|ok|well|um|uh)[, ]|i(?:'d| would) like (?:you )?to |i (?:need|want) (?:you )?to |let's ))",QRegularExpression::CaseInsensitiveOption);
