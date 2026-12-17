@@ -12,7 +12,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_time_ms",
+            "name": "app.viewer.set_time_ms",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -29,7 +29,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_current_tick",
+            "name": "app.viewer.set_current_tick",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -46,7 +46,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_selected_run_id",
+            "name": "app.viewer.set_selected_run_id",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -63,7 +63,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_simulation_horizon_ms",
+            "name": "app.viewer.set_simulation_horizon_ms",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -80,7 +80,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_take_over_on_input",
+            "name": "app.viewer.set_take_over_on_input",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -97,7 +97,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_playback_speed",
+            "name": "app.viewer.set_playback_speed",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -114,7 +114,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_savestate_count",
+            "name": "app.viewer.set_savestate_count",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -126,7 +126,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.slower",
+            "name": "app.viewer.slower",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -138,7 +138,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.faster",
+            "name": "app.viewer.faster",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -155,7 +155,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.step_tick",
+            "name": "app.viewer.step_tick",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -167,24 +167,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.restart_run",
-            "reviewed": true,
-            "safety": "view",
-            "scope": "tab",
-            "undo": "none"
-        },
-        {
-            "args": [
-                {
-                    "name": "id",
-                    "required": true,
-                    "type": "string"
-                }
-            ],
-            "context": [
-            ],
-            "kind": "member",
-            "name": "viewer.watch_attempt",
+            "name": "app.viewer.restart_run",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -201,7 +184,24 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.attempt_script",
+            "name": "app.viewer.watch_attempt",
+            "reviewed": true,
+            "safety": "view",
+            "scope": "tab",
+            "undo": "none"
+        },
+        {
+            "args": [
+                {
+                    "name": "id",
+                    "required": true,
+                    "type": "string"
+                }
+            ],
+            "context": [
+            ],
+            "kind": "member",
+            "name": "app.viewer.attempt_script",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -219,7 +219,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.save_state",
+            "name": "app.viewer.save_state",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -236,7 +236,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.load_state",
+            "name": "app.viewer.load_state",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -253,7 +253,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_camera_preset",
+            "name": "app.viewer.set_camera_preset",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -270,7 +270,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_telemetry_script",
+            "name": "app.viewer.set_telemetry_script",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -282,7 +282,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.play",
+            "name": "app.viewer.play",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -294,7 +294,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.pause",
+            "name": "app.viewer.pause",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -306,7 +306,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.toggle_playback",
+            "name": "app.viewer.toggle_playback",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -323,7 +323,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.go_to",
+            "name": "app.viewer.go_to",
             "returns": "QString",
             "reviewed": true,
             "safety": "view",
@@ -341,7 +341,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.seek_and_remember",
+            "name": "app.viewer.seek_and_remember",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -353,7 +353,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.previous_jump_or_rewind",
+            "name": "app.viewer.previous_jump_or_rewind",
             "returns": "qlonglong",
             "reviewed": true,
             "safety": "view",
@@ -366,7 +366,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.jump_to_start",
+            "name": "app.viewer.jump_to_start",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -378,7 +378,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.jump_to_end",
+            "name": "app.viewer.jump_to_end",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -390,7 +390,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.start_manual_drive",
+            "name": "app.viewer.start_manual_drive",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -402,7 +402,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.stop_manual_drive",
+            "name": "app.viewer.stop_manual_drive",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -414,7 +414,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.give_up_manual_drive",
+            "name": "app.viewer.give_up_manual_drive",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -427,7 +427,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.respawn_manual_drive",
+            "name": "app.viewer.respawn_manual_drive",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -440,7 +440,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.start_simulation_debugger",
+            "name": "app.viewer.start_simulation_debugger",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -453,7 +453,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.stop_simulation_debugger",
+            "name": "app.viewer.stop_simulation_debugger",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -465,7 +465,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.loaded_map_key",
+            "name": "app.viewer.loaded_map_key",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -483,7 +483,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.run_outline",
+            "name": "app.viewer.run_outline",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -501,7 +501,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.run_input_script",
+            "name": "app.viewer.run_input_script",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -514,7 +514,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.current_input_script",
+            "name": "app.viewer.current_input_script",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -532,7 +532,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.has_trajectory_for_run",
+            "name": "app.viewer.has_trajectory_for_run",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -550,7 +550,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.trajectory_visible_for_run",
+            "name": "app.viewer.trajectory_visible_for_run",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -573,7 +573,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.set_trajectory_visible_for_run",
+            "name": "app.viewer.set_trajectory_visible_for_run",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -585,7 +585,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.has_preview_trajectories",
+            "name": "app.viewer.has_preview_trajectories",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -598,7 +598,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.remove_comparison",
+            "name": "app.viewer.remove_comparison",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -610,7 +610,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.comparison_name",
+            "name": "app.viewer.comparison_name",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -623,7 +623,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.comparison_loading",
+            "name": "app.viewer.comparison_loading",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -636,7 +636,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.focus_input_preview",
+            "name": "app.viewer.focus_input_preview",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -648,7 +648,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.show_input_preview",
+            "name": "app.viewer.show_input_preview",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -665,7 +665,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.selected_run_position_at",
+            "name": "app.viewer.selected_run_position_at",
             "returns": "QVector3D",
             "reviewed": true,
             "safety": "read",
@@ -683,7 +683,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.telemetry_script_error",
+            "name": "app.viewer.telemetry_script_error",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -696,7 +696,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.selected_run_time_span",
+            "name": "app.viewer.selected_run_time_span",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -714,7 +714,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.selected_run_sample_at",
+            "name": "app.viewer.selected_run_sample_at",
             "returns": "QVariant",
             "reviewed": true,
             "safety": "read",
@@ -737,7 +737,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.selected_run_samples",
+            "name": "app.viewer.selected_run_samples",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -750,7 +750,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.selected_run_finish_time",
+            "name": "app.viewer.selected_run_finish_time",
             "returns": "double",
             "reviewed": true,
             "safety": "read",
@@ -768,7 +768,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "viewer.condition_preview",
+            "name": "app.viewer.condition_preview",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -787,7 +787,7 @@
                 "viewer.wireframe_shown"
             ],
             "kind": "member",
-            "name": "viewer.set_wireframe_shown",
+            "name": "app.viewer.set_wireframe_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -805,7 +805,7 @@
                 "viewer.stadium_sphere_shown"
             ],
             "kind": "member",
-            "name": "viewer.set_stadium_sphere_shown",
+            "name": "app.viewer.set_stadium_sphere_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -822,7 +822,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "race.set_savestates",
+            "name": "app.race.set_savestates",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -834,7 +834,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "race.reset_all",
+            "name": "app.race.reset_all",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -851,7 +851,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "race.key_text",
+            "name": "app.race.key_text",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -869,7 +869,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "race.go_to",
+            "name": "app.race.go_to",
             "returns": "QString",
             "reviewed": true,
             "safety": "view",
@@ -887,7 +887,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layers.toggle_group",
+            "name": "app.layers.toggle_group",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -905,7 +905,7 @@
                 "layers.selected_layer_id"
             ],
             "kind": "member",
-            "name": "layers.set_selected_layer_id",
+            "name": "app.layers.set_selected_layer_id",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -927,7 +927,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.set_text",
+            "name": "app.whiteboard.set_text",
             "returns": "bool",
             "reviewed": true,
             "safety": "undoable",
@@ -945,7 +945,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.select_item",
+            "name": "app.whiteboard.select_item",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -958,7 +958,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.clear_selection",
+            "name": "app.whiteboard.clear_selection",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -980,7 +980,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.move_selected",
+            "name": "app.whiteboard.move_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "undoable",
@@ -1003,7 +1003,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.resize_selected",
+            "name": "app.whiteboard.resize_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "undoable",
@@ -1016,7 +1016,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.remove_selected",
+            "name": "app.whiteboard.remove_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "undoable",
@@ -1034,7 +1034,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.pick_up_board",
+            "name": "app.whiteboard.pick_up_board",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1052,7 +1052,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.select_board",
+            "name": "app.whiteboard.select_board",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1075,7 +1075,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.set_board_visible",
+            "name": "app.whiteboard.set_board_visible",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1093,7 +1093,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "whiteboard.remove_board",
+            "name": "app.whiteboard.remove_board",
             "returns": "bool",
             "reviewed": true,
             "safety": "undoable",
@@ -1112,7 +1112,7 @@
                 "whiteboard.active"
             ],
             "kind": "member",
-            "name": "whiteboard.set_active",
+            "name": "app.whiteboard.set_active",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1130,7 +1130,7 @@
                 "whiteboard.tool"
             ],
             "kind": "member",
-            "name": "whiteboard.set_tool",
+            "name": "app.whiteboard.set_tool",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1148,7 +1148,7 @@
                 "whiteboard.size"
             ],
             "kind": "member",
-            "name": "whiteboard.set_size",
+            "name": "app.whiteboard.set_size",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1165,7 +1165,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.pin_watch",
+            "name": "app.debugger.pin_watch",
             "returns": "QString",
             "reviewed": true,
             "safety": "view",
@@ -1183,7 +1183,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.unpin_watch",
+            "name": "app.debugger.unpin_watch",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1205,7 +1205,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.update_line",
+            "name": "app.debugger.update_line",
             "returns": "bool",
             "reviewed": true,
             "safety": "undoable",
@@ -1223,7 +1223,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.insert_line_after",
+            "name": "app.debugger.insert_line_after",
             "returns": "int",
             "reviewed": true,
             "safety": "undoable",
@@ -1241,7 +1241,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.delete_line",
+            "name": "app.debugger.delete_line",
             "returns": "bool",
             "reviewed": true,
             "safety": "undoable",
@@ -1254,7 +1254,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.clear_debug_output",
+            "name": "app.debugger.clear_debug_output",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1271,7 +1271,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.open_debug_output",
+            "name": "app.debugger.open_debug_output",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1284,7 +1284,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.reset_edits",
+            "name": "app.debugger.reset_edits",
             "reviewed": true,
             "safety": "undoable",
             "scope": "tab",
@@ -1296,7 +1296,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.step_substep",
+            "name": "app.debugger.step_substep",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1309,7 +1309,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.step_source_line",
+            "name": "app.debugger.step_source_line",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1322,7 +1322,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "debugger.step_tick",
+            "name": "app.debugger.step_tick",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1335,7 +1335,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "video.choose_output",
+            "name": "app.video.choose_output",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1348,7 +1348,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "video.start",
+            "name": "app.video.start",
             "returns": "bool",
             "reviewed": true,
             "safety": "create",
@@ -1361,7 +1361,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "video.abort",
+            "name": "app.video.abort",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1373,7 +1373,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "video.show_finished",
+            "name": "app.video.show_finished",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1391,7 +1391,7 @@
                 "video.camera"
             ],
             "kind": "member",
-            "name": "video.set_camera",
+            "name": "app.video.set_camera",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1409,7 +1409,7 @@
                 "video.video_width"
             ],
             "kind": "member",
-            "name": "video.set_video_width",
+            "name": "app.video.set_video_width",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1427,7 +1427,7 @@
                 "video.video_height"
             ],
             "kind": "member",
-            "name": "video.set_video_height",
+            "name": "app.video.set_video_height",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1445,7 +1445,7 @@
                 "video.frames_per_second"
             ],
             "kind": "member",
-            "name": "video.set_frames_per_second",
+            "name": "app.video.set_frames_per_second",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1463,7 +1463,7 @@
                 "video.format"
             ],
             "kind": "member",
-            "name": "video.set_format",
+            "name": "app.video.set_format",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1480,7 +1480,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_base_input_script",
+            "name": "app.search.set_base_input_script",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1497,7 +1497,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_simulation_backend_id",
+            "name": "app.search.set_simulation_backend_id",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1514,7 +1514,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_search_device_ids",
+            "name": "app.search.set_search_device_ids",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1536,7 +1536,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_device_used",
+            "name": "app.search.set_device_used",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1553,7 +1553,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_cpu_reference",
+            "name": "app.search.set_cpu_reference",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1570,7 +1570,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_simulation_horizon_ms",
+            "name": "app.search.set_simulation_horizon_ms",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1587,7 +1587,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_preview_extent_ms",
+            "name": "app.search.set_preview_extent_ms",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1604,7 +1604,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_preview_extent_after_inputs",
+            "name": "app.search.set_preview_extent_after_inputs",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1621,7 +1621,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_preview_extent_after_ms",
+            "name": "app.search.set_preview_extent_after_ms",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1638,7 +1638,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_condition_script",
+            "name": "app.search.set_condition_script",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1655,7 +1655,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_approximate_physics",
+            "name": "app.search.set_approximate_physics",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1672,7 +1672,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_approximate_tolerance",
+            "name": "app.search.set_approximate_tolerance",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1689,7 +1689,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_randomize_seeds_on_start",
+            "name": "app.search.set_randomize_seeds_on_start",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1706,7 +1706,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_time_enabled",
+            "name": "app.search.set_auto_restart_time_enabled",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1723,7 +1723,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_duration",
+            "name": "app.search.set_auto_restart_duration",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1740,7 +1740,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_attempts_enabled",
+            "name": "app.search.set_auto_restart_attempts_enabled",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1757,7 +1757,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_attempts",
+            "name": "app.search.set_auto_restart_attempts",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1774,7 +1774,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_stall_enabled",
+            "name": "app.search.set_auto_restart_stall_enabled",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1791,7 +1791,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_stall",
+            "name": "app.search.set_auto_restart_stall",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1808,7 +1808,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_goal_enabled",
+            "name": "app.search.set_auto_restart_goal_enabled",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1825,7 +1825,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_goal_column",
+            "name": "app.search.set_auto_restart_goal_column",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1842,7 +1842,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_goal",
+            "name": "app.search.set_auto_restart_goal",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1859,7 +1859,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_auto_restart_from_first_valid",
+            "name": "app.search.set_auto_restart_from_first_valid",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1876,7 +1876,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_search_algorithm_id",
+            "name": "app.search.set_search_algorithm_id",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1893,7 +1893,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_evaluation_target_id",
+            "name": "app.search.set_evaluation_target_id",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1905,7 +1905,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.browse_for_replay",
+            "name": "app.search.browse_for_replay",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -1918,7 +1918,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.choose_replay_file",
+            "name": "app.search.choose_replay_file",
             "returns": "QString",
             "reviewed": true,
             "safety": "view",
@@ -1931,7 +1931,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.choose_comparison_replay",
+            "name": "app.search.choose_comparison_replay",
             "returns": "QString",
             "reviewed": true,
             "safety": "view",
@@ -1944,7 +1944,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.extend_simulation_horizon",
+            "name": "app.search.extend_simulation_horizon",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -1957,7 +1957,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.preview_base_inputs",
+            "name": "app.search.preview_base_inputs",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -1969,7 +1969,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.evaluation_start_ms",
+            "name": "app.search.evaluation_start_ms",
             "returns": "double",
             "reviewed": true,
             "safety": "read",
@@ -1982,7 +1982,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.extract_replay_inputs",
+            "name": "app.search.extract_replay_inputs",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -1994,7 +1994,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.undo_base_input_script",
+            "name": "app.search.undo_base_input_script",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2007,7 +2007,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.reload_setup",
+            "name": "app.search.reload_setup",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2029,7 +2029,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_search_algorithm_setting",
+            "name": "app.search.set_search_algorithm_setting",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2046,7 +2046,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.add_modifier_pass",
+            "name": "app.search.add_modifier_pass",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2063,7 +2063,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.remove_modifier_pass",
+            "name": "app.search.remove_modifier_pass",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2085,7 +2085,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.move_modifier_pass",
+            "name": "app.search.move_modifier_pass",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2107,7 +2107,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_modifier_pass_id",
+            "name": "app.search.set_modifier_pass_id",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2129,7 +2129,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_modifier_pass_enabled",
+            "name": "app.search.set_modifier_pass_enabled",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2156,7 +2156,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_modifier_pass_setting",
+            "name": "app.search.set_modifier_pass_setting",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2173,7 +2173,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.window_chain",
+            "name": "app.search.window_chain",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -2201,7 +2201,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_window_chain",
+            "name": "app.search.set_window_chain",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2223,7 +2223,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.set_evaluation_target_setting",
+            "name": "app.search.set_evaluation_target_setting",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2235,7 +2235,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.focus_selected_cuboid",
+            "name": "app.search.focus_selected_cuboid",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2247,7 +2247,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.focus_selected_custom_volume",
+            "name": "app.search.focus_selected_custom_volume",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2259,7 +2259,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.focus_selected_pose_target",
+            "name": "app.search.focus_selected_pose_target",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2271,7 +2271,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.start_search",
+            "name": "app.search.start_search",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2283,7 +2283,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.restart_goal_columns",
+            "name": "app.search.restart_goal_columns",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -2296,7 +2296,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.open_results_folder",
+            "name": "app.search.open_results_folder",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2313,7 +2313,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.result_file_name_example",
+            "name": "app.search.result_file_name_example",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -2326,7 +2326,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.evaluate_base",
+            "name": "app.search.evaluate_base",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2338,7 +2338,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.cancel_base_evaluation",
+            "name": "app.search.cancel_base_evaluation",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2350,7 +2350,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.stop_search",
+            "name": "app.search.stop_search",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2362,7 +2362,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.list_sessions",
+            "name": "app.search.list_sessions",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2379,7 +2379,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.select_session",
+            "name": "app.search.select_session",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2396,7 +2396,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.select_cycle",
+            "name": "app.search.select_cycle",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2413,7 +2413,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.change_cycle_page",
+            "name": "app.search.change_cycle_page",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2430,7 +2430,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.edit_target_trigger",
+            "name": "app.search.edit_target_trigger",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2452,7 +2452,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.edit_trigger",
+            "name": "app.search.edit_trigger",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2479,7 +2479,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.rename_trigger",
+            "name": "app.search.rename_trigger",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2502,7 +2502,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.remove_trigger",
+            "name": "app.search.remove_trigger",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2525,7 +2525,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "search.choose_trigger",
+            "name": "app.search.choose_trigger",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -2542,7 +2542,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "results.sort_by",
+            "name": "app.results.sort_by",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2560,7 +2560,7 @@
                 "results.sort_column"
             ],
             "kind": "member",
-            "name": "results.set_sort_column",
+            "name": "app.results.set_sort_column",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2578,7 +2578,7 @@
                 "results.sort_ascending"
             ],
             "kind": "member",
-            "name": "results.set_sort_ascending",
+            "name": "app.results.set_sort_ascending",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -2595,7 +2595,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.edit_target",
+            "name": "app.volume_target.edit_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -2628,7 +2628,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.add_target",
+            "name": "app.volume_target.add_target",
             "returns": "int",
             "reviewed": true,
             "safety": "review",
@@ -2641,7 +2641,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.duplicate_selected",
+            "name": "app.volume_target.duplicate_selected",
             "returns": "int",
             "reviewed": true,
             "safety": "review",
@@ -2659,7 +2659,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.remove_target",
+            "name": "app.volume_target.remove_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2677,7 +2677,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.select_target",
+            "name": "app.volume_target.select_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -2700,7 +2700,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.set_name",
+            "name": "app.volume_target.set_name",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2723,7 +2723,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.set_plane",
+            "name": "app.volume_target.set_plane",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2751,7 +2751,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.set_origin_component",
+            "name": "app.volume_target.set_origin_component",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2774,7 +2774,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.set_depth",
+            "name": "app.volume_target.set_depth",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2807,7 +2807,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.set_vertex",
+            "name": "app.volume_target.set_vertex",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2840,7 +2840,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.set_vertex_world",
+            "name": "app.volume_target.set_vertex_world",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2868,7 +2868,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.add_vertex_world",
+            "name": "app.volume_target.add_vertex_world",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2891,7 +2891,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.remove_vertex",
+            "name": "app.volume_target.remove_vertex",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2919,7 +2919,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.translate_selected",
+            "name": "app.volume_target.translate_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2947,7 +2947,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.move_selected_to",
+            "name": "app.volume_target.move_selected_to",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2965,7 +2965,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "volume_target.resize_depth_selected",
+            "name": "app.volume_target.resize_depth_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -2983,7 +2983,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.edit_target",
+            "name": "app.pose_target.edit_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -2996,7 +2996,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.duplicate_selected",
+            "name": "app.pose_target.duplicate_selected",
             "returns": "int",
             "reviewed": true,
             "safety": "review",
@@ -3014,7 +3014,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.remove_target",
+            "name": "app.pose_target.remove_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3032,7 +3032,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.select_target",
+            "name": "app.pose_target.select_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -3055,7 +3055,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.set_name",
+            "name": "app.pose_target.set_name",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3083,7 +3083,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.set_position_component",
+            "name": "app.pose_target.set_position_component",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3111,7 +3111,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.set_rotation_component",
+            "name": "app.pose_target.set_rotation_component",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3139,7 +3139,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.translate_selected",
+            "name": "app.pose_target.translate_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3167,7 +3167,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.move_selected_position_to",
+            "name": "app.pose_target.move_selected_position_to",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3190,7 +3190,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.rotate_selected",
+            "name": "app.pose_target.rotate_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3208,7 +3208,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.keep_wheel_on_point",
+            "name": "app.pose_target.keep_wheel_on_point",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3236,7 +3236,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "pose_target.set_wheel_point_component",
+            "name": "app.pose_target.set_wheel_point_component",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3254,7 +3254,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.edit_target",
+            "name": "app.box_targets.edit_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -3282,7 +3282,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.add_target",
+            "name": "app.box_targets.add_target",
             "returns": "int",
             "reviewed": true,
             "safety": "review",
@@ -3295,7 +3295,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.duplicate_selected",
+            "name": "app.box_targets.duplicate_selected",
             "returns": "int",
             "reviewed": true,
             "safety": "review",
@@ -3313,7 +3313,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.remove_target",
+            "name": "app.box_targets.remove_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3331,7 +3331,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.select_target",
+            "name": "app.box_targets.select_target",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -3354,7 +3354,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.set_name",
+            "name": "app.box_targets.set_name",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3382,7 +3382,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.set_center_component",
+            "name": "app.box_targets.set_center_component",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3410,7 +3410,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.set_size_component",
+            "name": "app.box_targets.set_size_component",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3438,7 +3438,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.translate_selected",
+            "name": "app.box_targets.translate_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3466,7 +3466,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.move_selected_to",
+            "name": "app.box_targets.move_selected_to",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3489,7 +3489,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "box_targets.resize_selected",
+            "name": "app.box_targets.resize_selected",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3508,7 +3508,7 @@
                 "attempts.enabled"
             ],
             "kind": "member",
-            "name": "attempts.set_enabled",
+            "name": "app.attempts.set_enabled",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -3520,7 +3520,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "edits.undo",
+            "name": "app.edits.undo",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3533,7 +3533,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "edits.redo",
+            "name": "app.edits.redo",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3546,7 +3546,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tab.load_map",
+            "name": "app.tab.load_map",
             "reviewed": true,
             "safety": "view",
             "scope": "tab",
@@ -3564,7 +3564,7 @@
                 "tas.name"
             ],
             "kind": "member",
-            "name": "tas.set_name",
+            "name": "app.tas.set_name",
             "reviewed": true,
             "safety": "review",
             "scope": "tab",
@@ -3581,7 +3581,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.index_of",
+            "name": "app.tabs.index_of",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -3594,7 +3594,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.new_tab",
+            "name": "app.tabs.new_tab",
             "returns": "int",
             "reviewed": true,
             "safety": "create",
@@ -3612,7 +3612,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.duplicate_tab",
+            "name": "app.tabs.duplicate_tab",
             "returns": "int",
             "reviewed": true,
             "safety": "create",
@@ -3630,7 +3630,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.close_tab",
+            "name": "app.tabs.close_tab",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -3652,7 +3652,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.move_tab",
+            "name": "app.tabs.move_tab",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -3674,7 +3674,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.rename_tab",
+            "name": "app.tabs.rename_tab",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -3686,7 +3686,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.next_tab",
+            "name": "app.tabs.next_tab",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -3698,7 +3698,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.previous_tab",
+            "name": "app.tabs.previous_tab",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -3715,7 +3715,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.save_setup_to_tas",
+            "name": "app.tabs.save_setup_to_tas",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3738,7 +3738,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.open_tas",
+            "name": "app.tabs.open_tas",
             "returns": "int",
             "reviewed": true,
             "safety": "create",
@@ -3766,7 +3766,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.new_tas_from_start",
+            "name": "app.tabs.new_tas_from_start",
             "returns": "QString",
             "reviewed": true,
             "safety": "create",
@@ -3799,7 +3799,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.branch_tas",
+            "name": "app.tabs.branch_tas",
             "returns": "QString",
             "reviewed": true,
             "safety": "create",
@@ -3822,7 +3822,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.rename_tas",
+            "name": "app.tabs.rename_tas",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3845,7 +3845,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.free_tas_name",
+            "name": "app.tabs.free_tas_name",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -3863,7 +3863,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.delete_tas",
+            "name": "app.tabs.delete_tas",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3881,7 +3881,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.tabs_of_tas",
+            "name": "app.tabs.tabs_of_tas",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -3904,7 +3904,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.history_sessions",
+            "name": "app.tabs.history_sessions",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -3927,7 +3927,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.tas_base_at",
+            "name": "app.tabs.tas_base_at",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -3950,7 +3950,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.restore_tas_revision",
+            "name": "app.tabs.restore_tas_revision",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -3963,7 +3963,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "tabs.same_map_tabs",
+            "name": "app.tabs.same_map_tabs",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -3982,7 +3982,7 @@
                 "tabs.current_index"
             ],
             "kind": "member",
-            "name": "tabs.set_current_index",
+            "name": "app.tabs.set_current_index",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -3999,7 +3999,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.is_open",
+            "name": "app.layout.is_open",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -4022,7 +4022,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.set_open",
+            "name": "app.layout.set_open",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4039,7 +4039,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.is_shown",
+            "name": "app.layout.is_shown",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -4057,7 +4057,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.group_of",
+            "name": "app.layout.group_of",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -4075,7 +4075,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.is_floating",
+            "name": "app.layout.is_floating",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -4093,7 +4093,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.is_collapsed",
+            "name": "app.layout.is_collapsed",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -4111,7 +4111,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.header_shown",
+            "name": "app.layout.header_shown",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -4134,7 +4134,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.set_header_shown",
+            "name": "app.layout.set_header_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4146,7 +4146,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.reset_layout",
+            "name": "app.layout.reset_layout",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4168,7 +4168,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.set_current",
+            "name": "app.layout.set_current",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4195,7 +4195,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.move_tab",
+            "name": "app.layout.move_tab",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4217,7 +4217,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.set_ratio",
+            "name": "app.layout.set_ratio",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4234,7 +4234,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.raise",
+            "name": "app.layout.raise",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4256,7 +4256,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.set_collapsed",
+            "name": "app.layout.set_collapsed",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4278,7 +4278,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.set_group_style",
+            "name": "app.layout.set_group_style",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4305,7 +4305,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.set_section_expanded",
+            "name": "app.layout.set_section_expanded",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4322,7 +4322,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.collapse_sections",
+            "name": "app.layout.collapse_sections",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4344,7 +4344,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.move_panel_to",
+            "name": "app.layout.move_panel_to",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4361,7 +4361,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.split_panel",
+            "name": "app.layout.split_panel",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4378,7 +4378,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.toggle_floating",
+            "name": "app.layout.toggle_floating",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4390,7 +4390,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "layout.dock_floating",
+            "name": "app.layout.dock_floating",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4408,7 +4408,7 @@
                 "layout.hide_all"
             ],
             "kind": "member",
-            "name": "layout.set_hide_all",
+            "name": "app.layout.set_hide_all",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4426,7 +4426,7 @@
                 "layout.shown"
             ],
             "kind": "member",
-            "name": "layout.set_shown",
+            "name": "app.layout.set_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4443,7 +4443,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_cpu_worker_count",
+            "name": "app.preferences.set_cpu_worker_count",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4460,7 +4460,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_cuda_parallel_sample_count",
+            "name": "app.preferences.set_cuda_parallel_sample_count",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4477,7 +4477,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_hip_parallel_sample_count",
+            "name": "app.preferences.set_hip_parallel_sample_count",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4494,7 +4494,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_cuda_calibration_enabled",
+            "name": "app.preferences.set_cuda_calibration_enabled",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4511,7 +4511,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_hip_calibration_enabled",
+            "name": "app.preferences.set_hip_calibration_enabled",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4528,7 +4528,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_improvement_sound",
+            "name": "app.preferences.set_improvement_sound",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4545,7 +4545,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_draw_targets_through_blocks",
+            "name": "app.preferences.set_draw_targets_through_blocks",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4562,7 +4562,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_eco_mode",
+            "name": "app.preferences.set_eco_mode",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4579,7 +4579,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_tab_ghosts",
+            "name": "app.preferences.set_tab_ghosts",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4596,7 +4596,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_checkpoint_numbers",
+            "name": "app.preferences.set_checkpoint_numbers",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4613,7 +4613,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_stadium_sphere",
+            "name": "app.preferences.set_stadium_sphere",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4630,7 +4630,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_together_cars",
+            "name": "app.preferences.set_together_cars",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4647,7 +4647,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_viewer_visible",
+            "name": "app.preferences.set_viewer_visible",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4664,7 +4664,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_condition_reference_shown",
+            "name": "app.preferences.set_condition_reference_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4681,7 +4681,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_codes_shown",
+            "name": "app.preferences.set_codes_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4698,7 +4698,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_target_mouse_editing_locked",
+            "name": "app.preferences.set_target_mouse_editing_locked",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4715,7 +4715,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_result_file_name",
+            "name": "app.preferences.set_result_file_name",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4727,7 +4727,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.browse_for_packs_directory",
+            "name": "app.preferences.browse_for_packs_directory",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -4740,7 +4740,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.apply_auto_detected_packs_directory",
+            "name": "app.preferences.apply_auto_detected_packs_directory",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4752,7 +4752,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.browse_for_results_folder",
+            "name": "app.preferences.browse_for_results_folder",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -4775,7 +4775,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.box_height",
+            "name": "app.preferences.box_height",
             "returns": "double",
             "reviewed": true,
             "safety": "read",
@@ -4798,7 +4798,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_box_height",
+            "name": "app.preferences.set_box_height",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4810,7 +4810,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.open_results_folder",
+            "name": "app.preferences.open_results_folder",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4822,7 +4822,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.refresh_compute_backends",
+            "name": "app.preferences.refresh_compute_backends",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4834,7 +4834,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.play_improvement_sound",
+            "name": "app.preferences.play_improvement_sound",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4846,7 +4846,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.compact_panels",
+            "name": "app.preferences.compact_panels",
             "returns": "QStringList",
             "reviewed": true,
             "safety": "read",
@@ -4864,7 +4864,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.toggle_compact_panel",
+            "name": "app.preferences.toggle_compact_panel",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4881,7 +4881,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.answer",
+            "name": "app.preferences.answer",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -4904,7 +4904,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.set_answer",
+            "name": "app.preferences.set_answer",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -4916,7 +4916,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.questions",
+            "name": "app.preferences.questions",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -4929,7 +4929,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "preferences.keyboard_is_azerty",
+            "name": "app.preferences.keyboard_is_azerty",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -4948,7 +4948,7 @@
                 "preferences.panels_locked"
             ],
             "kind": "member",
-            "name": "preferences.set_panels_locked",
+            "name": "app.preferences.set_panels_locked",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4966,7 +4966,7 @@
                 "preferences.panel_gaps"
             ],
             "kind": "member",
-            "name": "preferences.set_panel_gaps",
+            "name": "app.preferences.set_panel_gaps",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -4983,7 +4983,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.get",
+            "name": "app.history.get",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -5001,7 +5001,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.index_of_key",
+            "name": "app.history.index_of_key",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -5024,7 +5024,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.index_of",
+            "name": "app.history.index_of",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -5042,7 +5042,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.inputs_of",
+            "name": "app.history.inputs_of",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -5060,7 +5060,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.running_tab",
+            "name": "app.history.running_tab",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -5078,7 +5078,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.setup_of",
+            "name": "app.history.setup_of",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -5096,7 +5096,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.base_of",
+            "name": "app.history.base_of",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -5114,7 +5114,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.best_of_tas",
+            "name": "app.history.best_of_tas",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -5132,7 +5132,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.rows_of_tas",
+            "name": "app.history.rows_of_tas",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -5150,7 +5150,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.search_of",
+            "name": "app.history.search_of",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -5163,7 +5163,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.reload",
+            "name": "app.history.reload",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5180,7 +5180,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history.open_folder",
+            "name": "app.history.open_folder",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5198,7 +5198,7 @@
                 "history.history_shown"
             ],
             "kind": "member",
-            "name": "history.set_history_shown",
+            "name": "app.history.set_history_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5216,7 +5216,7 @@
                 "history.tases_shown"
             ],
             "kind": "member",
-            "name": "history.set_tases_shown",
+            "name": "app.history.set_tases_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5234,7 +5234,7 @@
                 "history.tas_filter"
             ],
             "kind": "member",
-            "name": "history.set_tas_filter",
+            "name": "app.history.set_tas_filter",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5252,7 +5252,7 @@
                 "history.search"
             ],
             "kind": "member",
-            "name": "history.set_search",
+            "name": "app.history.set_search",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5270,7 +5270,7 @@
                 "history.text_filter"
             ],
             "kind": "member",
-            "name": "history.set_text_filter",
+            "name": "app.history.set_text_filter",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5288,7 +5288,7 @@
                 "history.improved_only"
             ],
             "kind": "member",
-            "name": "history.set_improved_only",
+            "name": "app.history.set_improved_only",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5306,7 +5306,7 @@
                 "history.sort_key"
             ],
             "kind": "member",
-            "name": "history.set_sort_key",
+            "name": "app.history.set_sort_key",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5324,7 +5324,7 @@
                 "history.sort_ascending"
             ],
             "kind": "member",
-            "name": "history.set_sort_ascending",
+            "name": "app.history.set_sort_ascending",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5342,7 +5342,7 @@
                 "history.all_restarts"
             ],
             "kind": "member",
-            "name": "history.set_all_restarts",
+            "name": "app.history.set_all_restarts",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5359,7 +5359,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history_searches.get",
+            "name": "app.history_searches.get",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -5377,7 +5377,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "history_searches.index_of_key",
+            "name": "app.history_searches.index_of_key",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -5396,7 +5396,7 @@
                 "history_searches.sort_key"
             ],
             "kind": "member",
-            "name": "history_searches.set_sort_key",
+            "name": "app.history_searches.set_sort_key",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5414,7 +5414,7 @@
                 "history_searches.sort_ascending"
             ],
             "kind": "member",
-            "name": "history_searches.set_sort_ascending",
+            "name": "app.history_searches.set_sort_ascending",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5436,7 +5436,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.create_from_tab",
+            "name": "app.setups.create_from_tab",
             "returns": "QString",
             "reviewed": true,
             "safety": "create",
@@ -5454,7 +5454,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.duplicate",
+            "name": "app.setups.duplicate",
             "returns": "QString",
             "reviewed": true,
             "safety": "create",
@@ -5472,7 +5472,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.paste",
+            "name": "app.setups.paste",
             "returns": "QString",
             "reviewed": true,
             "safety": "create",
@@ -5485,7 +5485,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.paste_clipboard",
+            "name": "app.setups.paste_clipboard",
             "returns": "QString",
             "reviewed": true,
             "safety": "create",
@@ -5503,7 +5503,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.copy_code",
+            "name": "app.setups.copy_code",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -5521,7 +5521,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.remove",
+            "name": "app.setups.remove",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -5543,7 +5543,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.move_by",
+            "name": "app.setups.move_by",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5565,7 +5565,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.set_hidden",
+            "name": "app.setups.set_hidden",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5587,7 +5587,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.set_name",
+            "name": "app.setups.set_name",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -5609,7 +5609,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.set_description",
+            "name": "app.setups.set_description",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -5636,7 +5636,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.set_part",
+            "name": "app.setups.set_part",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -5658,7 +5658,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.use",
+            "name": "app.setups.use",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -5681,7 +5681,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.edit",
+            "name": "app.setups.edit",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -5694,7 +5694,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.stop_editing",
+            "name": "app.setups.stop_editing",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5706,7 +5706,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "setups.revert",
+            "name": "app.setups.revert",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -5723,7 +5723,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.copy_run_code_of_tas",
+            "name": "app.share.copy_run_code_of_tas",
             "returns": "int",
             "reviewed": true,
             "safety": "view",
@@ -5741,7 +5741,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.copy_run_code_of_best",
+            "name": "app.share.copy_run_code_of_best",
             "returns": "int",
             "reviewed": true,
             "safety": "view",
@@ -5759,7 +5759,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.run_code_of_tas",
+            "name": "app.share.run_code_of_tas",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -5777,7 +5777,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.run_code_of_best",
+            "name": "app.share.run_code_of_best",
             "returns": "int",
             "reviewed": true,
             "safety": "read",
@@ -5795,7 +5795,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.settings_code_of_tab",
+            "name": "app.share.settings_code_of_tab",
             "returns": "QString",
             "reviewed": true,
             "safety": "read",
@@ -5813,7 +5813,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.copy_settings_code_of_tab",
+            "name": "app.share.copy_settings_code_of_tab",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -5826,7 +5826,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.paste_clipboard",
+            "name": "app.share.paste_clipboard",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -5849,7 +5849,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.read_text",
+            "name": "app.share.read_text",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -5862,7 +5862,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.cancel_paste",
+            "name": "app.share.cancel_paste",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -5874,7 +5874,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.check_run",
+            "name": "app.share.check_run",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -5892,7 +5892,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.settings_differences",
+            "name": "app.share.settings_differences",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -5915,7 +5915,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.open_run",
+            "name": "app.share.open_run",
             "returns": "int",
             "reviewed": true,
             "safety": "create",
@@ -5938,7 +5938,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.apply_settings",
+            "name": "app.share.apply_settings",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -5951,7 +5951,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.built_in_setups",
+            "name": "app.share.built_in_setups",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -5969,7 +5969,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "share.use_built_in_setup",
+            "name": "app.share.use_built_in_setup",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -5992,7 +5992,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "scripts.item",
+            "name": "app.scripts.item",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -6015,7 +6015,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "scripts.remove",
+            "name": "app.scripts.remove",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6033,7 +6033,7 @@
                 "conditions.custom_target"
             ],
             "kind": "member",
-            "name": "conditions.set_custom_target",
+            "name": "app.conditions.set_custom_target",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6051,7 +6051,7 @@
                 "conditions.telemetry"
             ],
             "kind": "member",
-            "name": "conditions.set_telemetry",
+            "name": "app.conditions.set_telemetry",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6069,7 +6069,7 @@
                 "conditions.point_target"
             ],
             "kind": "member",
-            "name": "conditions.set_point_target",
+            "name": "app.conditions.set_point_target",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6087,7 +6087,7 @@
                 "conditions.query"
             ],
             "kind": "member",
-            "name": "conditions.set_query",
+            "name": "app.conditions.set_query",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6099,7 +6099,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "guide.start",
+            "name": "app.guide.start",
             "reviewed": true,
             "safety": "create",
             "scope": "app",
@@ -6111,7 +6111,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "guide.next",
+            "name": "app.guide.next",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6123,7 +6123,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "guide.back",
+            "name": "app.guide.back",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6135,7 +6135,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "guide.close",
+            "name": "app.guide.close",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6152,7 +6152,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "help.entry",
+            "name": "app.help.entry",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -6170,7 +6170,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "help.has",
+            "name": "app.help.has",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -6188,7 +6188,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "help.show",
+            "name": "app.help.show",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6205,7 +6205,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "manual.open",
+            "name": "app.manual.open",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6222,7 +6222,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "manual.search",
+            "name": "app.manual.search",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -6241,7 +6241,7 @@
                 "manual.shown"
             ],
             "kind": "member",
-            "name": "manual.set_shown",
+            "name": "app.manual.set_shown",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6259,7 +6259,7 @@
                 "gamepad.choice"
             ],
             "kind": "member",
-            "name": "gamepad.set_choice",
+            "name": "app.gamepad.set_choice",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6278,7 +6278,7 @@
                 "gamepad.selected_id"
             ],
             "kind": "member",
-            "name": "gamepad.set_selected_id",
+            "name": "app.gamepad.set_selected_id",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6296,7 +6296,7 @@
                 "gamepad.deadzone"
             ],
             "kind": "member",
-            "name": "gamepad.set_deadzone",
+            "name": "app.gamepad.set_deadzone",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6308,7 +6308,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.leave",
+            "name": "app.together.leave",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6320,7 +6320,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.open_map",
+            "name": "app.together.open_map",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6342,7 +6342,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.branch_best",
+            "name": "app.together.branch_best",
             "reviewed": true,
             "safety": "create",
             "scope": "app",
@@ -6364,7 +6364,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.branch_history",
+            "name": "app.together.branch_history",
             "reviewed": true,
             "safety": "create",
             "scope": "app",
@@ -6386,7 +6386,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.copy_settings",
+            "name": "app.together.copy_settings",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -6409,7 +6409,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.use_settings",
+            "name": "app.together.use_settings",
             "returns": "bool",
             "reviewed": true,
             "safety": "review",
@@ -6427,7 +6427,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.settings_lines",
+            "name": "app.together.settings_lines",
             "returns": "QStringList",
             "reviewed": true,
             "safety": "read",
@@ -6455,7 +6455,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.run_outline",
+            "name": "app.together.run_outline",
             "returns": "QVariantList",
             "reviewed": true,
             "safety": "read",
@@ -6473,7 +6473,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together.position_of",
+            "name": "app.together.position_of",
             "returns": "QVariantMap",
             "reviewed": true,
             "safety": "read",
@@ -6492,7 +6492,7 @@
                 "together.following"
             ],
             "kind": "member",
-            "name": "together.set_following",
+            "name": "app.together.set_following",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6504,7 +6504,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together_session.leave",
+            "name": "app.together_session.leave",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6521,7 +6521,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together_session.list_group_sessions",
+            "name": "app.together_session.list_group_sessions",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6538,7 +6538,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "together_session.lending_to",
+            "name": "app.together_session.lending_to",
             "returns": "bool",
             "reviewed": true,
             "safety": "read",
@@ -6561,7 +6561,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "remote.set_used",
+            "name": "app.remote.set_used",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6578,7 +6578,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "remote.leave_group",
+            "name": "app.remote.leave_group",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6600,7 +6600,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "remote.set_searching",
+            "name": "app.remote.set_searching",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6612,7 +6612,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "remote.refresh_groups",
+            "name": "app.remote.refresh_groups",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6624,7 +6624,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "updates.check_for_updates",
+            "name": "app.updates.check_for_updates",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6636,7 +6636,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "updates.check_now",
+            "name": "app.updates.check_now",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6648,7 +6648,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "updates.cancel_download",
+            "name": "app.updates.cancel_download",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6660,7 +6660,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "updates.install_compute_module",
+            "name": "app.updates.install_compute_module",
             "reviewed": true,
             "safety": "review",
             "scope": "app",
@@ -6672,7 +6672,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "voice_model.cancel",
+            "name": "app.voice_model.cancel",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6684,7 +6684,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "logs.open_folder",
+            "name": "app.logs.open_folder",
             "returns": "bool",
             "reviewed": true,
             "safety": "view",
@@ -6697,7 +6697,7 @@
             "context": [
             ],
             "kind": "member",
-            "name": "logs.dismiss_previous_session",
+            "name": "app.logs.dismiss_previous_session",
             "reviewed": true,
             "safety": "view",
             "scope": "app",
@@ -6706,1463 +6706,1474 @@
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.help",
+            "name": "app.help",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.status",
+            "name": "app.status",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.clock",
+            "name": "viewer.clock",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.inputs",
+            "name": "tas.inputs",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.status",
+            "name": "search.status",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.list",
+            "name": "tabs.list",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.focus",
+            "name": "tabs.focus",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.next",
+            "name": "tabs.next",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.previous",
+            "name": "tabs.previous",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.play",
+            "name": "viewer.play",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.pause",
+            "name": "viewer.pause",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.speed",
+            "name": "viewer.speed",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.faster",
+            "name": "viewer.faster",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.slower",
+            "name": "viewer.slower",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.seek",
+            "name": "viewer.seek",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.step",
+            "name": "viewer.step",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.horizon",
+            "name": "search.horizon",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.add_input",
+            "name": "tas.add_input",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.start",
+            "name": "search.start",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.stop",
+            "name": "search.stop",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.list",
+            "name": "passes.list",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.disable",
+            "name": "passes.disable",
             "safety": "undoable",
             "undo": "own"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.enable",
+            "name": "passes.enable",
             "safety": "undoable",
             "undo": "own"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.undo",
+            "name": "passes.undo",
             "safety": "undoable",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.explain",
+            "name": "app.explain",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.strategy_settings",
+            "name": "search.strategy_settings",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.set_window",
+            "name": "passes.set_window",
             "safety": "undoable",
             "undo": "own"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.current_best",
+            "name": "search.current_best",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.open_copy",
+            "name": "history.open_copy",
             "safety": "create",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.guide.open_first",
+            "name": "guide.open_first",
             "safety": "create",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.set_build_on_best",
+            "name": "search.set_build_on_best",
             "safety": "undoable",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.compare_first_pickup",
+            "name": "history.compare_first_pickup",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.telemetry",
+            "name": "viewer.telemetry",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.map.checkpoints",
+            "name": "map.checkpoints",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.available",
+            "name": "app.available",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.base_score",
+            "name": "search.base_score",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.set_strategy",
+            "name": "search.set_strategy",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.set_target",
+            "name": "search.set_target",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.use_cpu",
+            "name": "search.use_cpu",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.keep_best",
+            "name": "tas.keep_best",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.undo_base",
+            "name": "tas.undo_base",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.evaluate_base",
+            "name": "search.evaluate_base",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.delete_inputs_after",
+            "name": "tas.delete_inputs_after",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.set_one",
+            "name": "passes.set_one",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.add",
+            "name": "passes.add",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.remove",
+            "name": "passes.remove",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.move",
+            "name": "passes.move",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.settings.cpu_workers",
+            "name": "settings.cpu_workers",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.list",
+            "name": "history.list",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.select_run",
+            "name": "viewer.select_run",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.results.copy_best",
+            "name": "results.copy_best",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.restart_every",
+            "name": "search.restart_every",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.restarts_off",
+            "name": "search.restarts_off",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.cancel_evaluation",
+            "name": "search.cancel_evaluation",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.delete_inputs_between",
-            "safety": "review",
-            "undo": "step"
-        },
-        {
-            "args": [
-            ],
-            "args_pending": true,
-            "context": [
-            ],
-            "kind": "action",
-            "name": "voice.search.set_option",
+            "name": "tas.delete_inputs_between",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.camera",
+            "name": "search.set_option",
+            "safety": "review",
+            "undo": "step"
+        },
+        {
+            "args": [
+            ],
+            "args_encoding": "local_voice_codec/1",
+            "context": [
+            ],
+            "kind": "action",
+            "name": "viewer.camera",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.replay.open_picker",
+            "name": "replay.open_picker",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.analysis.preview_attempts",
+            "name": "analysis.preview_attempts",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.analysis.attempt_preview",
+            "name": "analysis.attempt_preview",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.setups.list",
+            "name": "setups.list",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.setups.use",
+            "name": "setups.use",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.setups.save",
+            "name": "setups.save",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.replay.compare_picker",
+            "name": "replay.compare_picker",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.replay.remove_comparison",
+            "name": "replay.remove_comparison",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.settings.packs_picker",
+            "name": "settings.packs_picker",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.use_setup",
+            "name": "history.use_setup",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.drive_start",
+            "name": "viewer.drive_start",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.drive_stop",
+            "name": "viewer.drive_stop",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.settings.improvement_sound",
+            "name": "settings.improvement_sound",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.shift_inputs_after",
+            "name": "tas.shift_inputs_after",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.analysis.debug_start",
+            "name": "analysis.debug_start",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.analysis.debug_stop",
+            "name": "analysis.debug_stop",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.new",
+            "name": "tabs.new",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.duplicate",
+            "name": "tabs.duplicate",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.close",
+            "name": "tabs.close",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.results.copy_run_code",
+            "name": "results.copy_run_code",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.setups.copy_code",
+            "name": "setups.copy_code",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.condition",
+            "name": "search.condition",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.clear_condition",
+            "name": "search.clear_condition",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.randomize_seeds",
+            "name": "search.randomize_seeds",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.set_backend",
+            "name": "search.set_backend",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.branch_here",
+            "name": "tas.branch_here",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.new_from_start",
+            "name": "tas.new_from_start",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.rename",
+            "name": "tabs.rename",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.save_setup",
+            "name": "tas.save_setup",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.keep_selected",
+            "name": "history.keep_selected",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.share_run",
+            "name": "history.share_run",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.copy_inputs",
+            "name": "history.copy_inputs",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.show_panel",
+            "name": "app.show_panel",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.hide_panel",
+            "name": "app.hide_panel",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.hide_all_panels",
+            "name": "app.hide_all_panels",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.reset_layout",
+            "name": "app.reset_layout",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.list",
+            "name": "tas.list",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.open",
+            "name": "tas.open",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.inputs_between",
+            "name": "tas.inputs_between",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.results.video_export",
+            "name": "results.video_export",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.settings.cue_mode",
+            "name": "settings.cue_mode",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.history.select",
+            "name": "history.select",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.restart_after_attempts",
+            "name": "search.restart_after_attempts",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.restart_on_stall",
+            "name": "search.restart_on_stall",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.set_range",
+            "name": "passes.set_range",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.undo_voice_edit",
+            "name": "app.undo_voice_edit",
             "safety": "undoable",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.redo_voice_edit",
+            "name": "app.redo_voice_edit",
             "safety": "undoable",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.delete_inputs_at",
+            "name": "tas.delete_inputs_at",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.change_input",
+            "name": "tas.change_input",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.settings.time_unit",
+            "name": "settings.time_unit",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.settings.toggle",
+            "name": "settings.toggle",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.map.nearest_checkpoint",
+            "name": "map.nearest_checkpoint",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.app.examples_about",
+            "name": "app.examples_about",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.setup_summary",
+            "name": "search.setup_summary",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.describe",
+            "name": "passes.describe",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tas.rename",
+            "name": "tas.rename",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.map.whiteboard",
+            "name": "map.whiteboard",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.map.drawings_visible",
+            "name": "map.drawings_visible",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.trajectory",
+            "name": "viewer.trajectory",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.list_all",
+            "name": "passes.list_all",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.list_options",
+            "name": "search.list_options",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.duplicate",
+            "name": "passes.duplicate",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.passes.reset",
+            "name": "passes.reset",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.tabs.focus_name",
+            "name": "tabs.focus_name",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.input_jump",
+            "name": "viewer.input_jump",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.results.folder",
+            "name": "results.folder",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.search.restart_on_goal",
+            "name": "search.restart_on_goal",
             "safety": "review",
             "undo": "step"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.rewind",
+            "name": "viewer.rewind",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.viewer.back",
+            "name": "viewer.back",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.settings.results_picker",
+            "name": "settings.results_picker",
             "safety": "view",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.map.inspect_layout",
+            "name": "map.inspect_layout",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.analysis.compare_lines",
+            "name": "analysis.compare_lines",
             "safety": "read",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.notifications.existing_job",
+            "name": "notifications.existing_job",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.notifications.cancel_existing",
+            "name": "notifications.cancel_existing",
             "safety": "review",
             "undo": "none"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.results.export",
+            "name": "results.export",
             "safety": "review",
             "undo": "own"
         },
         {
             "args": [
             ],
-            "args_pending": true,
+            "args_encoding": "local_voice_codec/1",
             "context": [
             ],
             "kind": "action",
-            "name": "voice.results.undo_export",
+            "name": "results.undo_export",
+            "safety": "review",
+            "undo": "none"
+        },
+        {
+            "args": [
+            ],
+            "args_encoding": "local_voice_codec/1",
+            "context": [
+            ],
+            "kind": "action",
+            "name": "search.apply_plan",
             "safety": "review",
             "undo": "none"
         },
@@ -9852,6 +9863,10 @@
             "what": "McpBridge"
         },
         {
+            "reason": "which voice module is used is the user's own choice in Preferences, never a module's",
+            "what": "VoiceModules"
+        },
+        {
             "reason": "the microphone and speech recognizer: started and stopped by the user's own push-to-talk",
             "what": "LocalVoice"
         },
@@ -11323,6 +11338,19 @@
             "name": "save_input_script"
         },
         {
+            "description": "The action surface (docs/VOICE_MODULES.md): every operation of the app's controllers a voice module may ask for, with argument types, safety class (read, view, review, create, undoable) and undo, the context values, and what is excluded and why. The same document as `ForeverTAS --export-capabilities FILE`. Give prefix (e.g. \"search.\") for a part of it.",
+            "inputSchema": {
+                "properties": {
+                    "prefix": {
+                        "description": "Only capabilities whose name starts with this.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "name": "list_capabilities"
+        },
+        {
             "description": "The window's tabs (each a window onto a TAS, a named strategy on a map, with its own search settings): id, name, TAS, map, whether it is the tab shown and whether it is searching, with its attempts and attempts per second. Every other tool works on the tab shown unless given a tab.",
             "inputSchema": {
                 "properties": {
@@ -11533,5 +11561,5 @@
         }
     ],
     "schema": "forevertas.capabilities/1",
-    "surface": "10295ffe9528dafd9f32b5c69c386d1bd4a79501820d29b7a0284c7644015f84"
+    "surface": "bfb8c309b54bffcf760d0f4acc627d75133f05a7a3fa49ccdd40c48b486f1bc2"
 }
