@@ -132,7 +132,12 @@ QJsonObject decideTyped(const QString &text)
         if (const auto p = rewrittenProgram(text)) return programAnswer(*p);
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
         if (problem == QStringLiteral("Give each setting change separately.")) return refuse(problem, "blocked");
-        return refuse(programProblem.isEmpty() || programProblem == QStringLiteral("A single command.") ? problem : programProblem,
+        // A specific reason of the command parser ("just for the current run", "every 500 attempts") beats the
+        // program parser's "I did not understand".
+        const bool specific = !problem.isEmpty() && !problem.startsWith(QLatin1String("No match")) &&
+                              !problem.startsWith(QLatin1String("I did not understand"));
+        return refuse(specific || programProblem.isEmpty() || programProblem == QStringLiteral("A single command.") ? problem
+                                                                                                                 : programProblem,
                       "invalid");
     }
     return intentAnswer(*intent);
