@@ -348,6 +348,10 @@ bool Clause(const QString &clause, Parsed &out) {
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
     static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
+    // "first" said as a word of order ("first set the box ...", "size first: 2 by 6") is no value.
+    static const auto firstWord = Rx(R"(^(?:1st|first|firstly)\s*[:,]?\s+(?=(?:set|make|put|place|add|use|create|give|change|switch|turn|the box|a box|box|size|dimensions?|window|timeframe|time frame)\b)|\s*\b(?:1st|first)\s*:\s*)");
+    c.replace(firstWord, QStringLiteral(" "));
+    c = c.simplified();
     static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go|first|1st|at first|to start|to begin)$)");
     c.remove(tail);
     bool matched = false;
@@ -403,6 +407,31 @@ bool Clause(const QString &clause, Parsed &out) {
         c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
         matched = true;
     }
+    // Size with each value named: "3 wide by 7 long", "7 long and 3 wide by 2 high".
+    static const auto sizeNamed = Rx(
+        R"((?:(?:with\s+)?(?:a\s+)?(?:size|dimensions?)\s+(?:of\s+)?|make\s+it\s+)?)" "(\\d+(?:\\.\\d+)?)"
+        R"(\s*(?:meters?|metres?|m)?\s*(wide|long|high|tall)\s*(?:by|x|and|,)?\s*)" "(\\d+(?:\\.\\d+)?)"
+        R"(\s*(?:meters?|metres?|m)?\s*(wide|long|high|tall)(?:\s*(?:by|x|and|,)?\s*)" "(\\d+(?:\\.\\d+)?)"
+        R"(\s*(?:meters?|metres?|m)?\s*(wide|long|high|tall))?\b)");
+    if (!std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) { return s.kind == u"box_size"; }))
+        if (const auto m = sizeNamed.match(c); m.hasMatch()) {
+            QHash<QString, double> v;
+            bool clash = false;
+            for (int k : {2, 4, 6}) {
+                if (m.captured(k).isEmpty()) continue;
+                QString name = m.captured(k).toLower();
+                if (name == u"tall") name = QStringLiteral("high");
+                clash = clash || v.contains(name);
+                v.insert(name, m.captured(k - 1).toDouble());
+            }
+            if (!clash && v.contains(QStringLiteral("long")) && v.contains(QStringLiteral("wide"))) {
+                QJsonObject f{{"length_m", v.value(QStringLiteral("long"))}, {"width_m", v.value(QStringLiteral("wide"))}};
+                f.insert(QStringLiteral("height_m"), v.contains(QStringLiteral("high")) ? QJsonValue(v.value(QStringLiteral("high"))) : QJsonValue());
+                out.steps.append({QStringLiteral("box_size"), f, {}});
+                c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
+                matched = true;
+            }
+        }
     // Target window.
     static const auto window = Rx(
         R"((?:set\s+|make\s+|put\s+|change\s+)?(?:the\s+|a\s+)?(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range)\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
@@ -441,7 +470,8 @@ bool Clause(const QString &clause, Parsed &out) {
             "changes", "window", "timeframe", "time", "frame", "can", "only", "from", "require", "required", "with", "be",
             "is", "should", "must", "centred", "centered", "positioned", "position", "located", "location", "metres",
             "meters", "m", "please", "this", "that", "up", "new", "trigger", "goal", "as", "my", "our", "range",
-            "evaluation", "modification", "modifications", "where", "go", "goes", "here", "there", "now", "use"};
+            "evaluation", "modification", "modifications", "where", "go", "goes", "here", "there", "now", "use", "let", "allow",
+            "allowed", "permit"};
         bool onlyFraming = true;
         for (const auto &w : c.split(u' ', Qt::SkipEmptyParts)) onlyFraming = onlyFraming && framing.contains(w);
         if (onlyFraming) c.clear();
