@@ -320,7 +320,7 @@ QString Condition(QString c, bool negated) {
     static const QSet<QString> filler{"the", "car", "is", "be", "being", "must", "should", "when", "while", "it", "we",
         "are", "moving", "going", "travelling", "traveling", "heading", "driving", "flying", "still", "always", "only",
         "in", "a", "an", "keep", "keeps", "stay", "stays", "its", "has", "have", "to", "needs", "need", "so", "that",
-        "were", "was", "currently", "condition", "require", "required", "once"};
+        "were", "was", "currently", "condition", "require", "required", "once", "i", "am", "i'm", "im", "we", "we're"};
     const auto onlyFiller = [&](const QRegularExpressionMatch &m) {
         for (const auto &w : (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).split(u' ', Qt::SkipEmptyParts))
             if (!filler.contains(w)) return false;
@@ -458,10 +458,10 @@ bool Clause(const QString &clause, Parsed &out) {
         }
     // Target window.
     static const auto window = Rx(
-        R"((?:set\s+|make\s+|put\s+|change\s+)?(?:the\s+|a\s+)?(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range)\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
+        R"((?:set\s+|make\s+|put\s+|change\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range)\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z]))");
     static const auto window2 = Rx(
-        R"((?:set\s+|make\s+)?(?:the\s+)?(?:inputs?|input changes?|changes?|modifications?)\s+(?:can\s+|may\s+|should\s+|only\s+)*(?:change\s+|be changed\s+|happen\s+|vary\s+)?(?:only\s+)?(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
+        R"((?:\b(?:set|make)\s+)?(?:\bthe\s+)?\b(?:inputs?|input changes?|changes?|modifications?)\s+(?:can\s+|may\s+|should\s+|only\s+)*(?:change\s+|be changed\s+|happen\s+|vary\s+)?(?:only\s+)?(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z]))");
     if (!window.match(c).hasMatch()) {
         if (const auto m = window2.match(c); m.hasMatch()) {
@@ -472,6 +472,25 @@ bool Clause(const QString &clause, Parsed &out) {
             matched = true;
         }
     }
+    // In a program that sets up a search, a time range is the input window: "from 3 to 4.6 seconds",
+    // "between 13.4 and 16.9", "in the 2.3 to 7 window".
+    const bool setupBefore = std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) { return s.kind != u"command"; });
+    static const auto windowBare = Rx(
+        R"(^(?:(?:with|and|only)\s+)?(?:the\s+)?(?:inputs?\s+(?:changing|changes?|can\s+change|may\s+change|to\s+change|change)\s+)?(?:from|between)\s+)" "(\\d+(?:\\.\\d+)?)"
+        R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])$)");
+    static const auto windowAfter = Rx(
+        R"(^(?:in\s+|with\s+|use\s+)?(?:the\s+|a\s+)?)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|-)\s*)"
+        "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:input\s+|time\s+|modification\s+)?window$)");
+    if (!window.match(c).hasMatch() && (setupBefore || matched))
+        for (const auto *rx : {&windowBare, &windowAfter})
+            if (const auto m = rx->match(c); m.hasMatch()) {
+                const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
+                if (!(b > a)) { out.unknown = clause; return false; }
+                out.steps.append({QStringLiteral("window"), QJsonObject{{"from_s", a}, {"to_s", b}}, {}});
+                c.clear();
+                matched = true;
+                break;
+            }
     if (const auto m = window.match(c); m.hasMatch()) {
         const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
         if (!(b > a)) { out.unknown = clause; return false; }
@@ -480,7 +499,7 @@ bool Clause(const QString &clause, Parsed &out) {
         matched = true;
     }
     // Box target (after the size and placement are taken out: "put a 4 by 3 box").
-    static const auto box = Rx(R"(^(?:set|make|use|add|put|place|create|draw|give me|i want|we need|need|switch to|change to|go with|target)?\s*(?:(?:the|this|my|our)\s+)?(?:target\s+(?:to\s+|as\s+|is\s+)?|it\s+)?(?:a|an|the|one)?\s*(?:new\s+)?(?:box|cube|cuboid)(?:\s+(?:target|trigger|goal))?(?:\s+(?:as\s+)?(?:the\s+)?target)?\b)");
+    static const auto box = Rx(R"(^(?:set|make|use|add|put|place|create|draw|give me|i want|we need|need|switch to|change to|go with|target|configure|set up|setup)?\s*(?:(?:the|this|my|our)\s+)?(?:target\s+(?:to\s+|as\s+|is\s+)?|it\s+)?(?:a|an|the|one)?\s*(?:new\s+)?(?:box|cube|cuboid)(?:\s+(?:target|trigger|goal))?(?:\s+(?:as\s+)?(?:the\s+)?target)?\b)");
     if (const auto m = box.match(c); m.hasMatch()) {
         out.steps.append({QStringLiteral("target"), QJsonObject{{"kind", "box"}}, {}});
         c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
