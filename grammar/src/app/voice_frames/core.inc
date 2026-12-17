@@ -31,10 +31,11 @@ LEX("turn", R"(turn|turned|switch|switched|flip|toggle)")
 // Particles every frame tolerates (a frame may still need them).
 LEX("+on", R"(on|back on|true)")
 LEX("off", R"(off|false)")
-LEX("undo", R"(undo|revert|roll back|rollback|take back|reverse|back out|go back on)")
+// "reverse" alone is not undo (a misheard "redo that" came out as "Reverse"); with what it reverses it is.
+LEX("undo", R"(undo|revert|roll back|rollback|take back|reverse (?:that|it|this|the|my)|back out|go back on)")
 LEX("redo", R"(redo|reapply|re apply|do again|do it again|bring back)")
 LEX("add", R"(add|added|append|insert|put in|include|create|new)")
-LEX("remove", R"(remove|removed|delete|deleted|get rid of|erase|take out|take away|throw away|drop|discard)")
+LEX("remove", R"(remove|removed|delete|deleted|get rid of|get off|take off|erase|take out|take away|throw away|drop|discard)")
 LEX("clear", R"(clear|cleared|wipe|empty)")
 LEX("reset", R"(reset|restore|put back|revert|return|set back)")
 LEX("set", R"(set|sets|change|changed|make|made|put|switch|configure|adjust|modify|alter|set up)")

@@ -3,12 +3,14 @@
 #include "app/local_beam_choices.h"
 #include "app/local_nbest.h"
 #include "app/local_clarification.h"
+#include "app/local_language.h"
 #include "app/local_number_normalizer.h"
 #include "app/local_voice_codec.h"
 
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <algorithm>
@@ -51,6 +53,55 @@ QJsonObject refuse(const QString &reason, const char *status)
 }
 QJsonObject proposal() { return QJsonObject{{"kind", "none"}, {"reason", kProposal}, {"status_hint", "proposal"}}; }
 
+// The catalog command that shares the most words with what was said (at least two that carry meaning), or "".
+QString closestCommand(const QString &text)
+{
+    static const QSet<QString> stop{"the", "a", "an", "to", "of", "in", "on", "at", "for", "by", "and", "or", "my", "this", "that",
+        "it", "is", "be", "me", "i", "you", "from", "with", "all", "please", "can", "could", "would", "go", "set", "make"};
+    const auto words = [](const QString &t) {
+        QSet<QString> out;
+        static const QRegularExpression split(QStringLiteral("[^a-z0-9.]+"));
+        for (QString w : t.toLower().split(split, Qt::SkipEmptyParts)) {
+            if (w.endsWith(u's') && w.size() > 3) w.chop(1);
+            if (!stop.contains(w)) out.insert(w);
+        }
+        return out;
+    };
+    const QSet<QString> said = words(text);
+    QString best;
+    int bestCommon = 1;
+    double bestShare = 0;
+    for (const QString &example : LocalExamples(QString(), 100000)) {
+        const QSet<QString> e = words(example);
+        if (e.isEmpty()) continue;
+        int common = 0;
+        for (const QString &w : e) common += said.contains(w);
+        const double share = double(common) / double(e.size());
+        if (common > bestCommon || (common == bestCommon && common > 1 && share > bestShare)) {
+            best = example; bestCommon = common; bestShare = share;
+        }
+    }
+    return best;
+}
+// Heard, but not a command this module knows: say so (the text stays in the box to edit).
+QJsonObject notUnderstood(const QString &text)
+{
+    const QString closest = closestCommand(text);
+    QString reason = QStringLiteral("I didn't understand that as a command. Nothing changed.");
+    if (!closest.isEmpty()) reason += QStringLiteral(" Closest command: “%1”.").arg(closest);
+    return QJsonObject{{"kind", "refuse"}, {"reason", reason}, {"status_hint", "invalid"}};
+}
+
+// A setup program said in words the phrase table rewrites ("put a box in front of the car", "change all input
+// mutations to stop from 8 seconds"): the program of the rewritten text.
+std::optional<LocalProgram> rewrittenProgram(const QString &text)
+{
+    const QString rewritten = language::CanonicalCommand(text);
+    if (rewritten.isEmpty() || rewritten == language::NormalizeSpoken(text)) return std::nullopt;
+    QString problem;
+    return ParseLocalProgram(rewritten, problem);
+}
+
 // One command, also when it was restated or wrapped in statements ("previous tab, uh, go back
 // one tab", "i m done here, close this tab").
 std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
@@ -78,6 +129,7 @@ QJsonObject decideTyped(const QString &text)
         // A compound request: one program, applied all or nothing.
         QString programProblem;
         if (const auto p = ParseLocalProgram(text, programProblem)) return programAnswer(*p);
+        if (const auto p = rewrittenProgram(text)) return programAnswer(*p);
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
         if (problem == QStringLiteral("Give each setting change separately.")) return refuse(problem, "blocked");
         return refuse(programProblem.isEmpty() || programProblem == QStringLiteral("A single command.") ? problem : programProblem,
@@ -97,8 +149,11 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     const bool calibrated = std::isfinite(confidence) && confidence >= .92 && confidence <= 1.;
     const bool pureView = intent && (LocalActionEffect(intent->action) == LocalEffect::Read ||
                                      LocalActionEffect(intent->action) == LocalEffect::View);
-    // Repeated native partial + matching final is a stability signal, not a probability.
-    const bool accepted = calibrated || (in.nativeFinal && (pureView || in.stable));
+    // A native final of the engine is accepted: what it heard is checked against its own N-best readings before
+    // (a disagreement never reaches this), destructive commands still ask for confirmation in the app, and requiring
+    // a repeated partial left almost every spoken change as a proposal (2 of 252 real clips were "stable").
+    (void)pureView;
+    const bool accepted = calibrated || in.nativeFinal;
     // Standalone windows have their own final, independently checked text route.
     if (in.previewStaged || ((!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) &&
         text.contains(QLatin1String("checkpoint"), Qt::CaseInsensitive) && text.size() > 45)) {
@@ -115,6 +170,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     if (!intent && (calibrated || in.nativeFinal)) {
         QString programProblem;
         if (const auto p = ParseLocalProgram(text, programProblem)) return programAnswer(*p);
+        if (const auto p = rewrittenProgram(text)) return programAnswer(*p);
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
     }
     if (in.nativeFinal && !accepted && intent) {
@@ -128,7 +184,8 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
             return r;
         }
     }
-    if (!accepted || !intent) return proposal();
+    if (!intent) return accepted ? notUnderstood(text) : proposal();
+    if (!accepted) return proposal();
     return intentAnswer(*intent);
 }
 
@@ -248,6 +305,39 @@ QJsonObject decideReadings(const QJsonObject &request)
                               {"unavailable", choices.unavailable}});
 }
 
+// A spoken final with the engine's N-best readings (interface Change 4): the whole decision is the module's.
+// The readings settle the text (agreement, a card of real alternatives, a seek every reading names, or a
+// disagreement); then the final is accepted when the readings agree (policy 1: a native final whose N-best
+// readings within the margin are one command), else it is decided as before. Bind rounds as for "readings".
+QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput &in)
+{
+    QJsonObject readings{{"transcript", in.text}, {"alternatives", request.value(QLatin1String("alternatives"))},
+                         {"bindings", request.value(QLatin1String("bindings"))}, {"permit_navigation", true},
+                         {"rank_only", false}};
+    const QJsonObject r = decideReadings(readings);
+    const QString kind = r.value(QLatin1String("kind")).toString();
+    if (kind == QLatin1String("bind") || kind == QLatin1String("clarify")) return r;
+    const QString status = r.value(QLatin1String("status_hint")).toString();
+    if (status == QLatin1String("agree")) {
+        LocalVoiceInput agreed = in;
+        agreed.text = r.value(QLatin1String("chosen_text")).toString();
+        agreed.stable = true;  // the readings are the evidence
+        QJsonObject out = decideSpeech(agreed);
+        if (agreed.text != in.text) out.insert(QStringLiteral("text"), agreed.text);
+        return out;
+    }
+    if (status == QLatin1String("navigate")) {
+        QJsonObject out = decideTyped(r.value(QLatin1String("chosen_text")).toString());
+        out.insert(QStringLiteral("text"), r.value(QLatin1String("chosen_text")));
+        return out;
+    }
+    if (status == QLatin1String("disagree"))
+        return QJsonObject{{"kind", "refuse"}, {"status_hint", "disagree"},
+                           {"reason", QStringLiteral("I heard that more than one way: %1 Nothing ran.").arg(r.value(QLatin1String("reason")).toString())}};
+    // No reading is one available command (a compound program, a plan, or not a command): the final as before.
+    return decideSpeech(in);
+}
+
 // Words answering a card (choiceResponse): the option they choose, a cancel, or why not. Voice
 // answers need the engine's evidence: a native final or a calibrated confidence.
 QJsonObject decideChoiceAnswer(const LocalVoiceInput &in)
@@ -341,7 +431,11 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
             r.insert(QStringLiteral("question_id"), QStringLiteral("q-") + request.value(QLatin1String("id")).toString());
         return r;
     }
-    QJsonObject r = request.value(QLatin1String("final")).toBool(true) ? DecideLocalVoice(LocalVoiceInputFromRequest(request))
+    const LocalVoiceInput input = LocalVoiceInputFromRequest(request);
+    const bool spokenWithReadings = request.value(QLatin1String("final")).toBool(true) && input.speech && !input.pending &&
+                                    !request.value(QLatin1String("alternatives")).toArray().isEmpty();
+    QJsonObject r = spokenWithReadings ? decideSpokenFinal(request, input)
+                  : request.value(QLatin1String("final")).toBool(true) ? DecideLocalVoice(input)
                                                                        : DecideLocalVoicePrefix(transcript);
     r.insert(QStringLiteral("interface"), 1);
     r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));

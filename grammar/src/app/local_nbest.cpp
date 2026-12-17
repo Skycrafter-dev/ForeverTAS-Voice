@@ -30,15 +30,15 @@ NBestDecision RankHypotheses(const QList<SpeechHypothesis>& alternatives,const L
  if(alternatives.isEmpty()||alternatives.size()>12)return fail(NBestStatus::Invalid,"No bounded hypothesis list.");
  const auto highest=std::max_element(alternatives.begin(),alternatives.end(),[](const auto&a,const auto&b){return a.ranking<b.ranking;});
  std::optional<LocalAction> action;std::optional<QStringList> quantities;double best=0;
+ // Readings far below the best one are not evidence either way ("finish timer" 4.3 nats under "finish time").
+ constexpr double kMargin=3.0;
  static const QRegularExpression withdraw(R"(\b(?:do not|don.t|never mind|forget (?:it|that)|cancel that|no wait|wait no|instead|maybe|unless|what if|no actually)\b)",QRegularExpression::CaseInsensitiveOption);
  for(const auto &[text,ranking]:alternatives) {
   if(text.size()>256||text.contains('\n')||text.contains('\r')||text.contains(QChar::Null)||!std::isfinite(ranking))
     return fail(NBestStatus::Invalid,"Invalid hypothesis metadata.");
   if(text.trimmed().isEmpty())continue;
+  if(ranking<highest->ranking-kMargin)continue;
   if(withdraw.match(text).hasMatch())return fail(NBestStatus::Disagreement,"A reading contains a withdrawal or condition.");
-  const auto numbers=numerals(text);
-  if(quantities&&*quantities!=numbers)return fail(NBestStatus::Disagreement,"The readings disagree on a number or omit it.");
-  quantities=numbers;
   // Compound search programs retain their own independently witnessed native
   // validator. Never replace one with a plausible shorter single command.
   const auto plan=ParseLocalSearchPlan(text);
@@ -62,15 +62,21 @@ NBestDecision RankHypotheses(const QList<SpeechHypothesis>& alternatives,const L
       if(!move.match(language::NormalizeSpoken(text)).hasMatch())continue;
   }
   auto grounded=live?live(*parsed):parsed;if(!grounded)continue;
+  // Only readings that are a command can disagree on a number ("enable three searches" is no command).
+  const auto numbers=numerals(text);
+  if(quantities&&*quantities!=numbers)return fail(NBestStatus::Disagreement,"The readings disagree on a number or omit it.");
+  quantities=numbers;
   if(result.intent&&!same(*result.intent,*grounded))return fail(NBestStatus::Disagreement,"The readings disagree on a command argument.");
   ++result.grounded;
   if(!result.intent||ranking>best){result.intent=std::move(grounded);result.text=text;best=ranking;}
  }
  if(!witness.isEmpty()){
-    if(withdraw.match(witness).hasMatch()||(quantities&&numerals(witness)!=*quantities))
+    if(withdraw.match(witness).hasMatch())
         return fail(NBestStatus::Disagreement,"The independent reading disagrees on a quantity or withdrawal.");
     QString why;const auto corroborates=ParseLocalIntent(witness,why);
     if(corroborates){
+        if(quantities&&numerals(witness)!=*quantities)
+            return fail(NBestStatus::Disagreement,"The independent reading disagrees on a quantity or withdrawal.");
         if(action&&corroborates->action!=*action)return fail(NBestStatus::Disagreement,"The independent reading disagrees on the action.");
         const auto bound=live?live(*corroborates):corroborates;
         if(result.intent&&(!bound||!same(*bound,*result.intent)))return fail(NBestStatus::Disagreement,"The independent reading disagrees on a command argument.");

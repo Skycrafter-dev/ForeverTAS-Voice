@@ -33,6 +33,9 @@ BeamChoices InspectBeamChoices(const QList<SpeechHypothesis>& source,const LiveI
  BeamChoices out;if(!live||source.size()>12)return out;
  auto rows=source;for(const auto &h:rows)if(!std::isfinite(h.ranking)||!offerable(h.text))return {};
  std::stable_sort(rows.begin(),rows.end(),[](const auto&a,const auto&b){return a.ranking>b.ranking;});
+ // A card offers only readings within a real margin of the best one.
+ if(!rows.isEmpty()){const double floor=rows.first().ranking-3.0;
+  rows.erase(std::remove_if(rows.begin(),rows.end(),[&](const auto&h){return h.ranking<floor;}),rows.end());}
  bool hasNumbers=false,differentNumbers=false,sameAction=true,validEveryAction=true;std::optional<LocalAction> firstAction;QStringList firstNumbers;
  for(qsizetype position=0;position<rows.size();++position){
   const auto &[text,score]=rows[position];

@@ -74,7 +74,17 @@ const Pattern patterns[] = {
 {R"((?:exit|end|turn off|leave|stop) (?:the )?(?:debugger|debug mode|debugging))","stop debugging"},
 {R"((?:launch|enter|enable|begin|start) (?:the )?(?:debugger|debug mode|debugging))","start debugging"},
 {R"((?:how do i|help me|what can i|which commands can i) (?:use|control|change|say about) (?:the )?(passes|inputs|search|tabs|viewer|map|settings|results)(?: (?:via|with|by) voice)?)","what can i say about %1"},
-{R"((?:what can you do|show me (?:my |the )?(?:options|available commands)|what(?:'s| is) available here|which actions (?:are available|can i take)))","what can i do here"}
+{R"((?:what can you do|show me (?:my |the )?(?:options|available commands)|what(?:'s| is) available here|which actions (?:are available|can i take)))","what can i do here"},
+// A relative seek forward ("go forward 3 seconds"): the viewer's Go to reads "+3".
+{R"((?:fast forward|(?:go|skip|jump|move|scrub|seek|head) (?:forward|forwards|ahead|on)|forward|forwards)(?: by)? ([0-9]+(?:\.[0-9]+)?) ?(?:seconds?|secs?|s))","go to +%1 seconds"},
+{R"((?:go|skip|jump|move|scrub|fast forward) ([0-9]+(?:\.[0-9]+)?) ?(?:seconds?|secs?|s) (?:forward|forwards|ahead|on|later))","go to +%1 seconds"},
+// Where every pass may change inputs, said as one bound: from a time on, or until a time.
+{R"((?:change|set|make|let|have)? ?(?:all |the |my )*(?:input )?(?:passes|pass|mutations|modifications|modifiers|input changes|changes)(?: window)? (?:to )?(?:start|begin) (?:from|at) ([0-9]+(?:\.[0-9]+)?) ?(?:seconds?|secs?|s))","set input modification window from %1 seconds until the finish"},
+{R"((?:change|set|make|let|have)? ?(?:all |the |my )*(?:input )?(?:passes|pass|mutations|modifications|modifiers|input changes|changes)(?: window)? (?:to )?(?:stop|end|finish) (?:from|at|after|by) ([0-9]+(?:\.[0-9]+)?) ?(?:seconds?|secs?|s))","set input modification window from 0 seconds until %1 seconds"},
+{R"((?:go|jump|skip|take me|move) to (?:the )?(?:very )?last inputs?(?:'s)?(?: time)?)","go to the last input"},
+// A box placed in front of or behind the car with no distance: the default box (10 m) just clear of the car.
+{R"((?:put|place|add|make|set|create|drop|spawn)(?: me)? (?:a |the |one |another )?(?:new )?box(?: target)? (?:in front of|ahead of|before|in the front of) (?:the |my |a )?car)","put a box target 10 m in front of the car"},
+{R"((?:put|place|add|make|set|create|drop|spawn)(?: me)? (?:a |the |one |another )?(?:new )?box(?: target)? (?:behind|in back of|after) (?:the |my |a )?car)","put a box target 10 m behind the car"}
 };
 struct Rule {QRegularExpression input; QString output;};
 const QList<Rule> &rules(){static const auto out=[] {QList<Rule> v;for(const auto &p:patterns){

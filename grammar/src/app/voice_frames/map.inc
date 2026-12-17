@@ -11,7 +11,7 @@ LEX("car", R"(car|my car|the car|vehicle)")
 LEX("drawing", R"(drawing|draw|sketch|sketching|scribble|doodle|whiteboard|drawing mode|drawing tool|draw mode|enter drawing mode)")
 LEX("drawings", R"(there we go|drawings|annotations|annotation|marks|markings|scribbles|doodles|drawn|map drawings|whiteboard drawings|my drawings|sketches)")
 LEX("hidden", R"(disappear|out of view|conceal|concealed)")
-LEX("hidden", R"(hidden|invisible|gone|out of sight)")
+LEX("hidden", R"(hidden|invisible|gone|out of sight|hide|hides)")
 LEX("visible", R"(visible|shown|on screen|back on screen|back)")
 
 FRAME("map.checkpoints", "list checkpoints", "checkpoint show|list|available", "all map current many map_here do make", "", "")
@@ -23,6 +23,9 @@ FRAME("map.inspect_layout", "show the map layout", "map describe", "show", "", "
 
 FRAME("map.whiteboard", "start drawing", "drawing start|open|enable|use|make|+on", "map turn set", "", "")
 FRAME("map.whiteboard", "start drawing", "drawing", "map", "", "")
-FRAME("map.whiteboard", "stop drawing", "drawing stop|close|disable|off", "map turn set", "", "")
+// "hide the drawing" hides what is drawn; closing the drawing tool is said with close/shut/exit.
+LEX("close_tool", R"(close|shut|dismiss|exit)")
+FRAME("map.whiteboard", "stop drawing", "drawing stop|close_tool|disable|off", "map turn set", "", "")
+FRAME("map.drawings_visible", "hide the drawings", "drawing hidden", "map make set turn", "", "")
 FRAME("map.drawings_visible", "hide the drawings", "drawings close|hidden|disable|remove|off", "map make set turn", "", "")
 FRAME("map.drawings_visible", "show the drawings", "drawings show|visible|enable|+on|redo", "map make set turn move earlier again", "", "")
