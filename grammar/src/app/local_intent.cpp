@@ -2077,6 +2077,10 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // "undo the last", "go to the previous", "where are": the thing itself is missing.
     static const QRegularExpression noObject(R"(\b(?:undo|redo|delete|remove|reset|restore|go to|jump to|skip to|open|show|select|use|copy|export|close)\s+(?:the\s+|my\s+)?(?:very\s+)?(?:last|previous|first)\W*$|^\W*(?:where|what|which|how)\s+(?:are|is|am)\W*$)",QRegularExpression::CaseInsensitiveOption);
     if(noObject.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
+    // The value itself is missing: "go to checkpoint", "remove pass", "switch to tab", "the map named?", "the tab that's",
+    // "the one in", "tell me what pass".
+    static const QRegularExpression noValue(R"(\b(?:go to|jump to|skip to|seek to|switch to|select|remove|delete|describe|reset|enable|disable|move)\s+(?:the\s+)?(?:checkpoint|cp|tab|pass|result|history result|input)\W*$|\b(?:number|named|called|titled)\s*\?\s*$|\b(?:that'?s|thats|selected history|the one (?:in|on|at|from|with))\W*$|\b(?:tell me|show me|let me know)\s+(?:what|which)\s+\w+\W*$)",QRegularExpression::CaseInsensitiveOption);
+    if(noValue.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name.");return {};}
     static const QRegularExpression politeStart(R"(^(?:would you|could you|can you|please |(?:okay|ok|well|um|uh)[, ]|i(?:'d| would) like (?:you )?to |i (?:need|want) (?:you )?to |let's ))",QRegularExpression::CaseInsensitiveOption);
     const auto spoken=language::NormalizeSpoken(raw);
     auto existing = ParseLegacyIntent(politeStart.match(raw.trimmed()).hasMatch()?spoken:raw,problem);
