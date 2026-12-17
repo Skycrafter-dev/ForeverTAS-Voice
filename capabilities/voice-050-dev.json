@@ -1,0 +1,963 @@
+{
+ "schema": "forevertas.capabilities/1",
+ "app_version": "0.5.0-dev",
+ "interface": 1,
+ "min_interface": 1,
+ "capabilities": [
+  {
+   "name": "analysis.attempt_preview",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "analysis.compare_lines",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "analysis.debug_start",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "analysis.debug_stop",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "analysis.preview_attempts",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.available",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.examples_about",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.explain",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.help",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.hide_all_panels",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.hide_panel",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.redo_voice_edit",
+   "safety": "undoable",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.reset_layout",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.show_panel",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.status",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "app.undo_voice_edit",
+   "safety": "undoable",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "guide.open_first",
+   "safety": "create",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.compare_first_pickup",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.copy_inputs",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.keep_selected",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.list",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.open_copy",
+   "safety": "create",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.select",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.share_run",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "history.use_setup",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "map.checkpoints",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "map.drawings_visible",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "map.inspect_layout",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "map.nearest_checkpoint",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "map.whiteboard",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "notifications.cancel_existing",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "notifications.existing_job",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.add",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.describe",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.disable",
+   "safety": "undoable",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.duplicate",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.enable",
+   "safety": "undoable",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.list",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.list_all",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.move",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.remove",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.reset",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.set_one",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.set_range",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.set_window",
+   "safety": "undoable",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "passes.undo",
+   "safety": "undoable",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "replay.compare_picker",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "replay.open_picker",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "replay.remove_comparison",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "results.copy_best",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "results.copy_run_code",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "results.export",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "results.folder",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "results.undo_export",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "results.video_export",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.base_score",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.cancel_evaluation",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.clear_condition",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.condition",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.current_best",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.evaluate_base",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.horizon",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.list_options",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.randomize_seeds",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.restart_after_attempts",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.restart_every",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.restart_on_goal",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.restart_on_stall",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.restarts_off",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.set_backend",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.set_build_on_best",
+   "safety": "undoable",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.set_option",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.set_strategy",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.set_target",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.setup_summary",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.start",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.status",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.stop",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.strategy_settings",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "search.use_cpu",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "settings.cpu_workers",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "settings.cue_mode",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "settings.improvement_sound",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "settings.packs_picker",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "settings.results_picker",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "settings.time_unit",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "settings.toggle",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "setups.copy_code",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "setups.list",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "setups.save",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "setups.use",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.close",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.duplicate",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.focus",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.focus_name",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.list",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.new",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.next",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.previous",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tabs.rename",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.add_input",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.branch_here",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.change_input",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.delete_inputs_after",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.delete_inputs_at",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.delete_inputs_between",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.inputs",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.inputs_between",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.keep_best",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.list",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.new_from_start",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.open",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.rename",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.save_setup",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.shift_inputs_after",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "tas.undo_base",
+   "safety": "review",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.camera",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.clock",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.drive_start",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.drive_stop",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.faster",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.input_jump",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.pause",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.play",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.rewind",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.seek",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.select_run",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.slower",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.speed",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.step",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.telemetry",
+   "safety": "read",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "viewer.trajectory",
+   "safety": "view",
+   "undo": "none",
+   "args": [],
+   "args_pending": true
+  },
+  {
+   "name": "setup.box_target",
+   "safety": "undoable",
+   "undo": "step",
+   "args": []
+  },
+  {
+   "name": "setup.box_place",
+   "safety": "undoable",
+   "undo": "step",
+   "args": []
+  },
+  {
+   "name": "setup.box_size",
+   "safety": "undoable",
+   "undo": "step",
+   "args": []
+  },
+  {
+   "name": "setup.input_window",
+   "safety": "undoable",
+   "undo": "step",
+   "args": []
+  },
+  {
+   "name": "setup.condition",
+   "safety": "undoable",
+   "undo": "step",
+   "args": []
+  }
+ ],
+ "context": []
+}
