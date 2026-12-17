@@ -2063,6 +2063,9 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // A command word asking which one ("Undo which pass edit?") is a question back.
     static const QRegularExpression askWhich(R"(^(?:undo|delete|remove|disable|enable|rename|open|close|move|copy|duplicate|reset|set|change|switch|use|start|stop) .*\b(?:which|what)\b.*\?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(askWhich.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name.");return {};}
+    // A question back about the argument ("compare with which replay?", "list the passes for, uh, what control?").
+    static const QRegularExpression askBack(R"(\S\s.*\b(?:which|what)\s+\w+(?:\s+number)?\s*\?\s*$)",QRegularExpression::CaseInsensitiveOption);
+    if(askBack.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name.");return {};}
     // Trailing off ("Go to checkpoint...") is still thinking.
     if(raw.contains(QLatin1String("...")) || raw.contains(QChar(0x2026))) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     // A request that stops on a connector is unfinished ("enable passes 2 to").
@@ -2191,7 +2194,16 @@ static QString TrimSpokenPadding(QString text) {
     return text.trimmed();
 }
 
+// "yes, undo", "yeah, continue", "sure, go": a reply to a question that is not open (a card's answers come with
+// their card). An affirmative and at most one more word is not a request; "yeah, enable build on best" is.
+bool AffirmativeReply(const QString &spoken) {
+    static const QRegularExpression reply(R"(^\W*(?:yes|yeah|yep|yup|sure|confirm(?:ed)?|correct|exactly|affirmative)\b[\s,.!-]*(\S+)?[\s.!?]*$)",
+                                          QRegularExpression::CaseInsensitiveOption);
+    return reply.match(spoken.trimmed()).hasMatch();
+}
+
 std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &problem) {
+    if(AffirmativeReply(spokenRaw)){problem=QStringLiteral("There is nothing to confirm. Say the command on its own.");return {};}
     QString raw=TrimSpokenPadding(language::StripDiscourse(spokenRaw));
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
@@ -2279,12 +2291,22 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
             static const QRegularExpression pointer(R"(^(?:that|this|those|these)\s+)",QRegularExpression::CaseInsensitiveOption);
             intent->argument.remove(pointer);
         }
-        static const QRegularExpression notName(R"(\b(?:and|then|also|plus|but|or|which|what|who|where|me|um+|uh+|er|wait|sorry|forgot|forget|think|whatever|something|at|seconds?|minutes?|ms|before|after|for|i|you|it|cheers|please|thanks|mate|is|are|was|no|not|while|when|whenever|if|during|until|unless|because|selected|history|run's)\b|^(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|last|next|previous|prior|preceding|other|this|that|this one|that one|the other one)$|\b\d+(?:st|nd|rd|th)\b|^tabs? \d+\b|[\\/:*<>|])",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression notName(R"(\b(?:tomorrow|tonight|today|yesterday|later|soon|every|daily|weekly|and|then|also|plus|but|or|which|what|who|where|me|um+|uh+|er|wait|sorry|forgot|forget|think|whatever|something|at|seconds?|minutes?|ms|before|after|for|i|you|it|cheers|please|thanks|mate|is|are|was|no|not|while|when|whenever|if|during|until|unless|because|selected|history|run's)\b|^(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|last|next|previous|prior|preceding|other|this|that|this one|that one|the other one)$|\b\d+(?:st|nd|rd|th)\b|^tabs? \d+\b|[\\/:*<>|])",QRegularExpression::CaseInsensitiveOption);
         static const QRegularExpression pathSpoken(R"([\\/:*<>|]|\?(?=\S))");
         if(notName.match(intent->argument).hasMatch() || pathSpoken.match(raw).hasMatch()) {problem=QStringLiteral("Say just the name. Nothing changed.");return {};}
         static const QRegularExpression placeholder(R"(^(?:(?:a|an|some|any|the)\s+)?(?:name|empty name|blank name|blank|empty|nothing|no name|setup|tab|run|one|thing)$|^(?:the|a|an|my|this|that|it|those|these)$)",QRegularExpression::CaseInsensitiveOption);
         if(intent->argument.trimmed().isEmpty() || placeholder.match(intent->argument.trimmed()).hasMatch()) {
             problem=QStringLiteral("Which name? Nothing changed.");return {};}
+    }
+    // "set the improvement sound to a sound": a placeholder is not one of its values (first, every, off).
+    if(intent && intent->action==LocalAction::ImprovementSound) {
+        static const QRegularExpression vague(R"(\b(?:to|as)\s+(?:a|an|some|any|that|this|the)\s+(?:sound|one|thing|value|setting|option)s?\b)",QRegularExpression::CaseInsensitiveOption);
+        if(vague.match(raw).hasMatch()) {problem=QStringLiteral("Which sound: on the first improvement, on every improvement, or off?");return {};}
+    }
+    // An attempt alert fires once: "every 500 attempts" is a repetition it cannot do.
+    if(intent && intent->action==LocalAction::AttemptAlert) {
+        static const QRegularExpression every(R"(\b(?:every|each|per)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(every.match(raw).hasMatch()) {problem=QStringLiteral("An attempt alert rings once, at one attempt count. Nothing changed.");return {};}
     }
     // A pass type is one of the pass types (search registry names).
     if(intent && intent->action==LocalAction::PassAdd) {

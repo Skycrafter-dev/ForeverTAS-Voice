@@ -116,6 +116,8 @@ QStringList Repair(QStringList t, bool *retracted) {
                 continue;
             }
             if (weak) { keepBoth(); continue; }
+            // "5 m , no , 6 m in front of the car": only the value was said before; the repair places it.
+            if (num >= 0 && dir < 0) start = num;
         } else if (IsNumber(repair.first())) {
             // The same shape before the marker ("11 by 4 ; no , 10 by 4"): numbers
             // where the repair has numbers, the same words elsewhere.
@@ -530,7 +532,7 @@ bool Clause(const QString &clause, Parsed &out) {
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
     const auto asCondition = [&]() -> QString {
         QString body = QString(c).remove(condLead).simplified();
-        static const auto onlyWhen = Rx(R"(^(?:only\s+)?(?:while|when|whenever)\s+(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
+        static const auto onlyWhen = Rx(R"(^(?:only\s+)?(?:while|when|whenever|if)\s+(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
         body.remove(onlyWhen);
         static const auto notWord = Rx(R"(\b(?:not|never|isn't|is not|mustn't|must not|shouldn't)\b)");
         bool negated = false;
@@ -601,6 +603,10 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     // Negated or hypothetical as a whole: not a request.
     static const auto refuse = Rx(R"(^\s*(?:don't|do not|never|please don't|i don't want|what if|would it|will it|could it|suppose)\b)");
     if (refuse.match(spoken).hasMatch()) { problem = QStringLiteral("Nothing changed."); return {}; }
+    if (AffirmativeReply(spoken)) { problem = QStringLiteral("There is nothing to confirm. Say the command on its own."); return {}; }
+    // A question back about an argument ("List passes that read... which input?") is not a request.
+    static const auto askBack = Rx(R"(\b(?:which|what)\s+\w+(?:\s+number)?\s*\?\s*$)");
+    if (askBack.match(spoken.toLower()).hasMatch()) { problem = QStringLiteral("Which one? Say it with its number or name."); return {}; }
     static const auto hypothetical = Rx(R"(\b(?:hypothetically|hypothetical|if it were|if it was|if the car were|imagine|pretend|in theory|theoretically)\b)");
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
     bool retracted = false;

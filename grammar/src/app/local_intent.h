@@ -79,6 +79,8 @@ QStringList LocalScopedWindowVoicePhrases();
 bool CorroborateReplayPlayback(const QString &ordinary, const QString &focused, const QString &independent);
 
 QStringList LocalExamples(const QString &prefix, int limit = 6);
+// A reply such as "yes, undo" with no open question (see local_intent.cpp).
+bool AffirmativeReply(const QString &spoken);
 std::optional<LocalIntent> ParseLocalIntent(const QString &text, QString &problem);
 // A strategy (or target) id, name or earlier id of the search registry, or a
 // spoken form of one ("brute force", "speed").

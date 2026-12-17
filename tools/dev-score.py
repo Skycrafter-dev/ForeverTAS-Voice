@@ -32,7 +32,7 @@ def norm_step(s):
 def canon(steps):
     n = [norm_step(s) for s in steps]
     return json.dumps([x for x in n if x["capability"] != "setup.condition"] +
-                      sorted(json.dumps(x, sort_keys=True) for x in n if x["capability"] == "setup.condition"), sort_keys=True)
+                      sorted({json.dumps(x, sort_keys=True) for x in n if x["capability"] == "setup.condition"}), sort_keys=True)  # the same condition twice is one
 SETUP = {"target": "setup.box_target", "box_place": "setup.box_place", "box_size": "setup.box_size",
          "window": "setup.input_window", "condition": "setup.condition"}
 canonical_texts = sorted({c for r in rows for c in ([r["canonical"]] if "canonical" in r else r.get("canonicals", []))} |
