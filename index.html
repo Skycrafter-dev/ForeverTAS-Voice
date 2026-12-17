@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForeverTAS Voice: voice control for the TrackMania Forever TAS tool</title>
+<meta name="description" content="Offline voice control for ForeverTAS, the TAS tool for TrackMania Nations Forever and United Forever: say what you want in your own words, on Windows and Linux. Free and open source.">
+<link rel="canonical" href="https://skycrafter-dev.github.io/ForeverTAS-Voice/">
+<link rel="alternate" hreflang="en" href="https://skycrafter-dev.github.io/ForeverTAS-Voice/">
+<link rel="alternate" hreflang="fr" href="https://skycrafter-dev.github.io/ForeverTAS-Voice/fr/">
+<link rel="alternate" hreflang="x-default" href="https://skycrafter-dev.github.io/ForeverTAS-Voice/">
+<!-- google-site-verification -->
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="icon" href="favicon.png" type="image/png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ForeverTAS Voice">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="ForeverTAS Voice: voice control for the TrackMania Forever TAS tool">
+<meta property="og:description" content="Offline voice control for ForeverTAS, the TAS tool for TrackMania Nations Forever and United Forever: say what you want in your own words, on Windows and Linux. Free and open source.">
+<meta property="og:url" content="https://skycrafter-dev.github.io/ForeverTAS-Voice/">
+<meta property="og:image" content="https://skycrafter-dev.github.io/ForeverTAS-Voice/og.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://skycrafter-dev.github.io/ForeverTAS-Voice/#website",
+   "url": "https://skycrafter-dev.github.io/ForeverTAS-Voice/",
+   "name": "ForeverTAS Voice",
+   "inLanguage": "en"
+  },
+  {
+   "@type": "SoftwareApplication",
+   "name": "ForeverTAS Voice",
+   "alternateName": [
+    "ForeverTAS voice control",
+    "TrackMania TAS voice control"
+   ],
+   "description": "Offline voice control for ForeverTAS, the TAS tool for TrackMania Nations Forever and United Forever: say what you want in your own words, on Windows and Linux. Free and open source.",
+   "url": "https://skycrafter-dev.github.io/ForeverTAS-Voice/",
+   "image": "https://skycrafter-dev.github.io/ForeverTAS-Voice/og.jpg",
+   "applicationCategory": "GameApplication",
+   "applicationSubCategory": "Voice control",
+   "operatingSystem": "Windows, Linux",
+   "isAccessibleForFree": true,
+   "license": "https://opensource.org/licenses/MIT",
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "sameAs": [
+    "https://github.com/Skycrafter-dev/ForeverTAS-Voice"
+   ],
+   "isPartOf": {
+    "@type": "SoftwareApplication",
+    "name": "ForeverTAS",
+    "url": "https://skycrafter-dev.github.io/ForeverTAS/"
+   },
+   "author": {
+    "@type": "Person",
+    "name": "Skycrafter",
+    "url": "https://github.com/Skycrafter-dev"
+   },
+   "about": [
+    {
+     "@type": "VideoGame",
+     "name": "TrackMania Nations Forever"
+    },
+    {
+     "@type": "VideoGame",
+     "name": "TrackMania United Forever"
+    }
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "name": "ForeverTAS Voice",
+   "codeRepository": "https://github.com/Skycrafter-dev/ForeverTAS-Voice",
+   "programmingLanguage": [
+    "C++",
+    "WebAssembly"
+   ],
+   "license": "https://opensource.org/licenses/MIT"
+  }
+ ]
+}
+</script>
+<style>
+:root{--bg:#fff;--fg:#141a22;--mute:#5b6573;--line:#e3e7ee;--code:#f4f6f9;--accent:#0f8a7a}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6ebf2;--mute:#8b95a3;--line:#252c37;--code:#161b22;--accent:#3dd6bf}}
+*{box-sizing:border-box}
+html{scroll-padding-top:4rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+a{color:var(--accent)}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
+nav{max-width:960px;margin:auto;padding:.7rem 1.25rem;display:flex;gap:1.2rem;align-items:center;flex-wrap:wrap;font-size:.95rem}
+nav a{color:var(--fg);text-decoration:none}
+nav a:hover{color:var(--accent)}
+nav .brand{font-weight:700;margin-right:auto}
+main{max-width:960px;margin:auto;padding:0 1.25rem 3rem}
+.logo{float:right;width:96px;height:96px;margin:2.2rem 0 0 1rem;border-radius:50%}
+h1{font-size:clamp(2rem,5vw,3rem);line-height:1.1;margin:2.5rem 0 .4rem;letter-spacing:-.02em}
+h1 span{display:block;font-size:.45em;font-weight:500;color:var(--mute);letter-spacing:0;margin-top:.5rem}
+h2{font-size:1.6rem;margin:3rem 0 .6rem;letter-spacing:-.01em}
+h3{font-size:1.15rem;margin:1.8rem 0 .4rem}
+.lead{font-size:1.15rem}
+main p,main ol,main ul{max-width:48rem}
+.buttons{display:flex;gap:.8rem;flex-wrap:wrap;margin:1.4rem 0 2rem}
+.btn{display:inline-block;padding:.6rem 1.1rem;border-radius:8px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--fg)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+img{max-width:100%;height:auto;display:block}
+figure{margin:0}
+figcaption{color:var(--mute);font-size:.9rem;margin-top:.4rem}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:1rem;overflow-x:auto;font-size:.88rem;line-height:1.5}
+code{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:.92em}
+p code,li code,td code{background:var(--code);padding:.1em .35em;border-radius:4px}
+table{border-collapse:collapse;width:100%;font-size:.95rem;margin:1rem 0}
+th,td{border-bottom:1px solid var(--line);padding:.45rem .6rem;text-align:left;vertical-align:top}
+.wrap{overflow-x:auto}
+ol,ul{padding-left:1.3rem}
+details{border-bottom:1px solid var(--line);padding:.7rem 0}
+summary{cursor:pointer;font-weight:600}
+details p{margin:.5rem 0 0}
+@media (max-width:700px){nav{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;gap:1rem}}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:.9rem}
+footer div{max-width:960px;margin:auto;padding:1.5rem 1.25rem}
+</style>
+
+</head>
+<body>
+<header>
+  <nav aria-label="Main">
+    <a class="brand" href="#top">ForeverTAS Voice</a>
+    <a href="#what">What it does</a>
+    <a href="#examples">Examples</a>
+    <a href="#how">How it works</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://discord.gg/P6bhcpW6YB">Discord</a>
+    <a href="https://github.com/Skycrafter-dev/ForeverTAS-Voice">GitHub</a>
+    <a href="fr/" hreflang="fr">Français</a>
+  </nav>
+</header>
+<main id="top">
+  <img class="logo" src="logo.png" width="96" height="96" alt="ForeverTAS Voice logo">
+  <h1>ForeverTAS Voice<span>Voice control for the TrackMania Nations Forever and United Forever TAS tool</span></h1>
+  <p class="lead">ForeverTAS Voice lets you drive <a href="https://skycrafter-dev.github.io/ForeverTAS/">ForeverTAS</a>, the free TAS (tool-assisted speedrun) tool for TrackMania Nations Forever (TMNF) and United Forever (TMUF), by talking to it. Say what you want in your own words: jump in the replay, set up a search target, change passes, compare runs. Everything runs offline on your own PC, on Windows and Linux.</p>
+  <p><strong>Status:</strong> in development. It arrives as a preview with ForeverTAS 0.5.0 and then improves through its own updates, without waiting for new versions of ForeverTAS.</p>
+  <div class="buttons">
+    <a class="btn primary" href="https://skycrafter-dev.github.io/ForeverTAS/#download">Get ForeverTAS</a>
+    <a class="btn" href="https://github.com/Skycrafter-dev/ForeverTAS-Voice">Source code on GitHub</a>
+  </div>
+
+  <h2 id="what">What it does</h2>
+  <h3>Understands how people actually talk</h3>
+  <p>You don't need to learn fixed phrases. "Go back two seconds", "rewind a bit", "could you take me back to the start" all work. It copes with hesitations, fillers, restarts and corrections: in "5 m, no, 6 m" the correction wins.</p>
+  <h3>Several things in one sentence</h3>
+  <p>One request can set up a whole search: a box target placed relative to the car, its size, the window where inputs may change and the conditions the run must meet. The whole request is applied at once, and one Undo takes it all back.</p>
+  <h3>Never guesses</h3>
+  <p>When a request is unclear it asks a short question instead of acting, and it refuses what it can't do. When a number might have been misheard, it shows the likely values and lets you pick by voice or with a click. Actions that delete things always ask for confirmation.</p>
+  <h3>Offline and private</h3>
+  <p>Speech is recognized on your own processor with the Moonshine Small speech model (downloaded once, about 142 MB, after you agree). No audio or text is sent anywhere. The same audio gives the same result on every PC, Windows or Linux.</p>
+  <h3>Updates on its own</h3>
+  <p>The part that understands your requests is a small module that ForeverTAS downloads and checks for you. By default you always get the latest version that works with your ForeverTAS; you can also pick an older version or stay on the one bundled with the app.</p>
+
+  <h2 id="examples">Examples</h2>
+  <div class="wrap"><table>
+    <tr><th>You say</th><th>ForeverTAS does</th></tr>
+    <tr><td>"go back two seconds"</td><td>Moves the replay 2 s back</td></tr>
+    <tr><td>"um, set the target to pose"</td><td>Switches the search target to a car pose</td></tr>
+    <tr><td>"set a box target 5 m in front of the car, 5 m by 2 m, and set the timeframe to 6.3 s to 7 s, oh and the car must be travelling upwards"</td><td>Adds a 5 × 2 m box 5 m ahead of the car as the target, limits input changes to 6.3–7 s and adds the condition that the car moves upwards, as one Undo step</td></tr>
+    <tr><td>"only if the car's y is higher than 87"</td><td>Adds the condition <code>car.position.y &gt; 87</code></td></tr>
+    <tr><td>"rename the tab"</td><td>Asks what the new name should be</td></tr>
+  </table></div>
+
+  <h2 id="how">How it works</h2>
+  <ol>
+    <li>ForeverTAS turns your speech into text on your own processor, with the Moonshine Small model and a small, deterministic speech engine made for ForeverTAS.</li>
+    <li>The voice module reads the text and turns it into a program of ForeverTAS actions, or a question, or a refusal. It is WebAssembly: it runs in a sandbox and can only propose actions, never touch your files or the network.</li>
+    <li>ForeverTAS checks every step against what it can do (types, ranges, confirmations) before applying anything, so a mistake in the module can at worst fail to understand.</li>
+  </ol>
+  <p>Each module version is signed, and ForeverTAS runs the module's own test sentences before switching to it; if anything fails it keeps the previous version.</p>
+
+  <h2 id="faq">Questions</h2>
+  <details><summary>Does it need an internet connection?</summary><p>Only to download the speech model the first time and to fetch voice updates. Recognition and understanding run offline.</p></details>
+  <details><summary>Which languages does it understand?</summary><p>English for now.</p></details>
+  <details><summary>Does it record me?</summary><p>No. Audio is processed in memory and thrown away.</p></details>
+  <details><summary>Which games does it work with?</summary><p>Everything ForeverTAS supports: TrackMania Nations Forever and TrackMania United Forever, all environments.</p></details>
+  <details><summary>Where can I get help or suggest phrases?</summary><p>On the <a href="https://discord.gg/P6bhcpW6YB">ForeverTAS Discord server</a> or in the <a href="https://github.com/Skycrafter-dev/ForeverTAS-Voice/issues">GitHub issues</a>.</p></details>
+</main>
+<footer>
+  <div>ForeverTAS Voice · MIT license · <a href="https://github.com/Skycrafter-dev/ForeverTAS-Voice">GitHub</a> · <a href="https://skycrafter-dev.github.io/ForeverTAS/">ForeverTAS</a> · <a href="https://skycrafter-dev.github.io/ForeverValidator/">ForeverValidator</a> · <a href="https://discord.gg/P6bhcpW6YB">Discord</a>. Not affiliated with Nadeo or Ubisoft.</div>
+</footer>
+</body>
+</html>

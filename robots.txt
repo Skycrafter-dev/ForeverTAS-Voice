@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://skycrafter-dev.github.io/ForeverTAS-Voice/sitemap.xml
