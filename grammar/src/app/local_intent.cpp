@@ -2081,6 +2081,13 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // "the one in", "tell me what pass".
     static const QRegularExpression noValue(R"(\b(?:go to|jump to|skip to|seek to|switch to|select|remove|delete|describe|reset|enable|disable|move)\s+(?:the\s+)?(?:checkpoint|cp|tab|pass|result|history result|input)\W*$|\b(?:number|named|called|titled)\s*\?\s*$|\b(?:that'?s|thats|the one (?:in|on|at|from|with))\W*$|\b(?:tell me|show me|let me know)\s+(?:what|which)\s+\w+\W*$)",QRegularExpression::CaseInsensitiveOption);
     if(noValue.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name.");return {};}
+    // Two commands or nothing to point at: ask (cc-release's rule for clarify).
+    static const QRegularExpression stepNoCount(R"(^\W*(?:(?:uh|um|ok|okay|so)\W+)?step (?:back|backward|backwards|forward|ahead)\W*$)",QRegularExpression::CaseInsensitiveOption);
+    if(stepNoCount.match(raw).hasMatch()) {problem=QStringLiteral("How many ticks? Nothing changed.");return {};}
+    static const QRegularExpression startRun(R"(\bstart (?:the|my|this) run\b)",QRegularExpression::CaseInsensitiveOption);
+    if(startRun.match(raw).hasMatch()) {problem=QStringLiteral("Start the search, or play the run? Nothing changed.");return {};}
+    static const QRegularExpression pointer(R"(\b(?:to|in|from|with|for) (?:that|this) one\b|\bwhat is it doing\b|\bwhat's it doing\b)",QRegularExpression::CaseInsensitiveOption);
+    if(pointer.match(raw).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name.");return {};}
     static const QRegularExpression politeStart(R"(^(?:would you|could you|can you|please |(?:okay|ok|well|um|uh)[, ]|i(?:'d| would) like (?:you )?to |i (?:need|want) (?:you )?to |let's ))",QRegularExpression::CaseInsensitiveOption);
     const auto spoken=language::NormalizeSpoken(raw);
     auto existing = ParseLegacyIntent(politeStart.match(raw.trimmed()).hasMatch()?spoken:raw,problem);
