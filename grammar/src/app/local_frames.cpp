@@ -659,6 +659,11 @@ QString StripDiscourse(const QString &spoken) {
             QRegularExpression::CaseInsensitiveOption);
         if (const auto m = tailReason.match(t); m.hasMatch() && !unsafe.match(m.captured(0)).hasMatch())
             t = t.left(m.capturedStart()).trimmed();
+        // The pause before a removed tail is not part of the request ("explain checkpoint, please").
+        if (t != before) {
+            while (!t.isEmpty() && (t.back() == u',' || t.back() == u';' || t.back() == u':')) t.chop(1);
+            t = t.trimmed();
+        }
         if (t == before) break;
     }
     return t.isEmpty() ? spoken : t;
