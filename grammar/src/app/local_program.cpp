@@ -574,6 +574,11 @@ bool Clause(const QString &clause, Parsed &out) {
         out.unknown = clause;  // never a command ("i m recording" is not "export a video")
         return false;
     }
+    // "set strategy to tree search and make it faster": "it" is the thing just named, not the playback.
+    static const auto itFaster = Rx(R"(^(?:make|set|turn|get)\s+(?:it|that|this|them)\s+(?:faster|slower|quicker|go faster|go slower)\b)");
+    if (itFaster.match(c).hasMatch() && std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) {
+            return s.kind != u"command" || (s.command && !QString::fromLatin1(LocalActionId(s.command->action)).startsWith(QLatin1String("viewer.")));
+        })) { out.unknown = clause; return false; }
     // A whole catalog command.
     QString problem;
     if (auto intent = ParseLocalIntent(c, problem)) {  // the clause without courtesy ("too", "please")
