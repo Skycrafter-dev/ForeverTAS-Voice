@@ -46,8 +46,9 @@ FRAME("tabs.previous", "previous tab", "previous", "", "", "")
 FRAME("tabs.new", "open a new tab", "tab add|fresh", "open show make turn use give start fresh add", "", "")
 FRAME("tabs.duplicate", "duplicate this tab", "tab duplicate|copy", "open make turn set current add give as_copy", "", "")
 FRAME("tabs.duplicate", "duplicate this tab", "copy tab", "same current workspace matching", "", "")
-FRAME("tabs.close", "close this tab", "tab close|remove|stop", "current", "", "")
-FRAME("tabs.close", "close this tab", "tab close", "current", "", "")
+// "hide this tab" is not closing it ("hide" is also a close word elsewhere).
+FRAME("tabs.close", "close this tab", "tab close|remove|stop", "current !hidden", "", "")
+FRAME("tabs.close", "close this tab", "tab close", "current !hidden", "", "")
 
 // Rename: the name is free text after the verb; never a second request inside it.
 FRAME("tabs.rename", "rename this tab to {name}", "tab NAME", "rename current set turn until named", "",

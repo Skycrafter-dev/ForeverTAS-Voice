@@ -1367,7 +1367,9 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
                 R"(\b(?:and|then|wait|stop|no|cancel|instead|actually|never|mind|forget|or|overwrite|to|into|from|under|dot|slash|backslash|folder|directory|path)\b)"));
         const auto match = request.match(normalized);
         const auto label = match.captured(1);
-        if (!match.hasMatch() || label.size() > 32 || EndsRetracted(label) || reserved.match(label).hasMatch()) {
+        // "as a CSV spreadsheet", "as a ghost car": a kind or a format, not a name.
+        static const QRegularExpression kind(QStringLiteral(R"(^(?:a|an)\s|\b(?:file|files|spreadsheet|csv|xml|json|pdf|zip|txt|png|jpe?g|mp4|gif|format|ghost|replay)\b)"));
+        if (!match.hasMatch() || label.size() > 32 || EndsRetracted(label) || reserved.match(label).hasMatch() || kind.match(label).hasMatch()) {
             problem = kLabelsNotPaths;
             return {};
         }
@@ -2214,6 +2216,9 @@ bool AffirmativeReply(const QString &spoken) {
 std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &problem) {
     if(AffirmativeReply(spokenRaw)){problem=QStringLiteral("There is nothing to confirm. Say the command on its own.");return {};}
     if(OtherAppRequest(spokenRaw)){problem=QStringLiteral("ForeverTAS cannot do that in another app. Nothing changed.");return {};}
+    // "turn pass 1 off just for the current run", "temporarily": a scope ForeverTAS cannot keep.
+    static const QRegularExpression scoped(R"(\b(?:just|only)\s+for\s+(?:the\s+)?(?:current|this|next|one|a)\s+(?:run|attempt|attempts|search|tab|time|minute|while)\b|\btemporarily\b|\bfor\s+(?:the\s+)?next\s+\d+\s+(?:runs?|attempts?|minutes?|seconds?)\b)",QRegularExpression::CaseInsensitiveOption);
+    if(scoped.match(spokenRaw).hasMatch()){problem=QStringLiteral("ForeverTAS cannot limit that to a time or a run. Nothing changed.");return {};}
     QString raw=TrimSpokenPadding(language::StripDiscourse(spokenRaw));
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
@@ -2237,7 +2242,7 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // Help is about ForeverTAS only, and talking about a command is not asking for it.
     if(intent && (intent->action==LocalAction::Explain||intent->action==LocalAction::ExamplesAbout||intent->action==LocalAction::Help||
                   intent->action==LocalAction::Available)) {
-        static const QRegularExpression elsewhere(R"(\b(?:real car|real life|in real|manual car|google|youtube|another app|other app|other apps|another program|windows help|the word|driver'?s licen[cs]e)\b)");
+        static const QRegularExpression elsewhere(R"(\b(?:source code|code behind|the code of|real car|real life|in real|manual car|google|youtube|another app|other app|other apps|another program|windows help|the word|driver'?s licen[cs]e)\b)");
         static const QRegularExpression meta(R"(\b(?:talking about|referring to|was saying|i meant)\b)");
         const auto said = raw.toLower();
         if(elsewhere.match(said).hasMatch()) {problem=QStringLiteral("That is not about ForeverTAS. Nothing changed.");return {};}
