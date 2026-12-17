@@ -5,7 +5,7 @@ set -euo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); O=${FV_OUT:-$R/build/wasm}; mkdir -p "$O/obj"
 CC=${WASM_CC:-clang-21}; CXX=${WASM_CXX:-clang++-21}
 P="$R/third_party/pcre2/src"
-common=(--target=wasm32-wasi -O2 -ffp-contract=off -fno-exceptions -fvisibility=hidden -mno-reference-types)
+common=(--target=wasm32-wasi -O${FV_OPT:-2} -ffp-contract=off -fno-exceptions -fvisibility=hidden -mno-reference-types)
 pflags=("${common[@]}" -DHAVE_CONFIG_H -DPCRE2_CODE_UNIT_WIDTH=16 -DPCRE2_STATIC -I"$R/qtlite/pcre2-config" -I"$P" -w)
 flags=("${common[@]}" -std=c++20 -I"$R/shim" -I"$R/grammar/src" -I"$R" -I"$R/qtlite/include" -I"$R/qtlite/pcre2-config" -I"$O"
        -DPCRE2_STATIC -Wall -Wextra -Wno-unused-parameter)
@@ -27,6 +27,6 @@ srcs=("$R"/qtlite/src/*.cpp "$R"/grammar/src/app/*.cpp "$R"/grammar/src/viewer/g
 for s in "${srcs[@]}"; do o="$O/obj/$(basename "${s%.cpp}").o"; objs+=("$o")
   $CXX "${flags[@]}" -c "$s" -o "$o" & done
 wait
-$CXX --target=wasm32-wasi -mexec-model=reactor -O2 "${objs[@]}" -o "$O/forevertas-voice.wasm" \
+$CXX --target=wasm32-wasi -mexec-model=reactor -O${FV_OPT:-2} "${objs[@]}" -o "$O/forevertas-voice.wasm" \
   -lc++abi -Wl,--max-memory=33554432 -Wl,--strip-debug -Wl,--compress-relocations -Wl,--gc-sections
 echo "$O/forevertas-voice.wasm"
