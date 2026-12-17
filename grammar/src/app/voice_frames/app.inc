@@ -1,4 +1,4 @@
-// Frames of the app family (owner: cc-cover). Format: README.md.
+// Frames of the app family. Format: README.md.
 
 LEX("app", R"(this editor|the editor|editor|this thing|forever tas|forevertas|the app|app|application|the program|program|the tool|overall|in general|things|where things stand|overview)")
 LEX("app", R"(where things stand|editor is running|application status|app status)")

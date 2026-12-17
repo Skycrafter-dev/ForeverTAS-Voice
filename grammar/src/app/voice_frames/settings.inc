@@ -1,4 +1,4 @@
-// Frames of the settings family (owner: cc-cover). Format: README.md.
+// Frames of the settings family. Format: README.md.
 
 // Past tense is a story, not a request ("I used to have 4 workers").
 LEX("past_tense", R"(used to|i had|we had|i was using|we were using|was using|had been|i used|we used)")

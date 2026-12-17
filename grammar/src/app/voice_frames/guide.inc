@@ -1,4 +1,4 @@
-// Frames of the guide family (owner: cc-cover). Format: README.md.
+// Frames of the guide family. Format: README.md.
 
 LEX("first_run", R"(guided #\d+ run(?: guide| tutorial)?|#\d+ run guide|#\d+ run tutorial|forevertas open|guided first run|first run guide|first run tutorial|guided tutorial|guided tour|guided introduction|onboarding tutorial|built in tutorial|tutorial)")
 LEX("guided", R"(guided|built in|builtin|interactive)")

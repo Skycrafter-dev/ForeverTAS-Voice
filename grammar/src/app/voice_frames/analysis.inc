@@ -1,4 +1,4 @@
-// Frames of the analysis family (owner: cc-cover). Format: README.md.
+// Frames of the analysis family. Format: README.md.
 
 LEX("preview", R"(preview|previews|previewing|live preview|watch attempts|see attempts|show attempts|showing attempts|preview for each attempt)")
 LEX("preview_named", R"(look at the current attempt preview|look at current attempt preview|current attempt preview|the current attempt preview|attempt preview|attempt previews|preview of attempts|preview of search attempts|preview of the attempts|previews of attempts|attempt preview details|preview details|attempts preview|attempt viewer|their preview|attempts)")

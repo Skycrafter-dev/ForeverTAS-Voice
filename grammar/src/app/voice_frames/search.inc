@@ -1,4 +1,4 @@
-// Frames of the search family (owner: cc-voice). Format: README.md.
+// Frames of the search family. Format: README.md.
 
 LEX("search", R"(search|searches|searching|brute force|bruteforce|brute forcing|optimizer|optimiser|optimization|optimisation|solver|search run|search job|brute force run|bruteforce run|brute force search)")
 LEX("strategy", R"(strategy|strategies|search strategy|search strategies|algorithm|algorithms|search algorithm|search method|search methods)")

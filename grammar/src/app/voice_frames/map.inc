@@ -1,4 +1,4 @@
-// Frames of the map family (owner: cc-cover). Format: README.md.
+// Frames of the map family. Format: README.md.
 
 LEX("checkpoint", R"(checkpoint|checkpoints|cp|cps|check point|check points|checkpoint list|list of checkpoints|checkpoint gate|checkpoint gates)")
 LEX("nearest", R"(nearest|closest|next closest|nearby|nearest one|closest one|next checkpoint)")

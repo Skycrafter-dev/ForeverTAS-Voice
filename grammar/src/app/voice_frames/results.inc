@@ -1,4 +1,4 @@
-// Frames of the results family (owner: cc-cover). Format: README.md.
+// Frames of the results family. Format: README.md.
 
 LEX("inputs", R"(inputs|input|input file|input script|tas inputs|input list|input data|button sequence|controls)")
 LEX("clipboard", R"(clipboard|the clipboard|my clipboard|on the clipboard|to the clipboard|onto the clipboard|clipboard it|on my clipboard|to my clipboard)")

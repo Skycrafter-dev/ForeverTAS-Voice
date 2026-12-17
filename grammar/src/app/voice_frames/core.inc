@@ -1,4 +1,4 @@
-// Shared vocabulary (owner: cc-voice). Family files may add phrases to these
+// Shared vocabulary. Family files may add phrases to these
 // concepts or define their own. Concept "_" = a phrase that means nothing
 // here (removed like a neutral word). Longest phrase wins where they overlap.
 

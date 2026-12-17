@@ -1,4 +1,4 @@
-// Frames of the viewer family (owner: cc-voice). Format: README.md.
+// Frames of the viewer family. Format: README.md.
 
 LEX("playback", R"(playback|replay|the replay|the run|this run|the race|the video|the viewer|viewer|the timeline|timeline|the playhead|playhead|the car|it)")
 LEX("where", R"(where i am|where we are|how far into|how far along|how far in|playhead time|the playhead time|where am i|where are we|current time|current position|playhead position|my position|the time|replay time|clock|timestamp)")

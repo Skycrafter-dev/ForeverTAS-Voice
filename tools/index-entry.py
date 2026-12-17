@@ -2,7 +2,7 @@
 """index-entry.py MODULE.wasm --url URL --min-app VERSION [--changelog TEXT] : the voice-index.json entry for a built
 module (INTERFACE.md section 7): version, interface, requires and optional from the module's fv_info; sha256 and size of
 the file; the self-test case count; built_from = this repository's commit (refused when the tree has local changes).
-Prints the entry as JSON. Signing the index is a separate step (cc-release's voice-sign.py, Mikael's key)."""
+Prints the entry as JSON. Signing the index is a separate step."""
 import argparse, hashlib, json, os, subprocess, sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -41,5 +41,4 @@ FRAME("catalog.id", "template {1}", "need groups", "optional concepts", "slots",
 - Zero wrong actions comes first: an unsure request must match nothing or ask. Never put conditions (`if`, `unless`,
   `only when`, `after I ...`), negations, predictions (`would`, `will`, `guaranteed`) or open words in `NEUTRAL`/`opt`
   for a frame that does not handle them.
-- One file per command family; the owner edits only its files (`core.inc`: cc-voice).
-- Check: `~/cc-voice/devcheck.sh [--fail FAMILY]` on the workstation (DEV sets; prints failures of one family).
+- One file per command family; `core.inc` holds the shared vocabulary.

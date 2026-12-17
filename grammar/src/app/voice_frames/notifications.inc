@@ -1,4 +1,4 @@
-// Frames of the notifications family (owner: cc-cover). Format: README.md.
+// Frames of the notifications family. Format: README.md.
 
 LEX("alert", R"(ping|pings|alert|alerts|alarm|alarms|notify|notified|notification|notifications|reminder|reminders|heads up|let me know|tell me|signal|beep me|a ping|attempt alert|attempts alert|attempt notification|attempt reminder|attempt count alert|notification for my attempt count|alert for the attempt count|nudge)")
 LEX("attempts", R"(attempts|tries|attempt count|attempt counts)")

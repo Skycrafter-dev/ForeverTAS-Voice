@@ -6,8 +6,8 @@
 set -euo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd)
 COMMIT=${1:?app commit}
-APP_HOST=${APP_HOST:-linux-workstation}
-APP_REPO=${APP_REPO:-cc-voice/src}
+APP_HOST=${APP_HOST:?host with the ForeverTAS repository (ssh)}
+APP_REPO=${APP_REPO:?path of the ForeverTAS repository on APP_HOST}
 FILES="src/app/local_catalog_language.h src/app/local_catalog_language.cpp src/app/local_clarification.h src/app/local_clarification.cpp
 src/app/local_voice_decision.h src/app/local_voice_decision.cpp src/app/local_voice_codec.h src/app/local_voice_codec.cpp
 src/app/local_beam_choices.h src/app/local_beam_choices.cpp src/app/local_nbest.h src/app/local_nbest.cpp

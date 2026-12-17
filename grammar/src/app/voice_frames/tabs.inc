@@ -1,4 +1,4 @@
-// Frames of the tabs family (owner: cc-cover). Format: README.md.
+// Frames of the tabs family. Format: README.md.
 
 LEX("tab", R"(tab|browser tab|run tab|tas tab|tab bar)")
 // "the other tab" points at an existing tab: it is no request for a new one (the longest phrase wins).

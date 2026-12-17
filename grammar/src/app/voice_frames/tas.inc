@@ -1,4 +1,4 @@
-// Frames of the tas family (owner: cc-voice). Format: README.md.
+// Frames of the tas family. Format: README.md.
 
 NEUTRAL("mark marks point exact very part")
 LEX("tas", R"(tas|tases|tasses|the tas|tool assisted run|tool assisted runs|tool assisted speedrun|tas run|tas runs|tas file|tas files|run file)")

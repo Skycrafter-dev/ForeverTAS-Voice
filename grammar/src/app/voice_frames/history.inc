@@ -1,4 +1,4 @@
-// Frames of the history family (owner: cc-cover). Format: README.md.
+// Frames of the history family. Format: README.md.
 
 LEX("history", R"(history|history list|search history|saved results|saved result|saved runs|saved run|saved search runs|saved attempts|past results|past runs|previous results|previous runs|results i have saved|history entry|history entries|history row|history item|history result|history results|history run|history runs|history attempt|historical run|historical result)")
 LEX("selected", R"(selected|highlighted|chosen|picked|currently selected|that i selected|i selected|i have selected|i have highlighted|i highlighted|this selected|that saved run|this saved run|that history run|this history run)")

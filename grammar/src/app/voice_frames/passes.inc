@@ -1,4 +1,4 @@
-// Frames of the passes family (owner: cc-voice). Format: README.md.
+// Frames of the passes family. Format: README.md.
 // Spoken "gas" and "throttle" mean the acceleration channel (as people write them).
 
 NEUTRAL("number inclusive")

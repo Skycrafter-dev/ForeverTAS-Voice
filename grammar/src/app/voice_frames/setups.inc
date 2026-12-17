@@ -1,4 +1,4 @@
-// Frames of the setups family (owner: cc-cover). Format: README.md.
+// Frames of the setups family. Format: README.md.
 
 LEX("setups", R"(setups|presets|saved setups|my setups|setup list|list of setups|setup presets|saved presets)")
 LEX("as_name", R"(with the name|under the name|by the name)")

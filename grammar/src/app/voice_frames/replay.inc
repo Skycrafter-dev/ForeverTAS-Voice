@@ -1,4 +1,4 @@
-// Frames of the replay family (owner: cc-cover). Format: README.md.
+// Frames of the replay family. Format: README.md.
 
 LEX("replay", R"(replay|replays|replay file|replay files|gbx|gbx file|race replay|ghost file)")
 LEX("map", R"(map|the map|track|the track|maps|tracks|map file|challenge|challenge file)")
