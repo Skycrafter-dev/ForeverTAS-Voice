@@ -1,6 +1,8 @@
 // Frames of the tabs family (owner: cc-cover). Format: README.md.
 
 LEX("tab", R"(tab|browser tab|run tab|tas tab|tab bar)")
+// "the other tab" points at an existing tab: it is no request for a new one (the longest phrase wins).
+LEX("other_tab", R"(the other tab|that other tab|other tab)")
 LEX("tabs", R"(tab lineup|tabs|tab list|list of tabs|open tabs)")
 LEX("copy", R"(as_copy|copy|duplicate|clone|dup)")
 LEX("copy", R"(copy of|matching tab|make a copy|same workspace)")

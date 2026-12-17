@@ -2069,7 +2069,7 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // Trailing off ("Go to checkpoint...") is still thinking.
     if(raw.contains(QLatin1String("...")) || raw.contains(QChar(0x2026))) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     // A request that stops on a connector is unfinished ("enable passes 2 to").
-    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|about|my|your|our|its|than|number|which|whose|new|current|selected|so i can|so that|that i|that s|that is|where i)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|about|my|your|our|its|than|number|which|whose|new|current|so i can|so that|that i|that s|that is|where i)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression question(R"(^(?:what|where|which|how|who|when)\b|\?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(dangling.match(raw.trimmed()).hasMatch() && !question.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     // "undo the last", "go to the previous", "where are": the thing itself is missing.
