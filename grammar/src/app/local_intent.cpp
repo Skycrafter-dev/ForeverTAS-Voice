@@ -2069,7 +2069,7 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // Trailing off ("Go to checkpoint...") is still thinking.
     if(raw.contains(QLatin1String("...")) || raw.contains(QChar(0x2026))) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     // A request that stops on a connector is unfinished ("enable passes 2 to").
-    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|is|are|about|my|your|our|its|than)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression question(R"(^(?:what|where|which|how|who|when)\b|\?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(dangling.match(raw.trimmed()).hasMatch() && !question.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     static const QRegularExpression politeStart(R"(^(?:would you|could you|can you|please |(?:okay|ok|well|um|uh)[, ]|i(?:'d| would) like (?:you )?to |i (?:need|want) (?:you )?to |let's ))",QRegularExpression::CaseInsensitiveOption);
@@ -2194,6 +2194,12 @@ static QString TrimSpokenPadding(QString text) {
     return text.trimmed();
 }
 
+// Another app or service ("open this map in my browser", "ping me on Discord"): ForeverTAS cannot do it there.
+bool OtherAppRequest(const QString &spoken) {
+    static const QRegularExpression otherApp(R"(\b(?:in|on|to|with|via|through|using|into|by)\s+(?:my\s+|the\s+|a\s+)?(?:web\s+)?(?:browser|discord|e-?mail|mail|phone|text message|sms|whatsapp|slack|teams|chrome|firefox|edge|youtube|google|twitter|spotify|steam|file explorer|windows explorer|finder|printer|calendar|notepad|excel|word)\b)",QRegularExpression::CaseInsensitiveOption);
+    return otherApp.match(spoken).hasMatch();
+}
+
 // "yes, undo", "yeah, continue", "sure, go": a reply to a question that is not open (a card's answers come with
 // their card). An affirmative and at most one more word is not a request; "yeah, enable build on best" is.
 bool AffirmativeReply(const QString &spoken) {
@@ -2204,6 +2210,7 @@ bool AffirmativeReply(const QString &spoken) {
 
 std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &problem) {
     if(AffirmativeReply(spokenRaw)){problem=QStringLiteral("There is nothing to confirm. Say the command on its own.");return {};}
+    if(OtherAppRequest(spokenRaw)){problem=QStringLiteral("ForeverTAS cannot do that in another app. Nothing changed.");return {};}
     QString raw=TrimSpokenPadding(language::StripDiscourse(spokenRaw));
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
@@ -2294,7 +2301,7 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression notName(R"(\b(?:tomorrow|tonight|today|yesterday|later|soon|every|daily|weekly|and|then|also|plus|but|or|which|what|who|where|me|um+|uh+|er|wait|sorry|forgot|forget|think|whatever|something|at|seconds?|minutes?|ms|before|after|for|i|you|it|cheers|please|thanks|mate|is|are|was|no|not|while|when|whenever|if|during|until|unless|because|selected|history|run's)\b|^(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|last|next|previous|prior|preceding|other|this|that|this one|that one|the other one)$|\b\d+(?:st|nd|rd|th)\b|^tabs? \d+\b|[\\/:*<>|])",QRegularExpression::CaseInsensitiveOption);
         static const QRegularExpression pathSpoken(R"([\\/:*<>|]|\?(?=\S))");
         if(notName.match(intent->argument).hasMatch() || pathSpoken.match(raw).hasMatch()) {problem=QStringLiteral("Say just the name. Nothing changed.");return {};}
-        static const QRegularExpression placeholder(R"(^(?:(?:a|an|some|any|the)\s+)?(?:name|empty name|blank name|blank|empty|nothing|no name|setup|tab|run|one|thing)$|^(?:the|a|an|my|this|that|it|those|these)$)",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression placeholder(R"(^(?:(?:a|an|some|any|the|my|our|your|this|that)\s+)?(?:name|empty name|blank name|blank|empty|nothing|no name|setup|tab|run|one|thing)$|^(?:the|a|an|my|this|that|it|those|these)$)",QRegularExpression::CaseInsensitiveOption);
         if(intent->argument.trimmed().isEmpty() || placeholder.match(intent->argument.trimmed()).hasMatch()) {
             problem=QStringLiteral("Which name? Nothing changed.");return {};}
     }
@@ -2302,6 +2309,12 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     if(intent && intent->action==LocalAction::ImprovementSound) {
         static const QRegularExpression vague(R"(\b(?:to|as)\s+(?:a|an|some|any|that|this|the)\s+(?:sound|one|thing|value|setting|option)s?\b)",QRegularExpression::CaseInsensitiveOption);
         if(vague.match(raw).hasMatch()) {problem=QStringLiteral("Which sound: on the first improvement, on every improvement, or off?");return {};}
+    }
+    // A checkpoint number no map has, or a run named by a number ("show split number zero from the run").
+    if(intent && intent->replayEvent && intent->replayEvent->number>999) {problem=QStringLiteral("There is no such checkpoint. Nothing changed.");return {};}
+    if(intent && intent->action==LocalAction::SelectRun) {
+        static const QRegularExpression numbered(R"(\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|number|split|splits)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(numbered.match(intent->argument).hasMatch()) {problem=QStringLiteral("Which run? Say base, current or comparison. Nothing changed.");return {};}
     }
     // An attempt alert fires once: "every 500 attempts" is a repetition it cannot do.
     if(intent && intent->action==LocalAction::AttemptAlert) {

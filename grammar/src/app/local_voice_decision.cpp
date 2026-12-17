@@ -442,6 +442,19 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
     QJsonObject r = spokenWithReadings ? decideSpokenFinal(request, input)
                   : request.value(QLatin1String("final")).toBool(true) ? DecideLocalVoice(input)
                                                                        : DecideLocalVoicePrefix(transcript);
+    // "the first one" answers a choice the app offered; with none pending (context.pending_choice) it answers nothing.
+    if (r.value(QLatin1String("kind")) == QLatin1String("program") &&
+        !request.value(QLatin1String("context")).toObject().value(QLatin1String("pending_choice")).toBool()) {
+        bool answersChoice = false;
+        for (const QJsonValue &step : r.value(QLatin1String("steps")).toArray()) {
+            const QJsonObject a = step.toObject().value(QLatin1String("args")).toObject();
+            answersChoice = answersChoice || !a.value(QLatin1String("replay_choice")).isNull() && a.contains(QLatin1String("replay_choice")) ||
+                            a.value(QLatin1String("pickup_reference")).toInt() == int(LocalPickupReference::ClarificationReply);
+        }
+        if (answersChoice)
+            r = QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
+                            {"reason", QStringLiteral("There is no question to answer. Say the whole command.")}};
+    }
     r.insert(QStringLiteral("interface"), 1);
     r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
     if (request.contains(QLatin1String("context_revision")))

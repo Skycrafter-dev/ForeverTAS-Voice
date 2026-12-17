@@ -604,6 +604,7 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     static const auto refuse = Rx(R"(^\s*(?:don't|do not|never|please don't|i don't want|what if|would it|will it|could it|suppose)\b)");
     if (refuse.match(spoken).hasMatch()) { problem = QStringLiteral("Nothing changed."); return {}; }
     if (AffirmativeReply(spoken)) { problem = QStringLiteral("There is nothing to confirm. Say the command on its own."); return {}; }
+    if (OtherAppRequest(spoken)) { problem = QStringLiteral("ForeverTAS cannot do that in another app. Nothing changed."); return {}; }
     // A question back about an argument ("List passes that read... which input?") is not a request.
     static const auto askBack = Rx(R"(\b(?:which|what)\s+\w+(?:\s+number)?\s*\?\s*$)");
     if (askBack.match(spoken.toLower()).hasMatch()) { problem = QStringLiteral("Which one? Say it with its number or name."); return {}; }
