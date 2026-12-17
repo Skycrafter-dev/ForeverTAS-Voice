@@ -2053,6 +2053,9 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
         return ParseLegacyIntent(raw,problem);
     static const QRegularExpression retract(R"(\b(?:do not|don't|never mind|forget (?:it|that)|cancel that|instead of|what if|suppose|what would happen if|do not actually)\b)",QRegularExpression::CaseInsensitiveOption);
     if(retract.match(raw).hasMatch()) {problem=QStringLiteral("Nothing changed.");return {};}
+    // "leave automatic restarts on", "keep it as it is", "hold on": nothing to change.
+    static const QRegularExpression keep(R"(^\W*(?:(?:just\s+)?(?:leave|keep)\b.*\b(?:on|enabled|running|as (?:it|they) (?:is|are)|as is|alone|the same|like (?:that|this|it is))|hold on|hang on|one (?:sec|second|moment))\W*$)",QRegularExpression::CaseInsensitiveOption);
+    if(keep.match(raw).hasMatch()) {problem=QStringLiteral("Nothing changed.");return {};}
     // Talking about a command is not asking for it: what it would do, what
     // might happen, what the user was about to do.
     static const QRegularExpression hypothetical(R"(\b(?:would|will|could|might) (?:it|that|this|they|disabling|enabling|removing|adding|deleting|changing|switching|turning|stopping|starting)\b(?! be possible| be ok| be okay| be alright)|\bi(?: was| am|'m| m) (?:about|going|planning|meaning) to\b|\bi (?:almost|nearly|wanted to|thought about|was thinking)\b|\b(?:might|maybe|perhaps)\b|\bmay\b(?! i\b| we\b))",QRegularExpression::CaseInsensitiveOption);

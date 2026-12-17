@@ -9,7 +9,7 @@ LEX("copy", R"(copy of this tab|copy of the current tab|copy this tab|copy this 
 LEX("close", R"(close|shut|chuck away|get rid of|gone)")
 LEX("close", R"(done with|finished with|closed|remove)")
 LEX("close", R"(chuck|close it|tab closed|workspace closed)")
-LEX("tabs", R"(workspaces|workspace|ones)")
+LEX("tabs", R"(workspaces|workspace)")
 LEX("rightward", R"(forward|along|right)")
 LEX("previous", R"(previous|prior|back)")
 // A count of tabs is not a tab's position ("two tabs", "1 tab over").
