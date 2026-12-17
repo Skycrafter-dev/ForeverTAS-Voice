@@ -150,7 +150,8 @@ QStringList Repair(QStringList t, bool *retracted) {
                         "tab", "pass", "passes", "search", "setup", "panel", "replay", "map", "input", "inputs", "camera", "speed"};
                     bool shared = false;
                     for (int i = start; i < end && !shared; ++i)
-                        shared = t[i] == repair.first() || (nouns.contains(t[i]) && repair.contains(t[i]));
+                        shared = t[i] == repair.first() || (nouns.contains(t[i]) && repair.contains(t[i])) ||
+                                 (!function.contains(t[i]) && !verbs.contains(t[i]) && t[i].size() > 2 && repair.contains(t[i]));
                     if (!shared) { keepBoth(); continue; }
                 }
             }

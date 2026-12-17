@@ -510,6 +510,35 @@ FrameMatch MatchFrames(const QString &spoken) {
                 return tail;
         }
     }
+    // "I lost track of the open work, list tabs", "before I switch maps, export the best inputs as finish run":
+    // a statement or a "before/while I ..." context, a pause, then the request. Each pause from the last; the
+    // context may hold no condition, negation, hedge, time or number and may not name another command.
+    {
+        static const QRegularExpression commaCut(QStringLiteral(R"(,\s+)"));
+        static const QRegularExpression statementLead(QStringLiteral(
+            R"(^\s*(?:i|i m|i am|i ve|i have|i had|i just|we|we re|we are|we ve|this|that|it|its|it s|so i can|so that i|so we can|before i|before we|while i|while we|as i|now that i|since i|because i)\b)"),
+            QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression contextRisk(QStringLiteral(
+            R"(\b(?:if|unless|only|when|whenever|after|until|not|never|no|don|didn|won|would|could|might|maybe|perhaps|should|will|wait|cancel|instead|but|then|or|what|which|why|how|whether|except|tomorrow|tonight|later|soon|eventually|week|hour|hours|day|days|schedule|scheduled|every|also|and)\b|n't|\?|\d)"),
+            QRegularExpression::CaseInsensitiveOption);
+        QList<QRegularExpressionMatch> cuts;
+        for (auto it = commaCut.globalMatch(spoken); it.hasNext();) cuts.prepend(it.next());
+        for (const auto &m : cuts) {
+            QString context = spoken.left(m.capturedStart());
+            const QString request = spoken.mid(m.capturedEnd());
+            if (!statementLead.match(context).hasMatch() || request.trimmed().size() < 3) continue;
+            // "before I ..." / "while I ...": the time is the context's own, not a condition on the request.
+            static const QRegularExpression ownTime(QStringLiteral(R"(^\s*(?:before|while|as)\s+(?:i|we)\b)"), QRegularExpression::CaseInsensitiveOption);
+            if (contextRisk.match(context).hasMatch() || (!ownTime.match(context).hasMatch() && context.contains(QLatin1String("before"), Qt::CaseInsensitive)))
+                continue;
+            const auto contextMatch = MatchFramesOnce(context);
+            if (!contextMatch.competing.isEmpty()) break;
+            const auto tail = MatchFramesOnce(request);
+            if (!tail.canonical.isEmpty() && (contextMatch.canonical.isEmpty() || contextMatch.canonical == tail.canonical))
+                return tail;
+            break;  // only the last pause whose context reads as one
+        }
+    }
     // A request and a reason, in either order: "Can I get another tab? I want
     // to keep this run here." Exactly one part may be a request; every other
     // part must be harmless (no command, condition, negation, hedge, question).
@@ -586,7 +615,7 @@ QString StripDiscourse(const QString &spoken) {
     // "quick, X", "click this: X", "click the control to X". The control word
     // must be said, so "press left at 1.2" stays a command.
     static const QRegularExpression carrier(QStringLiteral(
-        R"(^\s*(?:(?:(?:hey|hi|ok|okay|yo)\s+)?(?:assistant|computer|forevertas|forever tas|voice control)\s*[,:!.-]+|(?:hey|hi|ok|okay|yo)\s+(?:assistant|computer|forevertas|forever tas|tas)\b[,:!.-]*|quick(?:ly)?\s*[,:!-]+|(?:click|tap|press|hit|select)\s+(?:on\s+)?(?:this|that|here|(?:the|this|that)\s+(?:control|button|option|item|entry|one))\s*(?:[:,-]+|\s+to\b|\s+for\b)|(?:and\s+now|and\s+then|and|now|then)\b[\s,]*(?=[a-z])|(?:would|could|can|will)\s+you\s+(?:(?:kindly|please|just|possibly|maybe|quickly)\s+)*(?:(?:make it so|make sure|see to it)(?:\s+that)?\s+)?(?=[a-z])|(?:can|could)\s+we\s+(?:please\s+)?(?=[a-z]))\s*)"),
+        R"(^\s*(?:(?:(?:hey|hi|ok|okay|yo)\s+)?(?:assistant|computer|forevertas|forever tas|voice control)\s*[,:!.-]+|(?:hey|hi|ok|okay|yo)\s+(?:assistant|computer|forevertas|forever tas|tas)\b[,:!.-]*|quick(?:ly)?\s*[,:!-]+|(?:click|tap|press|hit|select)\s+(?:on\s+)?(?:this|that|here|(?:the|this|that)\s+(?:control|button|option|item|entry|one))\s*(?:[:,-]+|\s+to\b|\s+for\b)|(?:and\s+now|and\s+then|and|now|then)\b[\s,]*(?=[a-z])|(?:would|could|can|will)\s+you\s+(?:(?:kindly|please|just|possibly|maybe|quickly)\s+)*(?:(?:make it so|make sure|see to it)(?:\s+that)?\s+)?(?=[a-z])|(?:can|could)\s+we\s+(?:please\s+)?(?=[a-z])|it\s*(?:'d|\s+would)\s+be\s+(?:really\s+|very\s+|so\s+)?(?:great|nice|good|helpful|useful|handy|lovely|cool|awesome|ideal|perfect)\s+(?:if\s+you\s+(?:could|would|can)\s+|to\s+)(?=[a-z])|(?:gonna|going\s+to)\s+(?!(?:need|have|want|be|got|try)\b)(?=[a-z]))\s*)"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression unsure(QStringLiteral(
         R"(^\s*(?:i(?:'m| am) not (?:sure|certain)|i don't know|i dunno|not sure)\b[^,;:]*[,;:]\s*(?:but\s+|so\s+|anyway\s+)?)"),
@@ -644,7 +673,7 @@ QString StripDiscourse(const QString &spoken) {
         }
         // Acknowledgements after a pause at the end: "..., yep", "..., go, go", "..., come on".
         static const QRegularExpression ackTail(QStringLiteral(
-            R"((?<=[a-z0-9])\s*(?:[,;!]|\.+)\s*(?:(?:yep|yup|yeah|yes|ok|okay|alright|right|go|come on|after all|now)\b[\s,!.]*)+\??\s*$)"),
+            R"((?<=[a-z0-9])\s*(?:[,;!]|\.+)\s*(?:(?:yep|yup|yeah|yes|ok|okay|alright|all right|right|go|come on|after all|now)\b[\s,!.]*)+\??\s*$)"),
             QRegularExpression::CaseInsensitiveOption);
         t.replace(ackTail, QString());
         // Polite tails: "... at your earliest convenience", "..., ta", "... if you could".

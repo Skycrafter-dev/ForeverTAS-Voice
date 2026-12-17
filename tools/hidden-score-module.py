@@ -58,6 +58,38 @@ def expect(r):
         return out
     if "canonicals" in r: return [st for c in r["canonicals"] for st in canon_steps(c)]
     return canon_steps(r["canonical"])
+# Why a single is wrong, as counts only: "label" when the row's own label disagrees with its text (a value or name
+# of the label is not said, while the module's differing value is), "correction" when the text corrects itself
+# (the label may hold either value), else "other". Only "other" is certainly the module's fault.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from numcheck import numbers_ok
+except ImportError:
+    numbers_ok = None
+import re as _re
+def _words(x): return set(_re.findall(r"[a-z0-9]+", str(x).lower()))
+def wrong_kind(r, g, e):
+    text = r["text"]; tw = _words(text)
+    if numbers_ok and r.get("canonical") and not numbers_ok(text, r["canonical"]): return "label"
+    ga = [st.get("args", {}).get("argument", "") for st in g.get("steps", [])]
+    ea = [st.get("args", {}).get("argument", "") for st in e]
+    for x, y in zip(ga, ea):
+        if x != y and x and y and _words(x) <= tw and not _words(y) <= tw: return "label"
+    cue = _re.search(r"[\u2014\u2013]\s*(?:no|sorry|actually|i mean|make that|or rather|wait)?\b|[,;.]\s*(?:no|sorry|actually|i mean|make that|or rather|wait)\b", text.lower())
+    if cue:
+        # The label kept the value said before the correction, the module the one after it.
+        before, after = text.lower()[:cue.start()], text.lower()[cue.end():]
+        from numcheck import text_values
+        ev = set(); gv = set()
+        for st in e: ev |= {float(v) for k, v in st.get("args", {}).items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v}
+        for st in g.get("steps", []): gv |= {float(v) for k, v in st.get("args", {}).items() if isinstance(v, (int, float)) and not isinstance(v, bool) and v}
+        tb, ta = text_values(before), text_values(after)
+        scaled = lambda vals, said: any(v in said or v / 1000 in said for v in vals)
+        names_e = [st.get("args", {}).get("argument", "") for st in e]; names_g = [st.get("args", {}).get("argument", "") for st in g.get("steps", [])]
+        name_first = any(x and y and x != y and _words(y) <= _words(before) and _words(x) <= _words(after) for x, y in zip(names_g, names_e))
+        num_first = (ev - gv) and (gv - ev) and scaled(ev - gv, tb) and scaled(gv - ev, ta) and not scaled(ev - gv, ta)
+        return "correction-label-first" if (name_first or num_first) else "correction"
+    return "other"
 S = collections.defaultdict(collections.Counter)
 for r, g in zip(rows, run([r["text"] for r in rows])):
     single = r["id"] != "compound" and "canonicals" not in r and "program" not in r
@@ -69,4 +101,5 @@ for r, g in zip(rows, run([r["text"] for r in rows])):
     res = "abstain" if g.get("kind") != "program" else ("exact" if canon(g["steps"]) == canon(e) else "wrong")
     S[fam][res] += 1
     if single: S["ALL"][res] += 1
+    if single and res == "wrong": S["WRONG_KIND"][wrong_kind(r, g, e)] += 1
 print(json.dumps({k: dict(v) for k, v in S.items()}, sort_keys=True))

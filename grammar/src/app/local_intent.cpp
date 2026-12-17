@@ -2196,7 +2196,7 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
     // ("..., no wait, forget it") repairs to nothing and is refused below.
-    static const QRegularExpression correction(R"((?:^|[,;.]\s*|\s)(?:no|i mean|sorry|actually|make that|or rather|rather)\s*[,;]?\s+\S)",QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression correction(R"((?:^|[,;.]\s*|\s)(?:no|i mean|sorry|actually|make that|or rather|rather|wait)\s*[,;]?\s+\S)",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression openChoice(R"(\bor\b|\?)",QRegularExpression::CaseInsensitiveOption);
     if(correction.match(raw).hasMatch() && !openChoice.match(raw).hasMatch()){
         const auto repaired=RepairSpoken(raw);
