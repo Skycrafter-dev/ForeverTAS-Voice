@@ -614,6 +614,34 @@ QString StripDiscourse(const QString &spoken) {
                 while (!t.isEmpty() && QStringLiteral(".;!").contains(t.back())) t.chop(1);
             }
         }
+        // A filler between two words is not part of the request ("rename this tab, um, to replay
+        // check", "go to the, uh, speed test tab"); one at the end is still hesitation.
+        static const QRegularExpression midFiller(QStringLiteral(
+            R"((?<=[a-z0-9])\s*[,;]?\s*\b(?:u+h+m*|u+m+|e+r+m*|h+m+)\b\s*[,;.]*\s*(?=[a-z0-9]))"),
+            QRegularExpression::CaseInsensitiveOption);
+        {
+            // Not when what follows hedges ("speed test uh, like", "the, um, one of those") or starts
+            // the request again ("show the base run, uh, show the base run": a restatement).
+            static const QRegularExpression hedge(QStringLiteral(
+                R"(^(?:like|whatever|something|i guess|i think|maybe|kind of|sort of|one of|some|any|you know|i mean|or)\b)"),
+                QRegularExpression::CaseInsensitiveOption);
+            const QString first = t.section(u' ', 0, 0).toLower();
+            QString kept;
+            qsizetype from = 0;
+            for (auto it = midFiller.globalMatch(t); it.hasNext();) {
+                const auto m = it.next();
+                const QString rest = t.mid(m.capturedEnd());
+                if (hedge.match(rest).hasMatch() || rest.section(u' ', 0, 0).toLower() == first) continue;
+                kept += t.mid(from, m.capturedStart() - from) + u' ';
+                from = m.capturedEnd();
+            }
+            t = kept + t.mid(from);
+        }
+        // Acknowledgements after a pause at the end: "..., yep", "..., go, go", "..., come on".
+        static const QRegularExpression ackTail(QStringLiteral(
+            R"((?<=[a-z0-9])\s*(?:[,;!]|\.+)\s*(?:(?:yep|yup|yeah|yes|ok|okay|alright|right|go|come on|after all|now)\b[\s,!.]*)+\??\s*$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        t.replace(ackTail, QString());
         // Polite tails: "... at your earliest convenience", "..., ta", "... if you could".
         static const QRegularExpression politeTail(QStringLiteral(
             R"((?<![a-z0-9'])\s*[,;]?\s*\b(?:for me|for us|at your earliest convenience|when you (?:get|have) a (?:chance|moment|sec|second)|if you (?:could|would|can|don't mind|do not mind|please)|if possible|please|ta|cheers|thanks|thank you|thx|ty)\s*[.?!]*$)"),
