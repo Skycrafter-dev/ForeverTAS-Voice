@@ -1368,7 +1368,7 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
         const auto match = request.match(normalized);
         const auto label = match.captured(1);
         // "as a CSV spreadsheet", "as a ghost car": a kind or a format, not a name.
-        static const QRegularExpression kind(QStringLiteral(R"(^(?:a|an)\s|\b(?:file|files|spreadsheet|csv|xml|json|pdf|zip|txt|png|jpe?g|mp4|gif|format|ghost|replay)\b)"));
+        static const QRegularExpression kind(QStringLiteral(R"(^(?:a|an)\s|\b(?:file|files|spreadsheet|csv|xml|json|pdf|zip|txt|png|jpe?g|mp4|gif|format|ghost|replay file)\b)"));
         if (!match.hasMatch() || label.size() > 32 || EndsRetracted(label) || reserved.match(label).hasMatch() || kind.match(label).hasMatch()) {
             problem = kLabelsNotPaths;
             return {};
@@ -2247,6 +2247,11 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         const auto said = raw.toLower();
         if(elsewhere.match(said).hasMatch()) {problem=QStringLiteral("That is not about ForeverTAS. Nothing changed.");return {};}
         if(meta.match(said).hasMatch()) {problem=QStringLiteral("Say the command itself. Nothing changed.");return {};}
+    }
+    // Help answers one feature at a time: not everything, the whole manual, or a subject in general.
+    if(intent && (intent->action==LocalAction::Explain||intent->action==LocalAction::ExamplesAbout||intent->action==LocalAction::Help)) {
+        static const QRegularExpression openEnded(R"(\b(?:everything|anything|all about|all there is|every(?:thing)? (?:in|of) the|in general|the whole|the entire|the full|all of the|all the (?:help|docs|documentation|manual|pages|topics)|whole manual|entire manual|full manual|every page|every topic|cover to cover|read (?:me )?(?:out )?(?:the )?(?:manual|docs|documentation))\b)",QRegularExpression::CaseInsensitiveOption);
+        if(openEnded.match(raw).hasMatch()) {problem=QStringLiteral("Ask about one feature at a time. Nothing changed.");return {};}
     }
     // "help the car accelerate": help to do something is not a help topic.
     if(intent && intent->action==LocalAction::Explain) {
