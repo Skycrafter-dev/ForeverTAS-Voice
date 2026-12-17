@@ -88,6 +88,15 @@ QString NormalizeSpoken(const QString& input){
     phrase(s,R"(\b(?:c p u|c pu)\b)","cpu");phrase(s,R"(\bg p u\b)","gpu");
     phrase(s,R"(\bcheck[ -]point\b)","checkpoint");
     phrase(s,R"(\b(?:a|one) (second|minute) and a half\b)","1.5 \\1s");
+    // "two and a half seconds": the whole number and a half (before "half a second" can take the half).
+    phrase(s,R"(\b([0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty) and a half\b)","\\1 point 5");
+    // "a tenth of a second" ("two tenths" waits: the shift frame does not read "back" yet).
+    phrase(s,R"(\b(?:a|one) tenth of (?:a|one) second\b)","0.1 seconds");
+    // Playback rates said in words.
+    phrase(s,R"(\b(?:double|twice the) speed\b)","2x speed");
+    phrase(s,R"(\b(?:at )?twice as fast\b)","at 2x speed");
+    phrase(s,R"(\b(?:a )?quarter speed\b)","0.25x speed");
+    phrase(s,R"(\b(?:a )?single (tick|frame|second)\b)","1 \\1");
     phrase(s,R"(\b(?:three quarters of (?:a |one )?|three quarter )seconds?\b)","0.75 seconds");
     phrase(s,R"(\b(?:a quarter of (?:a |one )?|quarter (?:of a |a )?)seconds?\b)","0.25 seconds");
     phrase(s,R"(\b(?:half (?:of )?(?:a |one )?)seconds?\b)","0.5 seconds");
@@ -117,6 +126,7 @@ QString NormalizeSpoken(const QString& input){
     }
     s=out.join(' ');
     phrase(s,R"(\bminus ([0-9]))","-\\1");
+    phrase(s,R"(\b([0-9]+(?:\.[0-9]+)?) times (?:the )?(?:normal )?speed\b)","\\1x speed");
     phrase(s,R"(\bplus ([0-9]))","+\\1");
     phrase(s,R"(^(?:go (?:to|at)|take me to|jump to|seek(?: to)?|skip to|back to) (?:the )?(?:start|beginning|zero|0)(?: (?:of (?:the )?(?:race|replay|run)|seconds?))?$)","go to 0 seconds");
     return s;
