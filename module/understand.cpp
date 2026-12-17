@@ -36,7 +36,14 @@ std::string Init(const std::string &capabilities) {
     return Dump({{"ok", true}});
 }
 
+#ifdef FV_PARSE_MEMO
+void ClearParseMemo();  // module/parse_memo.cpp
+#endif
+
 std::string Understand(const std::string &request) {
+#ifdef FV_PARSE_MEMO
+    ClearParseMemo();
+#endif
     const auto q = QJsonDocument::fromJson(QByteArray::fromStdString(request)).object();
     QJsonObject r = AnswerLocalVoiceRequest(q);
     if (Initialized()) {

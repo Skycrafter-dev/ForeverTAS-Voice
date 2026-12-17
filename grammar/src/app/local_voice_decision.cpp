@@ -1,12 +1,17 @@
 #include "app/local_voice_decision.h"
 
 #include "app/local_beam_choices.h"
+#include "app/local_nbest.h"
 #include "app/local_clarification.h"
 #include "app/local_number_normalizer.h"
 #include "app/local_voice_codec.h"
 
+#include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
 
+#include <algorithm>
 #include <cmath>
 
 namespace forevertas::app {
@@ -127,16 +132,169 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     return intentAnswer(*intent);
 }
 
+// Bindings the app has done for this request (request.bindings): a reading's intent bound to the
+// current run (or not). The loops below ask for exactly the intents they meet; one that the request
+// does not have yet counts as not binding for this run and is listed, and the answer is then a
+// "bind" request for all of them (the app binds them and asks again, in the same turn).
+class Binder {
+public:
+    explicit Binder(const QJsonArray &bindings)
+    {
+        for (const QJsonValue &b : bindings) {
+            const QJsonObject o = b.toObject();
+            known_.insert(QJsonDocument(o.value(QLatin1String("intent")).toObject()).toJson(QJsonDocument::Compact),
+                          o.value(QLatin1String("bound")));
+        }
+    }
+    std::optional<LocalIntent> operator()(const LocalIntent &intent)
+    {
+        const QJsonObject codec = EncodeLocalIntent(intent);
+        const QByteArray key = QJsonDocument(codec).toJson(QJsonDocument::Compact);
+        const auto it = known_.constFind(key);
+        if (it == known_.cend()) {
+            if (!asked_.contains(key)) { asked_.insert(key); missing_.append(codec); }
+            return std::nullopt;
+        }
+        if (!it->isObject()) return std::nullopt;
+        return DecodeLocalIntent(it->toObject(), nullptr);
+    }
+    const QJsonArray &missing() const { return missing_; }
+
+private:
+    QHash<QByteArray, QJsonValue> known_;
+    QSet<QByteArray> asked_;
+    QJsonArray missing_;
+};
+
+QJsonObject readingsAnswer(const char *status, const QJsonObject &fields = {})
+{
+    QJsonObject r = fields;
+    r.insert(QStringLiteral("kind"), r.value(QLatin1String("kind")).toString(QStringLiteral("none")));
+    r.insert(QStringLiteral("status_hint"), QLatin1String(status));
+    return r;
+}
+
+// The engine's readings of one spoken final (offerSpeechAlternatives / resolveSpeechAlternatives,
+// unchanged): agreement after binding, else a card of the readings, a seek that is the same in every
+// reading, or the disagreement. "rank_only": the agreement step alone (resolveSpeechAlternatives).
+QJsonObject decideReadings(const QJsonObject &request)
+{
+    Binder bind(request.value(QLatin1String("bindings")).toArray());
+    const auto live = [&](const LocalIntent &v) { return bind(v); };
+    const QString witness = request.value(QLatin1String("transcript")).toString();
+    const QJsonArray rows = request.value(QLatin1String("alternatives")).toArray();
+    const bool rankOnly = request.value(QLatin1String("rank_only")).toBool();
+    const bool permitNavigation = request.value(QLatin1String("permit_navigation")).toBool();
+    const auto answer = [&](QJsonObject r) {
+        if (!bind.missing().isEmpty()) return QJsonObject{{"kind", "bind"}, {"intents", bind.missing()}};
+        return r;
+    };
+    if (rows.isEmpty() || rows.size() > 12)
+        return answer(readingsAnswer("blocked", {{"kind", "refuse"}, {"reason", QStringLiteral("No valid alternative list.")}}));
+    QList<SpeechHypothesis> readings;
+    for (const QJsonValue &row : rows) {
+        const QJsonObject v = row.toObject();
+        // A score that is a number but not finite (JSON has no infinity) is "nonfinite": the ranking
+        // then refuses the list, as it did with the number itself.
+        const bool nonfinite = v.value(QLatin1String("nonfinite")).toBool();
+        if ((!v.value(QLatin1String("logprob")).isDouble() && !nonfinite) || !v.value(QLatin1String("text")).isString())
+            return answer(readingsAnswer("blocked", {{"kind", "refuse"}, {"reason", QStringLiteral("Invalid hypothesis.")}}));
+        readings.append({v.value(QLatin1String("text")).toString(),
+                         nonfinite ? std::numeric_limits<double>::infinity() : v.value(QLatin1String("logprob")).toDouble()});
+    }
+    const NBestDecision choice = RankHypotheses(readings, live, witness);
+    if (choice.status == NBestStatus::Consensus)
+        return answer(readingsAnswer("agree", {{"chosen_text", choice.text},
+                                               {"command", QString::fromLatin1(LocalActionId(choice.intent->action))},
+                                               {"witness_agreed", choice.witnessAgreed}}));
+    if (choice.status != NBestStatus::Disagreement || rankOnly)
+        return answer(readingsAnswer(choice.status == NBestStatus::Disagreement ? "disagree" : "unsupported",
+                                     {{"reason", choice.reason}}));
+    BeamChoices choices = InspectBeamChoices(readings, live);
+    if (choices.withdrawal || choices.entries.isEmpty())
+        return answer(readingsAnswer("disagree", {{"reason", choice.reason}}));
+    if (permitNavigation && choices.navigation) {
+        // A contradictory native witness on a different action isn't a navigation-only ambiguity.
+        QString why;
+        const auto corroborates = ParseLocalIntent(witness, why);
+        if (corroborates && corroborates->action == choices.entries.first().intent.action && live(*corroborates))
+            return answer(readingsAnswer("navigate", {{"chosen_text", choices.entries.first().text}}));
+    }
+    // A genuinely different independent reading belongs to the card too; it has no comparable beam
+    // score, so is not allowed to displace rank 1.
+    if (!witness.isEmpty()) {
+        QString why;
+        const auto w = ParseLocalIntent(witness, why);
+        const auto bound = w ? live(*w) : std::nullopt;
+        if (bound && std::none_of(choices.entries.begin(), choices.entries.end(), [&](const BeamChoice &c) {
+                return c.intent.action == bound->action && c.intent.integer == bound->integer &&
+                       c.intent.argument == bound->argument && c.intent.optionValue == bound->optionValue;
+            })) {
+            const BeamChoices extra = InspectBeamChoices({{witness, 0.}}, live);
+            if (!extra.entries.isEmpty() && choices.entries.size() < 12) choices.entries << extra.entries.first();
+        }
+    }
+    QJsonArray options;
+    for (const BeamChoice &c : choices.entries)
+        options.append(QJsonObject{{"label", c.text},
+                                   {"steps", QJsonArray{intentStep(c.parsed.value_or(c.intent))}},
+                                   {"bound", EncodeLocalIntent(c.intent)},
+                                   {"numbers", QJsonArray::fromStringList(c.numbers)}});
+    return answer(QJsonObject{{"kind", "clarify"},
+                              {"question", choices.numericOnly ? QStringLiteral("Which number?") : QStringLiteral("Which command?")},
+                              {"options", options},
+                              {"status_hint", "choices"},
+                              {"allow_default", choices.topGrounded},
+                              {"unavailable", choices.unavailable}});
+}
+
+// Words answering a card (choiceResponse): the option they choose, a cancel, or why not. Voice
+// answers need the engine's evidence: a native final or a calibrated confidence.
+QJsonObject decideChoiceAnswer(const LocalVoiceInput &in)
+{
+    const LocalVoicePending &pending = *in.pending;
+    QList<BeamChoice> choices;
+    for (const QJsonValue &o : pending.options) {
+        BeamChoice c;
+        c.text = o.toObject().value(QLatin1String("label")).toString();
+        for (const QJsonValue &n : o.toObject().value(QLatin1String("numbers")).toArray()) c.numbers << n.toString();
+        choices << c;
+    }
+    const bool real = std::isfinite(in.confidence) && in.confidence > 0. && in.confidence <= 1.;
+    const bool allowSelect = in.nativeFinal || (real && in.confidence >= .92);
+    const bool allowCancel = in.nativeFinal || (real && in.confidence >= .50);
+    const auto unrelated = [](const QString &why) {
+        return QJsonObject{{"kind", "refuse"}, {"reason", why}, {"status_hint", "unrelated"}};
+    };
+    const ChoiceSelection answer = ResolveChoiceAnswer(in.text, choices);
+    if (answer.action == ChoiceAnswer::Cancel && allowCancel)
+        return QJsonObject{{"kind", "refuse"}, {"reason", QStringLiteral("Nothing changed.")}, {"status_hint", "cancelled"}};
+    if (!allowSelect) return unrelated(QStringLiteral("Choose an option or cancel."));
+    if (!pending.allowDefault && answer.genericDefault)
+        return unrelated(QStringLiteral("The first reading is unavailable. Choose a specific option."));
+    if (answer.action != ChoiceAnswer::Select || answer.index < 0 || answer.index >= pending.options.size())
+        return unrelated(QStringLiteral("Choose an option or cancel."));
+    const QJsonObject option = pending.options[answer.index].toObject();
+    return QJsonObject{{"kind", "program"}, {"steps", option.value(QLatin1String("steps"))}, {"choice", answer.index},
+                       {"status_hint", "choice"}};
+}
+
 }  // namespace
 
 QJsonObject LocalVoiceRequestFields(const LocalVoiceInput &in)
 {
-    return QJsonObject{{"transcript", in.text},
+    QJsonObject r{{"transcript", in.text},
                        {"mode", in.speech ? "speech" : "typed"},
                        {"confidence", std::isfinite(in.confidence) ? QJsonValue(in.confidence) : QJsonValue()},
                        {"native_final", in.nativeFinal},
                        {"stable", in.stable},
                        {"preview_staged", in.previewStaged}};
+    // Only present when the words answer a card: requests without one stay as before.
+    if (in.pending)
+        r.insert(QStringLiteral("pending"), QJsonObject{{"question_id", in.pending->questionId},
+                                                        {"options", in.pending->options},
+                                                        {"allow_default", in.pending->allowDefault}});
+    return r;
 }
 
 LocalVoiceInput LocalVoiceInputFromRequest(const QJsonObject &request)
@@ -149,11 +307,18 @@ LocalVoiceInput LocalVoiceInputFromRequest(const QJsonObject &request)
     in.nativeFinal = request.value(QLatin1String("native_final")).toBool();
     in.stable = request.value(QLatin1String("stable")).toBool();
     in.previewStaged = request.value(QLatin1String("preview_staged")).toBool();
+    const QJsonValue pending = request.value(QLatin1String("pending"));
+    if (pending.isObject()) {
+        const QJsonObject p = pending.toObject();
+        in.pending = LocalVoicePending{p.value(QLatin1String("question_id")).toString(), p.value(QLatin1String("options")).toArray(),
+                                       p.value(QLatin1String("allow_default")).toBool()};
+    }
     return in;
 }
 
 QJsonObject DecideLocalVoice(const LocalVoiceInput &input)
 {
+    if (input.pending) return decideChoiceAnswer(input);
     return input.speech ? decideSpeech(input) : decideTyped(input.text);
 }
 
@@ -166,6 +331,16 @@ QJsonObject DecideLocalVoicePrefix(const QString &partial)
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
     const QString transcript = request.value(QLatin1String("transcript")).toString();
+    if (request.value(QLatin1String("mode")).toString() == QLatin1String("readings")) {
+        QJsonObject r = decideReadings(request);
+        r.insert(QStringLiteral("interface"), 1);
+        r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
+        if (request.contains(QLatin1String("context_revision")))
+            r.insert(QStringLiteral("context_revision"), request.value(QLatin1String("context_revision")));
+        if (r.value(QLatin1String("kind")) == QLatin1String("clarify"))
+            r.insert(QStringLiteral("question_id"), QStringLiteral("q-") + request.value(QLatin1String("id")).toString());
+        return r;
+    }
     QJsonObject r = request.value(QLatin1String("final")).toBool(true) ? DecideLocalVoice(LocalVoiceInputFromRequest(request))
                                                                        : DecideLocalVoicePrefix(transcript);
     r.insert(QStringLiteral("interface"), 1);
@@ -186,6 +361,12 @@ std::optional<LocalVoiceDecision> DecodeLocalVoiceDecision(const QJsonObject &an
     const QString kind = answer.value(QLatin1String("kind")).toString();
     const QString status = answer.value(QLatin1String("status_hint")).toString();
     const QString reason = answer.value(QLatin1String("reason")).toString();
+    if (kind == QLatin1String("program") && status == QLatin1String("choice")) {
+        d.branch = LocalVoiceDecision::Branch::Choice;
+        d.choice = answer.value(QLatin1String("choice")).toInt(-1);
+        if (d.choice < 0) { why = QStringLiteral("a choice without its option"); return std::nullopt; }
+        return d;
+    }
     if (kind == QLatin1String("program")) {
         const QJsonArray steps = answer.value(QLatin1String("steps")).toArray();
         if (steps.isEmpty()) { why = QStringLiteral("a program without steps"); return std::nullopt; }
@@ -223,8 +404,13 @@ std::optional<LocalVoiceDecision> DecodeLocalVoiceDecision(const QJsonObject &an
         return d;
     }
     if (kind == QLatin1String("clarify")) {
-        d.branch = LocalVoiceDecision::Branch::Clarify;
         d.message = answer.value(QLatin1String("question")).toString();
+        d.branch = LocalVoiceDecision::Branch::Clarify;
+        return d;
+    }
+    if (kind == QLatin1String("refuse") && (status == QLatin1String("cancelled") || status == QLatin1String("unrelated"))) {
+        d.branch = status == QLatin1String("cancelled") ? LocalVoiceDecision::Branch::Cancelled : LocalVoiceDecision::Branch::Unrelated;
+        d.message = reason;
         return d;
     }
     if (kind == QLatin1String("refuse")) {

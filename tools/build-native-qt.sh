@@ -4,7 +4,9 @@
 set -euo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); O=${1:-$R/build/native-qt}; QT=${QT:?Qt 6 prefix}
 mkdir -p "$O"
-flags=(-I"$R/grammar/src" -I"$R" ${EXTRA_INCLUDE:+-I"$EXTRA_INCLUDE"} -isystem "$QT/include/QtCore" -isystem "$QT/include" -isystem "$QT/mkspecs/linux-g++"
+# The app's answer check is not part of the module: only its shim (shim/app) is used, not the other shims.
+mkdir -p "$O/inc/app"; cp "$R/shim/app/voice_answer_check.h" "$O/inc/app/"
+flags=(-I"$O/inc" -I"$R/grammar/src" -I"$R" ${EXTRA_INCLUDE:+-I"$EXTRA_INCLUDE"} -isystem "$QT/include/QtCore" -isystem "$QT/include" -isystem "$QT/mkspecs/linux-g++"
        -std=c++20 -DQT_CORE_LIB -DQT_NO_DEBUG -DNDEBUG -O2 -fPIC -Wall -Wextra)
 srcs=("$R"/grammar/src/app/*.cpp "$R"/grammar/src/viewer/go_to.cpp "$R"/grammar/src/mutations/input_event_formatter.cpp "$R"/module/understand.cpp "$R"/module/native_main.cpp)
 objs=()
