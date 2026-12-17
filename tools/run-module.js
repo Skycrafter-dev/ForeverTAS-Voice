@@ -10,7 +10,9 @@ const read = (h) => { const p = Number(BigInt.asUintN(64, h) >> 32n), n = Number
   if (!p || !n) throw new Error('empty result'); const s = dec.decode(new Uint8Array(e.memory.buffer, p, n)); e.fv_free(p, n); return s; };
 const call = (f, text) => { const b = enc.encode(text); const p = e.fv_alloc(b.length); new Uint8Array(e.memory.buffer, p, b.length).set(b); const h = f(p, b.length); e.fv_free(p, b.length); return read(h); };
 if (e._initialize) e._initialize();
-if (arg === 'info') { console.log(read(e.fv_info())); process.exit(0); }
-if (arg === 'selftest') { console.log(read(e.fv_selftest())); process.exit(0); }
+if (arg === 'info' || arg === 'selftest') {
+  process.stdout.write(read(arg === 'info' ? e.fv_info() : e.fv_selftest()) + '\n');  // no process.exit: let stdout drain
+} else {
 console.log(call(e.fv_init, arg ? fs.readFileSync(arg, 'utf8') : '{"schema":"forevertas.capabilities/1","interface":1,"capabilities":[]}'));
 for (const line of fs.readFileSync(0, 'utf8').split('\n')) if (line.trim()) console.log(call(e.fv_understand, line));
+}
