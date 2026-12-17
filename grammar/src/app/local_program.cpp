@@ -179,6 +179,16 @@ QStringList Repair(QStringList t, bool *retracted) {
     return t;
 }
 
+// A statement is context, not a command: "i m recording", "this run is faster", "i m done with this
+// workspace". Not when it holds a negation, condition, hedge, wish, time or number the request would lose.
+bool IsStatement(const QString &c) {
+    static const auto statement = Rx(
+        R"(^(?:i\s*'?\s*m|i am|we\s*'?\s*re|we are|it\s*'?\s*s|it is|this is|that\s*'?\s*s|that is|thats|there\s*'?\s*s|there is|because|cause|since)\b(?!\s+(?:going to|about to)\b)|^(?:this|that|the|my|our|these|those)(?:\s+\w+){1,3}\s+(?:is|are|was|were|seems|looks|feels)\b)");
+    static const auto risk = Rx(
+        R"(\b(?:not|never|no|don|didn|won|if|unless|only|when|whenever|until|wait|cancel|instead|but|or|tomorrow|tonight|later|soon|want|need|like)\b|n't|\d)");
+    return statement.match(c).hasMatch() && !risk.match(c).hasMatch();
+}
+
 // Stage 2: clauses. Joiners split, except "and" between two numbers
 // ("between 6.3 and 7 seconds") and a pause inside a size ("5 m , by 2").
 QList<QStringList> Clauses(const QStringList &t) {
@@ -208,6 +218,8 @@ QList<QStringList> Clauses(const QStringList &t) {
         if ((w == u"afterwards" || w == u"afterward" || w == u"finally" || w == u"lastly" || w == u"next") &&
             (cur.isEmpty() || i == 0 || IsPunct(t[i - 1]) || t[i - 1] == u"and" || t[i - 1] == u"then")) { flush(); continue; }
         if ((w == u"then" || w == u"also" || w == u"plus") && !cur.isEmpty()) { flush(); continue; }
+        // "this run is faster so use ...": the statement before "so" is context.
+        if (w == u"so" && !cur.isEmpty() && t.value(i + 1) != u"that" && IsStatement(cur.join(u' '))) { cur.clear(); continue; }
         if (w == u"also" || w == u"then" || w == u"plus" || w == u"so" || w == u"and" || w == u"first") continue;
         cur << w;
     }
@@ -311,7 +323,18 @@ QString Condition(QString c, bool negated) {
 struct Parsed {
     QList<LocalProgramStep> steps;
     QString unknown;
+    int dropped = 0;  // statement clauses left out
 };
+
+// The same command said twice ("previous tab, uh, go back one tab") is one command.
+bool SameCommand(const LocalIntent &a, const LocalIntent &b) {
+    const bool plain = !a.replayEvent && !a.replayChoice && !a.passWindow && !a.openedReplaySeek &&
+                       !b.replayEvent && !b.replayChoice && !b.passWindow && !b.openedReplaySeek;
+    return plain && a.action == b.action && a.argument == b.argument && a.integer == b.integer && a.rate == b.rate &&
+           a.optionValue == b.optionValue && a.predicate.channel == b.predicate.channel &&
+           a.predicate.access == b.predicate.access && a.pickupReference == b.pickupReference &&
+           a.replayFollowup == b.replayFollowup;
+}
 
 // Stage 3: one clause.
 bool Clause(const QString &clause, Parsed &out) {
@@ -460,6 +483,8 @@ bool Clause(const QString &clause, Parsed &out) {
         }
     }
     if (matched) { out.unknown = clause; return false; }
+    // A statement is context, not a command: "i m recording", "i m done with this workspace".
+    if (IsStatement(c)) { ++out.dropped; return true; }
     // A whole catalog command.
     QString problem;
     if (auto intent = ParseLocalIntent(c, problem)) {  // the clause without courtesy ("too", "please")
@@ -483,7 +508,8 @@ QString RepairSpoken(const QString &spoken) {
     return retracted ? QString() : t.join(u' ');
 }
 
-std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem) {
+std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem, std::optional<LocalIntent> *single) {
+    if (single) single->reset();
     if (spoken.size() > 600) { problem = QStringLiteral("That is too long. Say it in parts."); return {}; }
     // Negated or hypothetical as a whole: not a request.
     static const auto refuse = Rx(R"(^\s*(?:don't|do not|never|please don't|i don't want|what if|would it|will it|could it|suppose)\b)");
@@ -517,7 +543,10 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     // Later corrections of the same single-valued step win ("size 5 by 2 ... make it 6 by 2");
     // placements on different axes combine ("9 m ahead and 2.5 down").
     QList<LocalProgramStep> steps;
+    int repeated = 0;
     for (auto s : parsed.steps) {
+        if (s.kind == u"command" && s.command && !steps.isEmpty() && steps.last().kind == u"command" && steps.last().command &&
+            SameCommand(*steps.last().command, *s.command)) { ++repeated; continue; }
         if (s.kind == u"box_place") {
             for (const auto &o : steps) {
                 if (o.kind != u"box_place") continue;
@@ -541,7 +570,12 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         steps.prepend({QStringLiteral("target"), QJsonObject{{"kind", "box"}}, {}});
         std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) { return Rank(a.kind) < Rank(b.kind); });
     }
-    if (steps.size() == 1 && steps.first().kind == u"command") { problem = QStringLiteral("A single command."); return {}; }
+    if (steps.size() == 1 && steps.first().kind == u"command") {
+        // One command left once restatements and statements are taken out: that command.
+        if (single && (repeated || parsed.dropped)) *single = steps.first().command;
+        problem = QStringLiteral("A single command.");
+        return {};
+    }
     // All or nothing: commands cannot be checked before they run, so one
     // request holds at most one command that changes something. It runs in
     // the request's undo step; views and answers run only once it succeeded.

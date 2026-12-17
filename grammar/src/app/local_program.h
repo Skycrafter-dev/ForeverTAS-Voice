@@ -35,7 +35,9 @@ struct LocalProgram {
 // A program of two or more steps, or one step that is not a single catalog
 // command (a box placement, a size, a window, a condition). nullopt with a
 // problem when any part is not understood or the request is retracted.
-std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem);
+// `single`: when what was said is one command restated or wrapped in statements ("previous tab, uh,
+// go back one tab", "i m done here, close this tab"), that command (the result is then empty).
+std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem, std::optional<LocalIntent> *single = nullptr);
 
 // The repaired transcript (stage 1), for tests and tools.
 QString RepairSpoken(const QString &spoken);

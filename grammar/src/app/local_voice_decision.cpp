@@ -46,11 +46,24 @@ QJsonObject refuse(const QString &reason, const char *status)
 }
 QJsonObject proposal() { return QJsonObject{{"kind", "none"}, {"reason", kProposal}, {"status_hint", "proposal"}}; }
 
+// One command, also when it was restated or wrapped in statements ("previous tab, uh, go back
+// one tab", "i m done here, close this tab").
+std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
+{
+    auto intent = ParseLocalIntent(text, problem);
+    if (!intent) {
+        QString programProblem;
+        std::optional<LocalIntent> single;
+        if (!ParseLocalProgram(text, programProblem, &single) && single) intent = single;
+    }
+    return intent;
+}
+
 // The command field (LocalControl::submit, unchanged order).
 QJsonObject decideTyped(const QString &text)
 {
     QString problem;
-    const auto intent = ParseLocalIntent(text, problem);
+    const auto intent = parseCommand(text, problem);
     if (!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) {
         const auto plan = ParseLocalSearchPlan(text);
         if (plan.plan) return planAnswer(*plan.plan);
@@ -74,7 +87,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
     const QString &text = in.text;
     QString problem;
-    const auto intent = ParseLocalIntent(text, problem);
+    const auto intent = parseCommand(text, problem);
     const double confidence = in.confidence;
     const bool calibrated = std::isfinite(confidence) && confidence >= .92 && confidence <= 1.;
     const bool pureView = intent && (LocalActionEffect(intent->action) == LocalEffect::Read ||
