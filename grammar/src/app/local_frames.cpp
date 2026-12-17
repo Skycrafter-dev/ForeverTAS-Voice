@@ -152,6 +152,9 @@ void Replace(QString &s, const char *pattern, const char *with) {
 // Words before the shared number normalizer: forms it does not read.
 QString Prepare(const QString &raw, bool keepPunctuation = false) {
     QString s = raw.toLower();
+    // "tab #2": a '#' the user wrote is "number" (the frame matcher marks its own slots "#<index>").
+    Replace(s, R"(#\s*(?=\d))", "number ");
+    s.replace(u'#', u' ');
     s.replace(QChar(0x2019), u'\'');
     s.replace(QChar(0x2018), u'\'');
     Replace(s, R"(\b(\d+),(\d{3})\b)", "\\1\\2");
@@ -420,7 +423,11 @@ std::optional<Candidate> Try(const Frame &f, const QString &prepared, const Pars
     // matches into four times the wrong actions on near-miss requests.
     for (const auto &item : p.items) {
         if (item.kind == Item::Unknown) return {};
-        if (item.kind == Item::SlotRef) { taken.append(&p.args[item.slot]); continue; }
+        if (item.kind == Item::SlotRef) {
+            if (item.slot < 0 || item.slot >= p.args.size()) return {};  // never index past the slots
+            taken.append(&p.args[item.slot]);
+            continue;
+        }
         // The frame must know one of the span's concepts; it only sees those.
         bool known = false;
         for (const auto &t : item.tags)
