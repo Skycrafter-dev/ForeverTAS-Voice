@@ -631,7 +631,12 @@ QString StripDiscourse(const QString &spoken) {
             for (auto it = midFiller.globalMatch(t); it.hasNext();) {
                 const auto m = it.next();
                 const QString rest = t.mid(m.capturedEnd());
-                if (hedge.match(rest).hasMatch() || rest.section(u' ', 0, 0).toLower() == first) continue;
+                // Only before a word that introduces the rest ("this tab, um, to replay check"); a filler
+                // right before the value itself is hesitation over it ("to, uh, ...").
+                static const QRegularExpression introduces(QStringLiteral(R"(^(?:to|into|as|at|for|on|in|from|by|with)\b)"),
+                                                           QRegularExpression::CaseInsensitiveOption);
+                if (!introduces.match(rest).hasMatch() || hedge.match(rest).hasMatch() ||
+                    rest.section(u' ', 0, 0).toLower() == first) continue;
                 kept += t.mid(from, m.capturedStart() - from) + u' ';
                 from = m.capturedEnd();
             }
