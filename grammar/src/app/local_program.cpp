@@ -123,15 +123,38 @@ QStringList Repair(QStringList t, bool *retracted) {
             int span = 1;
             while (span < repair.size() && (IsNumber(repair[span]) || repair[span] == u"by" || repair[span] == u"x" ||
                                             repair[span] == u"to" || repair[span] == u"and" || IsUnit(repair[span]))) ++span;
-            for (int i = end - span; i >= 0 && start < 0 && span > 1; --i) {
-                bool same = true;
-                for (int k = 0; k < span && same; ++k) same = shapeOf(t[i + k]) == shapeOf(repair[k]);
-                if (same) start = i;
+            // "10 by 4 , no wait , 9.5 by 4 meters": a unit at the end of the repair need not be in what it corrects.
+            int shape = span;
+            while (shape > 1 && IsUnit(repair[shape - 1])) --shape;
+            for (int sp : {span, shape}) {
+                for (int i = end - sp; i >= 0 && start < 0 && sp > 1; --i) {
+                    bool same = true;
+                    for (int k = 0; k < sp && same; ++k) same = shapeOf(t[i + k]) == shapeOf(repair[k]);
+                    if (same) start = i;
+                }
+                if (start >= 0 || sp == shape) break;
             }
             if (start < 0 && weak) { keepBoth(); continue; }
             for (int i = end - 1; i >= 0 && start < 0; --i) if (IsNumber(t[i])) start = i;
         } else if (IsDirection(repair.first())) {
             for (int i = end - 1; i >= 0 && start < 0; --i) if (IsDirection(t[i])) start = i;
+            // "5 metres left of the car , left , sorry , right": the same direction said again corrects with it.
+            if (start >= 0) {
+                int k = start - 1;
+                while (k >= 0 && IsPunct(t[k])) --k;
+                if (k < start - 1) {
+                    for (int j = k, n = 0; j >= 0 && n < 6 && !(t[j] == u"and" || t[j] == u"then"); --j, ++n)
+                        if (t[j] == t[start]) {
+                            // keep the clause, put the repair's direction in place of the first one
+                            t[j] = repair.first();
+                            repair = repair.mid(1);
+                            t = t.mid(0, k + 1) + repair + t.mid(stop);
+                            start = -2;
+                            break;
+                        }
+                }
+            }
+            if (start == -2) continue;
         } else {
             static const QSet<QString> verbs{"turn", "switch", "set", "show", "hide", "open", "close", "start", "stop", "use",
                                              "make", "play", "pause", "add", "remove", "delete", "enable", "disable", "rename",
@@ -520,7 +543,16 @@ bool Clause(const QString &clause, Parsed &out) {
     }
     if (matched) { out.unknown = clause; return false; }
     // A statement is context, not a command: "i m recording", "i m done with this workspace".
-    if (IsStatement(c)) { ++out.dropped; return true; }
+    // Not once setup steps came first ("..., when y is over 250 and i m falling": "i" is the car), and never a
+    // state of the car: such a clause must parse or the request is not understood.
+    static const auto carState = Rx(R"(\b(?:falling|flying|airborne|in the air|rising|climbing|dropping|landing|sliding|drifting|skidding|spinning|turning|braking|accelerating|slowing|moving|going|on the ground|upside down|over|under|above|below|faster|slower|speed|gear)\b)");
+    const bool afterSetup = std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) { return s.kind != u"command"; });
+    if (IsStatement(c)) {
+        static const auto firstPerson = Rx(R"(^(?:i\s*'?\s*m|i am|we\s*'?\s*re|we are)\b)");
+        if (!afterSetup && !(firstPerson.match(c).hasMatch() && carState.match(c).hasMatch())) { ++out.dropped; return true; }
+        out.unknown = clause;  // never a command ("i m recording" is not "export a video")
+        return false;
+    }
     // A whole catalog command.
     QString problem;
     if (auto intent = ParseLocalIntent(c, problem)) {  // the clause without courtesy ("too", "please")
