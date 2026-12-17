@@ -15,10 +15,12 @@ for n in "${pcre[@]}"; do s="$P/pcre2_$n.c"; o="$O/obj/pcre2_$n.o"; objs+=("$o")
   [ -f "$o" ] && [ "$o" -nt "$s" ] || $CC "${pflags[@]}" -c "$s" -o "$o" & done
 o="$O/obj/pcre2_chartables.o"; objs+=("$o"); $CC "${pflags[@]}" -c "$R/qtlite/pcre2-config/pcre2_chartables.c" -o "$o" &
 wait
+# An object is rebuilt when its source or any header, table (.inc) or this script is newer.
+newest=$(find "$R/grammar/src" "$R/shim" "$R/qtlite/include" "$R/module" "$0" -type f \( -name '*.h' -o -name '*.inc' -o -name '*.sh' \) -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)
 srcs=("$R"/qtlite/src/*.cpp "$R"/grammar/src/app/*.cpp "$R"/grammar/src/viewer/go_to.cpp "$R"/shim/mutations/input_event_formatter.cpp
       "$R"/module/understand.cpp "$R"/module/native_main.cpp "$R"/module/parse_memo.cpp)
 for s in "${srcs[@]}"; do o="$O/obj/$(basename "${s%.cpp}").o"; objs+=("$o")
-  [ -f "$o" ] && [ "$o" -nt "$s" ] && [ "$o" -nt "$R/qtlite/include/qtlite.h" ] || $CXX "${flags[@]}" -c "$s" -o "$o" & done
+  [ -f "$o" ] && [ "$o" -nt "$s" ] && [ "$o" -nt "$newest" ] || $CXX "${flags[@]}" -c "$s" -o "$o" & done
 wait
 $CXX "${objs[@]}" -Wl,--wrap=_ZN10forevertas3app16ParseLocalIntentERK7QStringRS1_ -o "$O/fv-native"
 echo "$O/fv-native"
