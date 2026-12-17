@@ -3,7 +3,7 @@
 # cc-engine's checker on the workstation; prints init fuel and the per-request fuel distribution.
 set -euo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); REQ=${1:-sample.jsonl}
-one=$(mktemp); printf '%s\n' '{"request":{"interface":1,"id":"s0","context_revision":0,"transcript":"zz"},"expect":{"kind":"none"},"must":true}' > "$one"
+one=$(mktemp); printf '%s\n' '{"request":{"interface":1,"id":"s0","context_revision":0,"mode":"typed","final":true,"transcript":"zz"},"expect":{"kind":"refuse"},"must":true}' > "$one"
 FV_OUT=$R/build/wasm-measure FV_SELFTEST=$one "$R/tools/build-wasm.sh" > /dev/null; rm -f "$one"
 scp -q "$R/build/wasm-measure/forevertas-voice.wasm" linux-workstation:cc-voice/voice-module/measure.wasm
 scp -q "$R/capabilities/voice-050-dev.json" linux-workstation:cc-voice/voice-module/

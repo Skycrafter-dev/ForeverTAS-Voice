@@ -898,6 +898,7 @@ public:
     QJsonValue(const char16_t *s) : QJsonValue(QString(s)) {}
     QJsonValue(const char *s) : QJsonValue(QString::fromUtf8(s)) {}
     QJsonValue(QStringView s) : QJsonValue(s.toString()) {}
+    QJsonValue(QLatin1String s) : QJsonValue(s.toString()) {}
     QJsonValue(const QJsonArray &a);
     QJsonValue(const QJsonObject &o);
     Type type() const { return t; }
@@ -920,6 +921,8 @@ public:
     QJsonValue operator[](qsizetype i) const;
     friend bool operator==(const QJsonValue &a, const QJsonValue &b);
     friend bool operator!=(const QJsonValue &a, const QJsonValue &b) { return !(a == b); }
+    friend bool operator==(const QJsonValue &a, QLatin1String b) { return a.isString() && a.toString() == b.toString(); }
+    friend bool operator!=(const QJsonValue &a, QLatin1String b) { return !(a == b); }
 
 private:
     friend class QJsonDocument;

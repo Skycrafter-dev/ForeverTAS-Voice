@@ -47,12 +47,7 @@ FV_EXPORT(fv_free) void fv_free(std::uint32_t ptr, std::uint32_t) { std::free(re
 // The grammar builds its tables (compiled patterns) on first use; build them here, inside the
 // initialisation budget, so a request pays only for its own work. Answers do not depend on this.
 void WarmUp() {
-    static const char *const texts[] = {
-        "set a box target 5 m in front of the car, 5m by 2m, and set the timeframe to 6.3s to 7s, oh and the car must be travelling upwards",
-        "rename this tab to speed test", "go to 12.5 seconds", "explain eco mode", "disable passes 1 to 3",
-        "press left at 1.2", "use the speed setup", "what can i say about passes", "start search", "next tab",
-        "uh, could you show the history panel please", "restart the search after 2 minutes without improvement",
-        "set input modification window from half a second until two seconds", "zz"};
+    static const char *const texts[] = {"zz"};
     for (const char *t : texts) fvoice::Understand(std::string("{\"transcript\":\"") + t + "\"}");
 }
 FV_EXPORT(fv_init) std::uint64_t fv_init(std::uint32_t ptr, std::uint32_t len) {

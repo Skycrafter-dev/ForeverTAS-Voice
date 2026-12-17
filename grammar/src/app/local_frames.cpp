@@ -586,7 +586,7 @@ QString StripDiscourse(const QString &spoken) {
     // "quick, X", "click this: X", "click the control to X". The control word
     // must be said, so "press left at 1.2" stays a command.
     static const QRegularExpression carrier(QStringLiteral(
-        R"(^\s*(?:(?:(?:hey|hi|ok|okay|yo)\s+)?(?:assistant|computer|forevertas|forever tas|voice control)\s*[,:!.-]+|(?:hey|hi|ok|okay|yo)\s+(?:assistant|computer|forevertas|forever tas|tas)\b[,:!.-]*|quick(?:ly)?\s*[,:!-]+|(?:click|tap|press|hit|select)\s+(?:on\s+)?(?:this|that|here|(?:the|this|that)\s+(?:control|button|option|item|entry|one))\s*(?:[:,-]+|\s+to\b|\s+for\b))\s*)"),
+        R"(^\s*(?:(?:(?:hey|hi|ok|okay|yo)\s+)?(?:assistant|computer|forevertas|forever tas|voice control)\s*[,:!.-]+|(?:hey|hi|ok|okay|yo)\s+(?:assistant|computer|forevertas|forever tas|tas)\b[,:!.-]*|quick(?:ly)?\s*[,:!-]+|(?:click|tap|press|hit|select)\s+(?:on\s+)?(?:this|that|here|(?:the|this|that)\s+(?:control|button|option|item|entry|one))\s*(?:[:,-]+|\s+to\b|\s+for\b)|(?:and\s+now|and\s+then|and|now|then)\b[\s,]*(?=[a-z])|(?:would|could|can|will)\s+you\s+(?:(?:kindly|please|just|possibly|maybe|quickly)\s+)*(?:(?:make it so|make sure|see to it)(?:\s+that)?\s+)?(?=[a-z])|(?:can|could)\s+we\s+(?:please\s+)?(?=[a-z]))\s*)"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression unsure(QStringLiteral(
         R"(^\s*(?:i(?:'m| am) not (?:sure|certain)|i don't know|i dunno|not sure)\b[^,;:]*[,;:]\s*(?:but\s+|so\s+|anyway\s+)?)"),
@@ -614,6 +614,12 @@ QString StripDiscourse(const QString &spoken) {
                 while (!t.isEmpty() && QStringLiteral(".;!").contains(t.back())) t.chop(1);
             }
         }
+        // Polite tails: "... at your earliest convenience", "..., ta", "... if you could".
+        static const QRegularExpression politeTail(QStringLiteral(
+            R"((?<![a-z0-9'])\s*[,;]?\s*\b(?:for me|for us|at your earliest convenience|when you (?:get|have) a (?:chance|moment|sec|second)|if you (?:could|would|can|don't mind|do not mind|please)|if possible|please|ta|cheers|thanks|thank you|thx|ty)\s*[.?!]*$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        if (const auto m = politeTail.match(t); m.hasMatch() && m.capturedStart() > 0 && !unsafe.match(m.captured(0)).hasMatch())
+            t = t.left(m.capturedStart()).trimmed();
         // "...; it helps me check the run" / ", it helps".
         static const QRegularExpression tailReason(QStringLiteral(
             R"([,;]\s*(?:it|that|this) helps\b[^.?!]*[.!]?$|[,;]\s*(?:just|for) (?:testing|practice|science|the test|the stream|chat)[.!]?$)"),

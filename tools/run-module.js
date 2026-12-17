@@ -8,7 +8,7 @@ const e = instance.exports;
 const dec = new TextDecoder(), enc = new TextEncoder();
 const read = (h) => { const p = Number(BigInt.asUintN(64, h) >> 32n), n = Number(BigInt.asUintN(64, h) & 0xffffffffn);
   if (!p || !n) throw new Error('empty result'); const s = dec.decode(new Uint8Array(e.memory.buffer, p, n)); e.fv_free(p, n); return s; };
-const call = (f, text) => { const b = enc.encode(text); const p = e.fv_alloc(b.length); new Uint8Array(e.memory.buffer, p, b.length).set(b); return read(f(p, b.length)); };
+const call = (f, text) => { const b = enc.encode(text); const p = e.fv_alloc(b.length); new Uint8Array(e.memory.buffer, p, b.length).set(b); const h = f(p, b.length); e.fv_free(p, b.length); return read(h); };
 if (e._initialize) e._initialize();
 if (arg === 'info') { console.log(read(e.fv_info())); process.exit(0); }
 if (arg === 'selftest') { console.log(read(e.fv_selftest())); process.exit(0); }

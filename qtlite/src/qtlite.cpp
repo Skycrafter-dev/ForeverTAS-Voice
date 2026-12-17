@@ -7,6 +7,7 @@
 #include "qtlite.h"
 
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -753,7 +754,10 @@ struct QtliteRegexCode {
 };
 
 #ifdef QTLITE_STATS
-struct QtliteStats { long long compiles = 0, matches = 0, anchored = 0, rejectable = 0; std::unordered_map<std::u16string, long long> distinct, calls[2]; ~QtliteStats() {
+struct QtliteStats { long long compiles = 0, matches = 0, anchored = 0, rejectable = 0; std::unordered_map<std::u16string, long long> distinct, calls[2], nanos; ~QtliteStats() {
+    { std::vector<std::pair<long long, std::u16string>> t; long long sum = 0; for (auto &[k, v] : nanos) { t.push_back({v, k}); sum += v; }
+      std::sort(t.rbegin(), t.rend()); std::fprintf(stderr, "pcre2 time total %.1f ms\n", sum / 1e6);
+      for (size_t i = 0; i < t.size() && i < 25; ++i) std::fprintf(stderr, "  %6.1f ms %6lld calls  %s\n", t[i].first / 1e6, calls[0][t[i].second] + calls[1][t[i].second], QString(t[i].second).left(120).toStdString().c_str()); }
     for (int a = 0; a < 2; ++a) { std::vector<std::pair<long long, std::u16string>> t; long long sum = 0; for (auto &[k, v] : calls[a]) { t.push_back({v, k}); sum += v; }
       std::sort(t.rbegin(), t.rend()); std::fprintf(stderr, "pcre2 calls %s: %lld over %zu patterns\n", a ? "anchored" : "unanchored", sum, t.size());
       for (size_t i = 0; i < t.size() && i < 12; ++i) std::fprintf(stderr, "  %lld x %s\n", t[i].first, QString(t[i].second).left(100).toStdString().c_str()); }
@@ -964,8 +968,14 @@ void doMatch(const QRegularExpression &re, const std::shared_ptr<QtliteRegexCode
 #endif
     if (!code->matchData) code->matchData = pcre2_match_data_create_from_pattern_16(code->code, nullptr);
     pcre2_match_data_16 *md = code->matchData;
+#ifdef QTLITE_STATS
+    const auto t0 = std::chrono::steady_clock::now();
+#endif
     const int rc = pcre2_match_16(code->code, reinterpret_cast<PCRE2_SPTR16>(subject->data()), subject->size(),
                                   PCRE2_SIZE(offset), pcreOptions, md, nullptr);
+#ifdef QTLITE_STATS
+    gStats.nanos[code->pattern.u16()] += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+#endif
     if (rc >= 0) {
         matched = true;
         const PCRE2_SIZE *ov = pcre2_get_ovector_pointer_16(md);

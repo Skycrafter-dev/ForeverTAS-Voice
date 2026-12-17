@@ -70,7 +70,7 @@ inline std::optional<std::uint64_t> ParseUnsignedDecimal64(
     if (!IsDecimal(value)) {
         return std::nullopt;
     }
-    unsigned long long parsed = 0;
+    unsigned long long parsed = 0;  // digits only: from_chars fails exactly where stoull throws (overflow)
     const auto r = std::from_chars(value.data(), value.data() + value.size(), parsed, 10);
     if (r.ec != std::errc() || r.ptr != value.data() + value.size()) {
         return std::nullopt;

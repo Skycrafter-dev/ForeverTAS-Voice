@@ -69,11 +69,28 @@ QStringList Repair(QStringList t, bool *retracted) {
             }
         }
         if (at < 0) break;
+        // "10 ahead actually , size ...": a weak marker that ends its clause is only an afterthought.
+        if (len == 1 && (t[at] == u"wait" || t[at] == u"actually") && (at + 1 >= t.size() || IsPunct(t[at + 1])) &&
+            at > 0 && !IsPunct(t[at - 1])) {
+            t.removeAt(at);
+            continue;
+        }
         int r = at + len;
         while (r < t.size() && IsPunct(t[r])) ++r;
         int stop = r;
         while (stop < t.size() && !IsPunct(t[stop])) ++stop;
-        const QStringList repair = t.mid(r, stop - r);
+        QStringList repair = t.mid(r, stop - r);
+        // "make it 7.9 behind": the value is the correction.
+        if (repair.size() > 2 && repair[0] == u"make" && (repair[1] == u"it" || repair[1] == u"that") &&
+            (IsNumber(repair[2]) || IsDirection(repair[2]))) {
+            t = t.mid(0, r) + repair.mid(2) + t.mid(stop);
+            stop -= 2;
+            repair = repair.mid(2);
+        }
+        // "wait" and "actually" are often only a pause: they correct only what
+        // the repair can replace (same shape, a placement, the same verb or noun).
+        const bool weak = len == 1 && (t[at] == u"wait" || t[at] == u"actually");
+        const auto keepBoth = [&] { t = t.mid(0, at) + t.mid(at + len); };
         static const QSet<QString> giveUp{"forget", "never", "cancel", "nothing", "stop", "don't", "do"};
         if (repair.isEmpty() || giveUp.contains(repair.first())) { *retracted = true; return {}; }
         int end = at;  // reparandum ends before the marker (and its pause)
@@ -81,6 +98,24 @@ QStringList Repair(QStringList t, bool *retracted) {
         int start = -1;
         if (t[at] == u"scratch" || (t[at] == u"let" && t.value(at + 1) == u"me")) {
             start = 0;  // start over
+        } else if (std::any_of(repair.begin(), repair.end(), [](const QString &w) { return IsDirection(w); }) &&
+                   std::any_of(repair.begin(), repair.end(), [](const QString &w) { return IsNumber(w); })) {
+            // A placement corrects the placement before it, in either order
+            // ("behind 12 , wait , 10 ahead"; "behind the car by 8.2 m ... 7.9 behind").
+            int dir = -1, num = -1;
+            for (int i = end - 1; i >= 0 && !IsPunct(t[i]) && (dir < 0 || num < 0); --i) {
+                if (dir < 0 && IsDirection(t[i])) dir = i;
+                if (num < 0 && IsNumber(t[i])) num = i;
+            }
+            if (dir >= 0 && num >= 0) {
+                start = std::min(dir, num);
+                int last = std::max(dir, num);
+                if (last + 1 < end && IsUnit(t[last + 1])) ++last;
+                // placement replaced; the rest of that clause stays; the marker and the repair's own place go
+                t = t.mid(0, start) + repair + t.mid(last + 1, end - last - 1) + t.mid(stop);
+                continue;
+            }
+            if (weak) { keepBoth(); continue; }
         } else if (IsNumber(repair.first())) {
             // The same shape before the marker ("11 by 4 ; no , 10 by 4"): numbers
             // where the repair has numbers, the same words elsewhere.
@@ -93,6 +128,7 @@ QStringList Repair(QStringList t, bool *retracted) {
                 for (int k = 0; k < span && same; ++k) same = shapeOf(t[i + k]) == shapeOf(repair[k]);
                 if (same) start = i;
             }
+            if (start < 0 && weak) { keepBoth(); continue; }
             for (int i = end - 1; i >= 0 && start < 0; --i) if (IsNumber(t[i])) start = i;
         } else if (IsDirection(repair.first())) {
             for (int i = end - 1; i >= 0 && start < 0; --i) if (IsDirection(t[i])) start = i;
@@ -108,6 +144,15 @@ QStringList Repair(QStringList t, bool *retracted) {
                 // A new command replaces the clause it corrects.
                 start = end;
                 while (start > 0 && !IsPunct(t[start - 1]) && t[start - 1] != u"and" && t[start - 1] != u"then") --start;
+                if (weak) {
+                    // ... unless it is about something else ("timeframe 3 to 6 first ... actually make a box target").
+                    static const QSet<QString> nouns{"box", "target", "window", "timeframe", "frame", "size", "condition",
+                        "tab", "pass", "passes", "search", "setup", "panel", "replay", "map", "input", "inputs", "camera", "speed"};
+                    bool shared = false;
+                    for (int i = start; i < end && !shared; ++i)
+                        shared = t[i] == repair.first() || (nouns.contains(t[i]) && repair.contains(t[i]));
+                    if (!shared) { keepBoth(); continue; }
+                }
             }
             if (start < 0) {
                 start = end;
@@ -156,6 +201,10 @@ QList<QStringList> Clauses(const QStringList &t) {
         if (w == u"once" && i + 2 < t.size() && t[i + 1] == u"that" && (t[i + 2] == u"is" || t[i + 2] == u"done")) {
             flush(); i += t.value(i + 3) == u"done" ? 3 : 2; continue; }
         if (w == u"followed" && i + 1 < t.size() && t[i + 1] == u"by") { flush(); ++i; continue; }
+        static const QSet<QString> nextVerbs{"set", "make", "show", "hide", "open", "close", "list", "start", "stop", "add",
+            "remove", "use", "put", "go", "play", "pause", "enable", "disable", "save", "rename", "change", "switch", "turn",
+            "place", "create", "give", "let", "i", "we", "please", "can", "could"};
+        if (w == u"next" && !(i + 1 >= t.size() || IsPunct(t[i + 1]) || nextVerbs.contains(t[i + 1]))) { cur << w; continue; }
         if ((w == u"afterwards" || w == u"afterward" || w == u"finally" || w == u"lastly" || w == u"next") &&
             (cur.isEmpty() || i == 0 || IsPunct(t[i - 1]) || t[i - 1] == u"and" || t[i - 1] == u"then")) { flush(); continue; }
         if ((w == u"then" || w == u"also" || w == u"plus") && !cur.isEmpty()) { flush(); continue; }
@@ -269,9 +318,9 @@ bool Clause(const QString &clause, Parsed &out) {
     QString c = clause.simplified();
     static const auto courtesy = Rx(R"(^(?:please|thanks|thank you|cheers|ok|okay|right|alright|so|well|now|yeah|yes)$)");
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
-    static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+)+)");
+    static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
-    static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go)$)");
+    static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go|first|1st|at first|to start|to begin)$)");
     c.remove(tail);
     bool matched = false;
     // Placement relative to the car.
@@ -484,6 +533,14 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         return Rank(a.kind) < Rank(b.kind);
     });
     // One catalog command alone is not a program (ParseLocalIntent handles it).
+    // "a box 5 m ahead": placing or sizing a box means the box target.
+    static const auto boxWord = Rx(R"(\b(?:box|cube|cuboid)\b)");
+    const bool boxStep = std::any_of(steps.begin(), steps.end(), [](const LocalProgramStep &st) { return st.kind == u"box_place" || st.kind == u"box_size"; });
+    const bool targetStep = std::any_of(steps.begin(), steps.end(), [](const LocalProgramStep &st) { return st.kind == u"target"; });
+    if (boxStep && !targetStep && boxWord.match(spoken.toLower()).hasMatch()) {
+        steps.prepend({QStringLiteral("target"), QJsonObject{{"kind", "box"}}, {}});
+        std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) { return Rank(a.kind) < Rank(b.kind); });
+    }
     if (steps.size() == 1 && steps.first().kind == u"command") { problem = QStringLiteral("A single command."); return {}; }
     // All or nothing: commands cannot be checked before they run, so one
     // request holds at most one command that changes something. It runs in

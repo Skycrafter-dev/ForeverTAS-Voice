@@ -9,6 +9,8 @@ COMMIT=${1:?app commit}
 APP_HOST=${APP_HOST:-linux-workstation}
 APP_REPO=${APP_REPO:-cc-voice/src}
 FILES="src/app/local_catalog_language.h src/app/local_catalog_language.cpp src/app/local_clarification.h src/app/local_clarification.cpp
+src/app/local_voice_decision.h src/app/local_voice_decision.cpp src/app/local_voice_codec.h src/app/local_voice_codec.cpp
+src/app/local_beam_choices.h src/app/local_beam_choices.cpp src/app/local_nbest.h src/app/local_nbest.cpp
 src/app/local_frames.cpp src/app/local_frames.h src/app/local_help_words.inc src/app/local_intent.cpp src/app/local_intent.h
 src/app/local_language.cpp src/app/local_language.h src/app/local_language_frames.inc src/app/local_number_normalizer.cpp
 src/app/local_number_normalizer.h src/app/local_pass_subset.h src/app/local_pass_subset_intent.cpp src/app/local_pass_subset_intent.h
