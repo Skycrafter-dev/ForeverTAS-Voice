@@ -229,6 +229,10 @@ struct QtliteHasher<QString> {
     size_t operator()(const QString &v) const { return qtliteHash(v); }
 };
 template <>
+struct QtliteHasher<QByteArray> {
+    size_t operator()(const QByteArray &v) const { return std::hash<std::string_view>()(std::string_view(v.constData(), size_t(v.size()))); }
+};
+template <>
 struct QtliteHasher<QChar> {
     size_t operator()(const QChar &v) const { return v.unicode(); }
 };
