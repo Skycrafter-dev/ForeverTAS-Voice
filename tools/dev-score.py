@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""dev-score.py MODULE(.wasm or native fv-native) CAPABILITIES.json DEV_DIR [MODE]: score a VISIBLE development set through
+the module; prints counts, then every wrong row and every refusal/clarify row that acted (SHOWALL=1: every row). Never
+run it on a held-out set (hidden-score-module.py prints counts only); it refuses a directory whose path says hidden.
+Rows: {"id": family.action | "refuse" | "clarify" | "compound", "text", "canonical" | "canonicals" | "program"}.
+A single is exact when the module's program equals its answer to the canonical text, abstain when the module does not
+answer with a program, else wrong. A refuse/clarify row is wrong when the module answers with a program.
+A compound row's expectation is built from its program (setup steps in the codec's form, commands from canonicals);
+rows with steps given only in an older form are counted as skipped. MODE: typed (default) or speech (final, stable)."""
+import json, sys, os, glob, subprocess, collections
+mod, caps, hdir = sys.argv[1:4]
+if "hidden" in os.path.abspath(hdir).lower(): sys.exit("dev-score.py: not for held-out sets")
+mode = sys.argv[4] if len(sys.argv) > 4 else "typed"
+runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-module.js")
+rows = [json.loads(l) for f in sorted(glob.glob(os.path.join(hdir, "*.jsonl"))) for l in open(f) if l.strip()]
+def req(i, t):
+    r = {"confidence": None, "context": {}, "context_revision": 0, "final": True, "id": f"h{i}", "interface": 1, "mode": mode,
+         "native_final": mode == "speech", "preview_staged": False, "stable": mode == "speech", "transcript": t}
+    return json.dumps(r, ensure_ascii=False)
+def run(texts):
+    p = subprocess.run((["node", runner, mod, caps] if mod.endswith(".wasm") else [mod, "--capabilities", caps]), input="".join(req(i, t) + "\n" for i, t in enumerate(texts)),
+                       capture_output=True, text=True, check=True)
+    out = [json.loads(x) for x in p.stdout.splitlines()[1:]]
+    assert len(out) == len(texts), (len(out), len(texts))
+    return out
+def num(v):
+    return round(float(v), 6) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+def norm_step(s):
+    a = {k: num(v) for k, v in s.get("args", {}).items()}
+    if s["capability"] == "setup.condition": a["expr"] = " ".join(str(a.get("expr", "")).lower().split())
+    return {"capability": s["capability"], "args": a}
+def canon(steps):
+    n = [norm_step(s) for s in steps]
+    return json.dumps([x for x in n if x["capability"] != "setup.condition"] +
+                      sorted(json.dumps(x, sort_keys=True) for x in n if x["capability"] == "setup.condition"), sort_keys=True)
+SETUP = {"target": "setup.box_target", "box_place": "setup.box_place", "box_size": "setup.box_size",
+         "window": "setup.input_window", "condition": "setup.condition"}
+canonical_texts = sorted({c for r in rows for c in ([r["canonical"]] if "canonical" in r else r.get("canonicals", []))} |
+                         {s["canonical"] for r in rows for s in r.get("program", []) if s.get("step") == "command" and "canonical" in s})
+canon_answer = dict(zip(canonical_texts, run(canonical_texts)))
+def canon_steps(c):
+    a = canon_answer[c]
+    if a.get("kind") != "program": raise KeyError(c)
+    return a["steps"]
+def expect(r):
+    if "program" in r:
+        out = []
+        for s in r["program"]:
+            k = s.get("step")
+            if k == "command":
+                if "canonical" not in s or "route" in s: raise KeyError("old form")
+                out += canon_steps(s["canonical"])
+            elif k == "target": out.append({"capability": SETUP[k], "args": {}})
+            elif k == "box_size":
+                out.append({"capability": SETUP[k], "args": {x: s[x] for x in ("length_m", "width_m", "height_m") if s.get(x) is not None}})
+            elif k == "window":
+                out.append({"capability": SETUP[k], "args": {"from_ms": round(s["from_s"] * 1000), "to_ms": round(s["to_s"] * 1000)}})
+            elif k in SETUP:
+                out.append({"capability": SETUP[k], "args": {x: v for x, v in s.items() if x not in ("step", "kind")}})
+            else: raise KeyError("unknown step")
+        return out
+    if "canonicals" in r: return [st for c in r["canonicals"] for st in canon_steps(c)]
+    return canon_steps(r["canonical"])
+S = collections.defaultdict(collections.Counter); SHOW = []; ALLR = []
+for r, g in zip(rows, run([r["text"] for r in rows])):
+    single = r["id"] != "compound" and "canonicals" not in r and "program" not in r
+    fam = r["id"].split(".")[0] if single else "PROGRAM"
+    if r["id"] in ("refuse", "clarify"):
+        S[r["id"]]["wrong" if g.get("kind") == "program" else "ok"] += 1
+        if g.get("kind") == "program": SHOW.append(("ACTED-"+r["id"], r["text"], "", [(st["capability"], {k:v for k,v in st["args"].items() if v not in ("",0,None,[2,1])}) for st in g["steps"]]))
+        continue
+    try: e = expect(r)
+    except KeyError: S[fam]["skipped"] += 1; continue
+    res = "abstain" if g.get("kind") != "program" else ("exact" if canon(g["steps"]) == canon(e) else "wrong")
+    S[fam][res] += 1
+    if os.environ.get("SHOWALL"): ALLR.append((fam, res, r["text"]))
+    if res == "wrong": SHOW.append(("WRONG", r["text"], r.get("canonical") or r.get("canonicals") or "program", [ (st["capability"], {k:v for k,v in st["args"].items() if v not in ("",0,None,[2,1])}) for st in g["steps"]]))
+    if single: S["ALL"][res] += 1
+print(json.dumps({k: dict(v) for k, v in S.items()}, sort_keys=True))
+
+for x in SHOW: print(json.dumps(x, ensure_ascii=False))
+
+for x in ALLR: print("ROW", json.dumps(x, ensure_ascii=False))
