@@ -2069,7 +2069,7 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // Trailing off ("Go to checkpoint...") is still thinking.
     if(raw.contains(QLatin1String("...")) || raw.contains(QChar(0x2026))) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     // A request that stops on a connector is unfinished ("enable passes 2 to").
-    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|about|my|your|our|its|than)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|about|my|your|our|its|than|number|which|whose|new|current|selected|so i can|so that|that i|that s|that is|where i)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression question(R"(^(?:what|where|which|how|who|when)\b|\?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(dangling.match(raw.trimmed()).hasMatch() && !question.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     // "undo the last", "go to the previous", "where are": the thing itself is missing.
@@ -2326,6 +2326,9 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // A checkpoint number no map has, or a run named by a number ("show split number zero from the run").
     if(intent && intent->replayEvent && intent->replayEvent->number>999) {problem=QStringLiteral("There is no such checkpoint. Nothing changed.");return {};}
     if(intent && intent->action==LocalAction::SelectRun) {
+        // "use it as the base": "it" points at nothing here (and making a run the base is another command).
+        static const QRegularExpression asBase(R"(\b(?:use|make|set|take)\s+(?:it|this|that|this one|that one)\s+as\b)",QRegularExpression::CaseInsensitiveOption);
+        if(asBase.match(raw).hasMatch()) {problem=QStringLiteral("Which run? Nothing changed.");return {};}
         static const QRegularExpression numbered(R"(\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|number|split|splits)\b)",QRegularExpression::CaseInsensitiveOption);
         if(numbered.match(intent->argument).hasMatch()) {problem=QStringLiteral("Which run? Say base, current or comparison. Nothing changed.");return {};}
     }

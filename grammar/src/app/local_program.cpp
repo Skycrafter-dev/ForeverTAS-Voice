@@ -608,6 +608,9 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     // A question back about an argument ("List passes that read... which input?") is not a request.
     static const auto askBack = Rx(R"(\b(?:which|what)\s+\w+(?:\s+number)?\s*\?\s*$)");
     if (askBack.match(spoken.toLower()).hasMatch()) { problem = QStringLiteral("Which one? Say it with its number or name."); return {}; }
+    // "How far is checkpoint... what's its number?": trailing off into a question back.
+    static const auto trailQuestion = Rx(R"((?:\.\.\.|\x{2026}).*\?\s*$)");
+    if (trailQuestion.match(spoken).hasMatch()) { problem = QStringLiteral("Which one? Say it with its number or name."); return {}; }
     static const auto hypothetical = Rx(R"(\b(?:hypothetically|hypothetical|if it were|if it was|if the car were|imagine|pretend|in theory|theoretically)\b)");
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
     bool retracted = false;

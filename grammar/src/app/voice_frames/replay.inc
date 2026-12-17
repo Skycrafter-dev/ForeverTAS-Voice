@@ -3,7 +3,8 @@
 LEX("replay", R"(replay|replays|replay file|replay files|gbx|gbx file|race replay|ghost file)")
 LEX("map", R"(map|the map|track|the track|maps|tracks|map file|challenge|challenge file)")
 LEX("picker", R"(picker|chooser|dialog|dialogue|open dialog|file dialog|file picker|file chooser|file browser|file selection|selection dialog|replay chooser|map chooser|browser|browse|browse for|browse to|explorer|selector|menu)")
-LEX("fresh", R"(different|other|some)")
+// "the other tab" is not a new tab (this concept is shared): "other" points at something, it does not make one.
+LEX("fresh", R"(different|some)")
 LEX("comparison", R"(comparison car|comparison|comparison ghost|comparison replay|ghost|the ghost|reference car|reference ghost|reference replay|car i am comparing against)")
 LEX("compare", R"(compare|compared|comparing|against|versus|to compare|compare against|compare with|compare to|as comparison|for comparison|as a comparison|as reference|as a reference)")
 LEX("replay_open", R"(pop open the replay chooser mate)")

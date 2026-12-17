@@ -114,7 +114,9 @@ QString NormalizeSpoken(const QString& input){
     QStringList w=s.split(' ',Qt::SkipEmptyParts),out;
     for(int i=0;i<w.size();){
         if(w[i]=="one" && i>0 &&
-           QStringList{"that","this","other","another","same","the","previous","next"}.contains(w[i-1])) {
+           (QStringList{"that","this","other","another","same","the","previous","next"}.contains(w[i-1]) ||
+            // "use the speed one": "the <word> one" at the end points at a thing, it is not the number 1
+            (i>=2 && i+1==w.size() && QStringList{"the","this","that","my"}.contains(w[i-2])))) {
             out<<w[i++];continue; // a referential pronoun, not the digit 1
         }
         const int start=i; auto v=numAt(w,i); if(i>start){out<<v;continue;}
