@@ -45,6 +45,20 @@ ForeverTAS runs the module's own test sentences before switching to it, and keep
 previous version if anything fails. By default ForeverTAS uses the latest compatible
 version; a picker lets you choose another one or roll back.
 
+## Building
+
+The module is built with clang 21 (wasm32-wasi target) and has no runtime dependencies:
+
+```sh
+tools/build-wasm.sh              # build/wasm/forevertas-voice.wasm (reproducible: the same sources give the same bytes)
+tools/build-native-qtlite.sh     # the same code as a native command-line program, for tests
+tools/build-native-qt.sh         # the same code against real Qt 6 (QT=<prefix>), the reference for the Qt-free layer
+```
+
+The understanding code is ForeverTAS's own voice grammar (`grammar/`), compiled without Qt on a small Qt-compatible
+layer (`qtlite/`, over PCRE2 10.44). The interface between ForeverTAS and the module is in [INTERFACE.md](INTERFACE.md);
+`selftest/cases.jsonl` holds the requests ForeverTAS checks before it uses a module.
+
 ## Links
 
 - Website: https://skycrafter-dev.github.io/ForeverTAS-Voice/
