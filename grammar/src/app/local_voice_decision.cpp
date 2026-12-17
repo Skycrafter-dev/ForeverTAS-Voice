@@ -184,6 +184,11 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
             return r;
         }
     }
+    // A refusal with its own reason (negated, hypothetical, a question back, a value it cannot take) keeps it; only
+    // words that are no command at all get "not understood" and the closest command.
+    if (!intent && accepted && !problem.isEmpty() && !problem.startsWith(QLatin1String("No match")) &&
+        !problem.startsWith(QLatin1String("I did not understand")))
+        return refuse(problem, "invalid");
     if (!intent) return accepted ? notUnderstood(text) : proposal();
     if (!accepted) return proposal();
     return intentAnswer(*intent);
