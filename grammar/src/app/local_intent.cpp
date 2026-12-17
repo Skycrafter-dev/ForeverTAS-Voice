@@ -2072,6 +2072,9 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     static const QRegularExpression dangling(R"((?:^|\s)(?:to|from|until|till|at|by|as|called|named|into|onto|between|and|through|of|with|the|a|an|for|be|about|my|your|our|its|than)\s*[.,!]*$)",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression question(R"(^(?:what|where|which|how|who|when)\b|\?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(dangling.match(raw.trimmed()).hasMatch() && !question.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
+    // "undo the last", "go to the previous", "where are": the thing itself is missing.
+    static const QRegularExpression noObject(R"(\b(?:undo|redo|delete|remove|reset|restore|go to|jump to|skip to|open|show|select|use|copy|export|close)\s+(?:the\s+|my\s+)?(?:very\s+)?(?:last|previous|first)\W*$|^\W*(?:where|what|which|how)\s+(?:are|is|am)\W*$)",QRegularExpression::CaseInsensitiveOption);
+    if(noObject.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("It sounds unfinished. Say the whole request.");return {};}
     static const QRegularExpression politeStart(R"(^(?:would you|could you|can you|please |(?:okay|ok|well|um|uh)[, ]|i(?:'d| would) like (?:you )?to |i (?:need|want) (?:you )?to |let's ))",QRegularExpression::CaseInsensitiveOption);
     const auto spoken=language::NormalizeSpoken(raw);
     auto existing = ParseLegacyIntent(politeStart.match(raw.trimmed()).hasMatch()?spoken:raw,problem);
@@ -2309,6 +2312,16 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     if(intent && intent->action==LocalAction::ImprovementSound) {
         static const QRegularExpression vague(R"(\b(?:to|as)\s+(?:a|an|some|any|that|this|the)\s+(?:sound|one|thing|value|setting|option)s?\b)",QRegularExpression::CaseInsensitiveOption);
         if(vague.match(raw).hasMatch()) {problem=QStringLiteral("Which sound: on the first improvement, on every improvement, or off?");return {};}
+    }
+    // "rewind 2": seconds or ticks? "restart the search after 2 minutes": every 2 minutes, or after 2 minutes without
+    // improvement? A value without the word that says which is not taken.
+    if(intent && (intent->action==LocalAction::Step || intent->action==LocalAction::Rewind)) {
+        static const QRegularExpression bare(R"(^\W*(?:rewind|go back|jump back|skip back|fast forward)\s+[0-9.]+\W*$)",QRegularExpression::CaseInsensitiveOption);
+        if(bare.match(raw.trimmed()).hasMatch()) {problem=QStringLiteral("How far: seconds or ticks? Nothing changed.");return {};}
+    }
+    if(intent && intent->action==LocalAction::RestartEvery) {
+        static const QRegularExpression every(R"(\b(?:every|each|periodically|regularly|interval)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(!every.match(raw).hasMatch()) {problem=QStringLiteral("Restart every so often, or after some time without improvement? Nothing changed.");return {};}
     }
     // A checkpoint number no map has, or a run named by a number ("show split number zero from the run").
     if(intent && intent->replayEvent && intent->replayEvent->number>999) {problem=QStringLiteral("There is no such checkpoint. Nothing changed.");return {};}
