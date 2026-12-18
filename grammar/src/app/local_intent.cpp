@@ -1393,7 +1393,7 @@ QString LocalViewerCanonical(const QString &raw) {
                               "racing","driven","enable","disable","hide","remove","off","visible","invisible","turn",
                               "without","rid","resume","unpause","continue","playing","freeze","hold","faster","quicker",
                               "down","pause","paused","toggle","line","slightly","tad","notch","touch","raise",
-                              "increase","decrease","lower"})
+                              "increase","decrease","lower","roll"})
             out.insert(QString::fromLatin1(w));
         return out;
     }();
@@ -1528,7 +1528,7 @@ QString LocalViewerCanonical(const QString &raw) {
     if (driveStop.match(t).hasMatch()) return QStringLiteral("stop driving");
     if (driveStart.match(t).hasMatch()) return QStringLiteral("start driving");
     // A move back by an amount: "move back two seconds from here" (rewind).
-    static const QRegularExpression backBy(R"(^(?:move|go|jump|skip|take (?:us|me|it))\s+back\s+(\d+(?:\.\d+)?)\s*(?:seconds?|s)(?:\s+from here)?$)");
+    static const QRegularExpression backBy(R"(^(?:move|go|jump|skip|roll|take (?:us|me|it))\s+back\s+(\d+(?:\.\d+)?)\s*(?:seconds?|s)(?:\s+from here)?$)");
     if (const auto m = backBy.match(t); m.hasMatch() && numbers == 1) return QStringLiteral("rewind %1 seconds").arg(m.captured(1));
     // The checkpoint time, with or without a verb: "cp time, scrub there", "the replay, at checkpoint time, if you could".
     static const QRegularExpression checkpointTime(R"((?<!next |previous |last |first )\b(?:checkpoint|cp)\s+(?:time|marker|scrub)\b|\bits (?:cp|checkpoint)(?: time| marker)?\b)");
