@@ -2292,6 +2292,10 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression own(R"(\b(?:i have|i've|i had|i set|i made|i added|i saved|i've got|i got|my)\b)");
         if(own.match(intent->argument.toLower()).hasMatch()) {
             problem=QStringLiteral("Ask for the list itself (for example: list the passes). Nothing changed.");return {};}
+        // "why I am slower", "whether this line is better": an analysis of the user's run, not a feature.
+        static const QRegularExpression analysis(R"(^(?:why|whether|if)\b|\b(?:i am|i m|i'm|am i|i was|i lose|i lost|my driving|my line|my time|slower|faster than|better than|worse than)\b)");
+        if(analysis.match(intent->argument.toLower()).hasMatch()) {
+            problem=QStringLiteral("I can explain ForeverTAS features, not analyse a run. Nothing changed.");return {};}
         if(advice.match(intent->argument.toLower()).hasMatch()) {
             problem=QStringLiteral("I can explain ForeverTAS features, not give advice. Nothing changed.");return {};}
     }
