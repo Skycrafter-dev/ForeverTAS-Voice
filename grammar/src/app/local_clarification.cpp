@@ -49,7 +49,9 @@ QString ClarifyStructure(const QString &raw) {
  // A bare word that is no command alone and starts commands of more than one kind ("next", "undo"): which one.
  static const QRegularExpression leading(R"(^(?:(?:uh+|um+|er+|so|and|then|okay|ok|now)\s+)+)");
  const QString bare=QString(text).remove(leading).trimmed();
- if(!bare.isEmpty()&&!bare.contains(u' ')&&ClarifyCommand(raw).isEmpty()){
+ // Except undo / redo: alone they act on the most recent voice edit (each reverses the other).
+ static const QRegularExpression undoRedo(R"(^(?:undo|redo)$)",QRegularExpression::CaseInsensitiveOption);
+ if(!bare.isEmpty()&&!bare.contains(u' ')&&!undoRedo.match(bare).hasMatch()&&ClarifyCommand(raw).isEmpty()){
     const QStringList starts=forevertas::app::LocalCommandsStartingWith(bare);
     if(starts.size()>1){
         QStringList shown;for(const auto&e:starts.mid(0,3))shown<<QStringLiteral("\u201c%1\u201d").arg(e);
