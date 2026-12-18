@@ -79,6 +79,9 @@ QStringList LocalScopedWindowVoicePhrases();
 bool CorroborateReplayPlayback(const QString &ordinary, const QString &focused, const QString &independent);
 
 QStringList LocalExamples(const QString &prefix, int limit = 6);
+// For every command with a standalone phrase starting with this one word: its first such phrase; empty when the
+// word is itself a standalone phrase of a command.
+QStringList LocalCommandsStartingWith(const QString &word);
 // A reply such as "yes, undo" with no open question (see local_intent.cpp).
 bool AffirmativeReply(const QString &spoken);
 // A request to do something in another app or service (see local_intent.cpp).

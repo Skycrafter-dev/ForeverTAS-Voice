@@ -1302,6 +1302,25 @@ bool ConfirmShortVoiceIntent(const LocalIntent &chosen, const QString &independe
     }
 }
 
+QStringList LocalCommandsStartingWith(const QString &word) {
+    const QString w = word.trimmed().toLower();
+    QStringList out;
+    if (w.isEmpty() || w.contains(u' ')) return out;
+    for (const Spec &spec : kCommands) {
+        QStringList phrases = QString::fromLatin1(spec.phrases).split(u'|', Qt::SkipEmptyParts);
+        phrases << QString::fromLatin1(spec.example);
+        QString starts;
+        for (QString p : phrases) {
+            p = p.toLower().trimmed();
+            while (p.endsWith(u'?') || p.endsWith(u'.') || p.endsWith(u'!')) p.chop(1);
+            if (p == w) return {};  // a command's own phrase
+            if (starts.isEmpty() && p.startsWith(w + u' ')) starts = p;
+        }
+        if (!starts.isEmpty()) out << starts;
+    }
+    return out;
+}
+
 QStringList LocalExamples(const QString &prefix, int limit) {
     const QString query = Normalize(prefix.left(256));
     QStringList out;
