@@ -2249,6 +2249,9 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // the history" lists the saved results.
     static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(toHistory.match(raw).hasMatch()) raw=QStringLiteral("show the history panel");  // not when trailing off ("...")
+    // A request that is only "(the) inputs between 3 and 4 seconds" / "the inputs from 3 to 4 seconds" is the read.
+    static const QRegularExpression inputsRange(R"(^\W*(?:please\s+)?(?:the\s+)?inputs?\s+(?:between|from)\s+([0-9]+(?:\.[0-9]+)?)\s*(?:seconds?|secs?|s)?\s+(?:and|to|until|till)\s+([0-9]+(?:\.[0-9]+)?)\s*(?:seconds?|secs?|s)?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
+    if(const auto m=inputsRange.match(raw); m.hasMatch()) raw=QStringLiteral("show inputs between %1 and %2 seconds").arg(m.captured(1),m.captured(2));
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
     // ("..., no wait, forget it") repairs to nothing and is refused below.
