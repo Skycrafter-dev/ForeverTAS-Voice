@@ -2283,6 +2283,10 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         raw=repaired;
         raw.remove(QRegularExpression(QStringLiteral(R"(\s+([,.;!?]))")));
     }
+    // The list of strategies asked in other words: "what are the strategy options", "what are the different ways it
+    // can look for a result".
+    static const QRegularExpression strategies(R"(^\W*(?:so\s+|ok\s+|okay\s+)?(?:what|which)\s+are\s+the\s+(?:(?:different\s+)?strategy\s+options|different\s+(?:ways|methods|strategies)\s+(?:it|the search|ForeverTAS)\s+can\s+(?:look|search)\s+for\s+a\s+result)(?:\s+then)?\W*$)",QRegularExpression::CaseInsensitiveOption);
+    if(strategies.match(raw).hasMatch()) raw=QStringLiteral("which strategies are there");
     auto intent=ParseLocalIntentOnce(raw,problem);
     // One request, one argument: a seek target and an input time are written one way ("12.5s" = 12.5, "cp 3" =
     // checkpoint 3, "the end" = the finish; "0.80" = 0.8), so the same request always gives the same command.
@@ -2294,8 +2298,12 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         if(const auto m=seconds.match(a);m.hasMatch())a=m.captured(1);
         else if(const auto m2=cp.match(a);m2.hasMatch())a=QStringLiteral("checkpoint ")+m2.captured(1);
         else if(end.match(a).hasMatch())a=QStringLiteral("finish");
+        static const QRegularExpression endOfRace(R"(\bend\s+of\s+the\s+(?:race|run)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(a==QLatin1String("end") && endOfRace.match(raw).hasMatch()) a=QStringLiteral("finish");
         intent->argument=a;
     }
+    if(intent && intent->action==LocalAction::SelectRun && intent->argument.trimmed().toLower()==QLatin1String("comparison car"))
+        intent->argument=QStringLiteral("comparison");
     if(intent && intent->action==LocalAction::AddInput) {
         static const QRegularExpression time(R"(^(\d+)\.(\d*?)0+(?=\s))");
         QString a=intent->argument;

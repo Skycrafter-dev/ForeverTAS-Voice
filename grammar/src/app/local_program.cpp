@@ -183,6 +183,10 @@ QStringList Repair(QStringList t, bool *retracted) {
             if (start < 0) {
                 start = end;
                 for (int k = 0; k < repair.size() && start > 0 && !function.contains(t[start - 1]) && !IsPunct(t[start - 1]); ++k) --start;
+                // A name corrects the whole name after its slot: "save this setup as my test setup , no , speed run".
+                int j = start - 1;
+                while (j >= 0 && !IsPunct(t[j]) && !function.contains(t[j]) && !verbs.contains(t[j])) --j;
+                if (j >= 0 && j < start - 1 && (t[j] == u"as" || t[j] == u"called" || t[j] == u"named" || t[j] == u"to")) start = j + 1;
             }
         }
         if (start < 0) { *retracted = true; return {}; }
