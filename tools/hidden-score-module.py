@@ -22,9 +22,25 @@ def run(texts):
     return out
 def num(v):
     return round(float(v), 6) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+def _script_ms(tok):
+    # the app's ParseScriptTime: [[h:]m:]s[.fff] -> milliseconds
+    m = re.fullmatch(r"(\d+(?::\d+){0,2})(?:\.(\d{1,3}))?", tok)
+    if not m: return None
+    secs = 0
+    for part in m.group(1).split(":"): secs = secs * 60 + int(part)
+    return secs * 1000 + int((m.group(2) or "").ljust(3, "0") or 0)
+def _script_arg(v):
+    # an input-script line compared as the app parses it: "1.20 press left" == "1.2 press left"
+    if not isinstance(v, str): return v
+    m = re.fullmatch(r"\s*(\S+?)(?:-(\S+))?\s+(.+?)\s*", v)
+    if not m: return v
+    a = _script_ms(m.group(1)); b = _script_ms(m.group(2)) if m.group(2) else None
+    if a is None or (m.group(2) and b is None): return v
+    return f"{a}{'-' + str(b) if b is not None else ''} " + " ".join(m.group(3).lower().split())
 def norm_step(s):
     a = {k: num(v) for k, v in s.get("args", {}).items()}
     if s["capability"] == "setup.condition": a["expr"] = " ".join(str(a.get("expr", "")).lower().split())
+    if s["capability"].startswith("tas.") and "argument" in a: a["argument"] = _script_arg(a["argument"])
     return {"capability": s["capability"], "args": a}
 def canon(steps):
     n = [norm_step(s) for s in steps]
