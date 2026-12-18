@@ -2245,6 +2245,10 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     static const QRegularExpression scoped(R"(\b(?:just|only)\s+for\s+(?:the\s+)?(?:current|this|next|one|a)\s+(?:run|attempt|attempts|search|tab|time|minute|while)\b|\btemporarily\b|\bfor\s+(?:the\s+)?next\s+\d+\s+(?:runs?|attempts?|minutes?|seconds?)\b)",QRegularExpression::CaseInsensitiveOption);
     if(scoped.match(spokenRaw).hasMatch()){problem=QStringLiteral("ForeverTAS cannot limit that to a time or a run. Nothing changed.");return {};}
     QString raw=TrimSpokenPadding(language::StripDiscourse(spokenRaw));
+    // Going to the history ("open / pull up / bring up / go to / switch to the history") is its panel; "show me / list
+    // the history" lists the saved results.
+    static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?\W*$)",QRegularExpression::CaseInsensitiveOption);
+    if(toHistory.match(raw).hasMatch()) raw=QStringLiteral("show the history panel");
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
     // ("..., no wait, forget it") repairs to nothing and is refused below.
