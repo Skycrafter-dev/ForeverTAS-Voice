@@ -1328,7 +1328,7 @@ QString LocalViewerCanonical(const QString &raw) {
     t.remove(purposeBefore);
     t.remove(purposeAfter);
     // Who is addressed and how (  "simply", "on the replay"): the rest is the request.
-    static const QRegularExpression framing(R"(^(?:(?:simply|quickly|right|um|uh|okay|ok|so|then|on the replay|in the viewer|let us|let's|please)[\s,]+)+)");
+    static const QRegularExpression framing(R"(^(?:(?:simply|quickly|right|um|uh|okay|ok|so|then|on the replay|in the viewer|let us|let's|please|hey|yo|chat|stream|viewers|everyone|everybody|folks)[\s,]+)+)");
     static const QRegularExpression framingEnd(R"((?:[\s,.]+(?:now|cheers|ta|thanks|thank you|please|mate|buddy|bro|pal|dude|if you could|if that's alright|if that s alright|if that is alright|again|would you|uh|um))+[\s,.!?]*$)");
     QString bare = QString(t).remove(framing).remove(framingEnd).trimmed();
     // Faster / slower by no amount is never a rate ("a notch faster" is no "speed 2x").

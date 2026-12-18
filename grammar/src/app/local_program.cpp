@@ -434,7 +434,7 @@ bool SameCommand(const LocalIntent &a, const LocalIntent &b) {
 // Stage 3: one clause.
 bool Clause(const QString &clause, Parsed &out) {
     QString c = clause.simplified();
-    static const auto courtesy = Rx(R"(^(?:please|thanks|thank you|cheers|ok|okay|right|alright|so|well|now|yeah|yes)$|^(?:(?:ok|okay|alright|right|so|hey|yo|hi)\s+)?(?:yo|hey)$|^for (?:the )?(?:stream|chat|viewers)$|^(?:late night|real quick|quick one|one sec)$|^of (?:the car|it)$|^set (?:it|this|things) up$)");
+    static const auto courtesy = Rx(R"(^(?:please|thanks|thank you|cheers|ok|okay|right|alright|so|well|now|yeah|yes)$|^(?:(?:ok|okay|alright|right|so|hey|yo|hi)\s+)?(?:yo|hey|chat|stream|streamer|viewers|everyone|everybody|folks)$|^for (?:the )?(?:stream|chat|viewers)$|^(?:late night|real quick|quick one|one sec)$|^of (?:the car|it)$|^set (?:it|this|things) up$)");
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
     static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|set (?:this|it|things) up(?: so(?: that)?)?\s+(?=(?:only|when|whenever|while|if|that|the|a|with|then|and)\b)|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
