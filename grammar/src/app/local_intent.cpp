@@ -1327,9 +1327,9 @@ QString LocalViewerCanonical(const QString &raw) {
         if (const auto m = purpose->match(t); m.hasMatch() && namesRuns.match(m.captured(0)).hasMatch()) return {};
     t.remove(purposeBefore);
     t.remove(purposeAfter);
-    // Who is addressed and how ("operator", "teammate", "simply", "on the replay"): the rest is the request.
-    static const QRegularExpression framing(R"(^(?:(?:operator|teammate|simply|quickly|right|um|uh|okay|ok|so|then|on the replay|in the viewer|let us|let's|please)[\s,]+)+)");
-    static const QRegularExpression framingEnd(R"((?:[\s,.]+(?:now|cheers|mate|ta|thanks|thank you|please|if you could|if that's alright|if that s alright|if that is alright|again|would you|uh|um))+[\s,.!?]*$)");
+    // Who is addressed and how (  "simply", "on the replay"): the rest is the request.
+    static const QRegularExpression framing(R"(^(?:(?:simply|quickly|right|um|uh|okay|ok|so|then|on the replay|in the viewer|let us|let's|please)[\s,]+)+)");
+    static const QRegularExpression framingEnd(R"((?:[\s,.]+(?:now|cheers|ta|thanks|thank you|please|if you could|if that's alright|if that s alright|if that is alright|again|would you|uh|um))+[\s,.!?]*$)");
     QString bare = QString(t).remove(framing).remove(framingEnd).trimmed();
     // Faster / slower by no amount is never a rate ("a notch faster" is no "speed 2x").
     static const QRegularExpression relativeRx(R"(\b(?:faster|slower|quicker|speed (?:\w+ )?(?:up|down)|slow|raise|increase|decrease|lower|notch|tad|slightly)\b)");
@@ -1365,7 +1365,7 @@ QString LocalViewerCanonical(const QString &raw) {
                               "best","comparison","attempt","one","select","view","return","bring","load","open","swap","up","screen",
                               "start","beginning","finish","line","checkpoint","seek","scrub","move","x","just","so","ok","okay","uh",
                               "um","and","then","there","here","again","kindly","mind","with","normal","regular","real","full","slow",
-                              "mo","motion","half","quarter","twice","as","fast","quick","bit","little","thanks","thank","ta","mate",
+                              "mo","motion","half","quarter","twice","as","fast","quick","bit","little","thanks","thank","ta",
                               "yeah","currently","shown","showing","which","has","have","got","get","be","being","my","your","its",
                               "whole","entire","from","onto","up","to","pick","picks","checkpoints","speeds","rate","pace","is","playhead","scrub",
                               "place","placed","positioned","land","sitting","marker","ideally","alright","quickly","simply",
@@ -1384,8 +1384,8 @@ QString LocalViewerCanonical(const QString &raw) {
                               // function words: they never carry a request of their own
                               "he","she","they","them","these","those","will","shall","must","do","does",
                               "did","done","ll","re","ve","wanna","gotta","gonna","hey","yo","oh","er","hmm","well",
-                              "actually","really","also","too","around","buddy","bro","folks","guys","team","teammate",
-                              "operator","assistant","computer","pls","plz","by","about","some","bit","real","quickly",
+                              "actually","really","also","too","around",
+                              "assistant","computer","pls","plz","by","about","some","bit","real","quickly",
                               "go","ahead","lets","pretty","straight","directly","immediately","instantly","fine","cool",
                               "great","good","nice","sure","yes","alright","right","sorry","excuse","hi","hello",
                               // the other viewer commands' own words

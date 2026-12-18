@@ -317,7 +317,7 @@ bool ToSomeoneElse(const QString &text)
     static const QSet<QString> talk{"computer", "forevertas", "assistant", "voice", "okay", "ok", "alright", "right", "so",
         "now", "then", "well", "yes", "yeah", "yep", "no", "nope", "please", "quick", "quickly", "sorry", "actually", "wait",
         "also", "first", "next", "finally", "again", "great", "thanks", "cool", "nice", "perfect", "sure", "fine", "listen",
-        "look", "hmm", "um", "uh", "oh", "hi", "hello", "hey", "good", "awesome", "lovely", "brilliant", "fantastic",
+        "look", "hmm", "um", "uh", "oh", "hi", "hello", "hey", "yo", "good", "awesome", "lovely", "brilliant", "fantastic",
         "excellent", "super", "wonderful", "honestly", "basically", "anyway", "seriously", "maybe", "hmmm", "erm", "ah",
         "and", "but", "or", "plus", "still", "instead", "otherwise", "meanwhile", "later", "today", "tonight", "oops"};
     if (talk.contains(name)) return false;
