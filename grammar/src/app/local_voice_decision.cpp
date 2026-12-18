@@ -326,7 +326,7 @@ QJsonObject addressedElsewhere(const QString &rest)
             if (const auto intent = parseCommand(rest, problem)) {
                 QString label = rest;
                 while (!label.isEmpty() && QStringLiteral(".!?,").contains(label.back())) label.chop(1);
-                if (!label.isEmpty()) label[0] = label[0].toUpper();
+                label = label.left(1).toUpper() + label.mid(1);
                 return QJsonObject{{"kind", "clarify"},
                                    {"question", QStringLiteral("Did you mean me? %1").arg(label)},
                                    {"options", QJsonArray{QJsonObject{{"label", label}, {"steps", steps},

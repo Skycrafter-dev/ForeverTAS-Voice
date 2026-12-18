@@ -87,7 +87,12 @@ for r, g in zip(rows, run([r["text"] for r in rows])):
         continue
     try: e = expect(r)
     except KeyError: S[fam]["skipped"] += 1; continue
-    res = "abstain" if g.get("kind") != "program" else ("exact" if canon(g["steps"]) == canon(e) else "wrong")
+    if r.get("expect") == "clarify_option":
+        # said to someone else: exact = one confirm option carrying the labelled command; acting at once is wrong
+        opts = g.get("options", []) if g.get("kind") == "clarify" else []
+        res = ("exact" if len(opts) == 1 and canon(opts[0].get("steps", [])) == canon(e) else "wrong" if opts or g.get("kind") == "program" else "abstain")
+    else:
+        res = "abstain" if g.get("kind") != "program" else ("exact" if canon(g["steps"]) == canon(e) else "wrong")
     S[fam][res] += 1
     if os.environ.get("SHOWALL"): ALLR.append((fam, res, r["text"]))
     if res == "wrong": SHOW.append(("WRONG", r["text"], r.get("canonical") or r.get("canonicals") or "program", [ (st["capability"], {k:v for k,v in st["args"].items() if v not in ("",0,None,[2,1])}) for st in g["steps"]]))
