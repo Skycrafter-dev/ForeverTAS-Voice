@@ -746,6 +746,12 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         return {};
     }
     if (parsed.steps.isEmpty()) { problem = QStringLiteral("Nothing to do."); return {}; }
+    // A run starts at 0: an input window cannot start before it (the app takes no negative time).
+    for (const auto &st : parsed.steps)
+        if (st.kind == u"window" && st.fields.value(QStringLiteral("from_s")).toDouble() < 0) {
+            problem = QStringLiteral("A run starts at 0. Nothing changed.");
+            return {};
+        }
     // Later corrections of the same single-valued step win ("size 5 by 2 ... make it 6 by 2");
     // placements on different axes combine ("9 m ahead and 2.5 down").
     QList<LocalProgramStep> steps;
