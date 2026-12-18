@@ -300,19 +300,39 @@ bool IsNarration(const QString &text)
     const QString t = language::StripDiscourse(text);
     return narration.match(t).hasMatch() && !asking.match(t).hasMatch();
 }
-// Said to another person ("teammate, pause the replay", "hey guys, play it", "coach, go to checkpoint 3"): not a request
-// to the app. Casual words for the listener ("mate", "dude", "chat") are not another person.
+// Said to another person ("teammate, pause the replay", "chat, slow it down", "Alex, go to checkpoint 3"): not a
+// request to the app, which asks whether it was meant. Only the app's own names ("computer", "ForeverTAS"), "hey" or no
+// address at all speak to the app. A name is a capitalised word before a comma that no command uses and that is no
+// word of talk ("Okay,", "Quick,", "Sorry,").
 bool ToSomeoneElse(const QString &text)
 {
     static const QRegularExpression addressed(QStringLiteral(
-        R"(^\W*(?:(?:hey|ok|okay|alright|right|so)\s+)?(?:teammate|teammates|coach|operator|guys|you guys|team|everyone|everybody|folks|y'all|lads|boys|girls)\b\s*[,!]\s*\S)"),
+        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo)\s+)?(?:teammates?|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|people|gang|friends?|sir|madam|babe)\b\s*[,!]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
-    return addressed.match(text).hasMatch();
+    if (addressed.match(text).hasMatch()) return true;
+    static const QRegularExpression named(QStringLiteral(R"(^\W*(?:(?:hey|hi|ok|okay|yo)\s+)?([A-Z][a-z]+)\s*,\s*\S)"));
+    const auto m = named.match(text);
+    if (!m.hasMatch()) return false;
+    const QString name = m.captured(1).toLower();
+    static const QSet<QString> talk{"computer", "forevertas", "assistant", "voice", "okay", "ok", "alright", "right", "so",
+        "now", "then", "well", "yes", "yeah", "yep", "no", "nope", "please", "quick", "quickly", "sorry", "actually", "wait",
+        "also", "first", "next", "finally", "again", "great", "thanks", "cool", "nice", "perfect", "sure", "fine", "listen",
+        "look", "hmm", "um", "uh", "oh", "hi", "hello", "hey", "good", "awesome", "lovely", "brilliant", "fantastic",
+        "excellent", "super", "wonderful", "honestly", "basically", "anyway", "seriously", "maybe", "hmmm", "erm", "ah",
+        "and", "but", "or", "plus", "still", "instead", "otherwise", "meanwhile", "later", "today", "tonight", "oops"};
+    if (talk.contains(name)) return false;
+    static const QSet<QString> commandWords = [] {
+        QSet<QString> out;
+        static const QRegularExpression word(QStringLiteral("[a-z]+"));
+        for (const QString &e : LocalExamples(QString(), 100000))
+            for (auto it = word.globalMatch(e.toLower()); it.hasNext();) out.insert(it.next().captured(0));
+        return out;
+    }();
+    return !commandWords.contains(name) && !commandWords.contains(name.endsWith(u's') ? name.chopped(1) : name);
 }
 QJsonObject addressedElsewhere()
 {
-    return QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
-                       {"reason", QStringLiteral("That sounds meant for someone else. Nothing changed.")}};
+    return clarify(QStringLiteral("Did you mean me? Say it without the name."));
 }
 QJsonObject narrated()
 {
