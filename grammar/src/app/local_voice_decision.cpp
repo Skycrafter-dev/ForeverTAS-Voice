@@ -204,9 +204,18 @@ QString WithoutFrame(const QString &text)
     static const QRegularExpression purpose(QStringLiteral(
         R"([\s,;]+(?:so\s+(?:that\s+)?(?:i|we)\s+(?:can|could|may|might)\s+\w+.*|for\s+(?:my\s+|the\s+|a\s+|an\s+|our\s+|some\s+)?(?:review|reviewing|notes|debugging|planning|route planning|documentation|analysis|audit|reference|records?|later|checking|learning|understanding)\b.*|to\s+(?:study|learn|understand|plan|document)\b.*)$)"),
         QRegularExpression::CaseInsensitiveOption);
+    // an aside in brackets at the end ("go faster (we've seen this straight already)"), a correction marker at the start
+    // ("No, make it faster"), and "more fast" for "faster"
+    static const QRegularExpression aside(QStringLiteral(R"(\s*\([^()]{1,80}\)\s*[.!?]*\s*$)"));
+    static const QRegularExpression correction(QStringLiteral(R"(^\W*(?:no|nope|actually|sorry|wait|no wait|scratch that)\s*[,;:]\s*(?=\S))"),
+                                               QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression moreFast(QStringLiteral(R"(\bmore\s+(fast|slow|quick)\b)"), QRegularExpression::CaseInsensitiveOption);
     QString t = text;
+    t.remove(aside);
+    t.remove(correction);
     t.remove(lead);
     t.remove(purpose);
+    t.replace(moreFast, QStringLiteral("\\1er"));
     t = t.trimmed();
     return t == text.trimmed() ? QString() : t;
 }

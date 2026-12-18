@@ -708,6 +708,9 @@ bool Clause(const QString &clause, Parsed &out) {
     // not understood rather than guessed.
     static const auto bareCheckpoint = Rx(R"(^(?:(?:and|then|and then)\s+)*(?:the\s+)?(?:checkpoint|cp)\s*\d+$)");
     if (setupContext && bareCheckpoint.match(c).hasMatch()) { out.unknown = clause; return false; }
+    // Thanks for something is no command ("thank you for the status; move to checkpoint time").
+    static const auto thanks = Rx(R"(^(?:thanks|thank\s+you|cheers|ta)(?:\s+(?:so\s+much|a\s+lot|for\b.*))?$)");
+    if (thanks.match(c).hasMatch()) { ++out.dropped; return true; }
     // A statement is context, not a command: "i m recording", "i m done with this workspace".
     // Not once setup steps came first ("..., when y is over 250 and i m falling": "i" is the car), and never a
     // state of the car: such a clause must parse or the request is not understood.

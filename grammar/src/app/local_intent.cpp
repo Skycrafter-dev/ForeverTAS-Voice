@@ -2722,6 +2722,12 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression otherKind(R"(\b(?:camera|view|skin|theme|layout|graphics|sound|audio|keyboard|controller|key bindings?|colou?rs?)\b)",QRegularExpression::CaseInsensitiveOption);
         if(otherKind.match(intent->argument).hasMatch()){problem=QStringLiteral("Setups are search setups; that is another kind of preset. Nothing changed.");return {};}
     }
+    // The time-unit setting is said with a format word ("show times as a clock", "time unit in seconds"); "read the
+    // clock" asks for the time.
+    if(intent && intent->action==LocalAction::TimeUnit) {
+        static const QRegularExpression format(R"(\b(?:as|in|format|unit|units|display|displayed|shown|show|use|using|switch|change|set)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(!format.match(raw).hasMatch()) {QString why; if(auto clock=ParseLocalIntent(QStringLiteral("where am i"),why)) return clock; problem=QStringLiteral("I did not understand. Nothing changed."); return {};}
+    }
     // Values no run or machine can have: refuse rather than pass them on.
     if(intent) {
         static const QRegularExpression negativeTime(R"(^\s*-\s*[0-9])");
