@@ -757,8 +757,15 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
     // A speed change is the replay's: not when the request names something else as fast or slow (the car, the ghost, the
     // search, the game, typing...) or a person's own speed ("I talk too fast").
     if (r.value(QLatin1String("kind")) == QLatin1String("program")) {
-        static const QRegularExpression other(QStringLiteral(
-            R"(\b(?:car|cars|ghost|ghosts|comparison\s+car|search|searches|attempts?|iterations?|simulation|sim|game|fans?|typing|talking|speaking|speech|voice|computer|pc|cpu|gpu|engine|mouse|music|internet|download|driver|players?)\b|\b(?:i|we|he|she|they)\s+(?:talk|speak|type|drive|go|am|are|is|was|were|move|read|think)\b)"),
+        static const QString things = QStringLiteral(
+            "(?:car|cars|ghost|ghosts|comparison\\s+car|search|searches|attempts?|iterations?|simulation|sim|game|fans?|typing|"
+            "talking|speaking|speech|voice|computer|pc|cpu|gpu|engine|mouse|music|internet|download|driver|players?)");
+        static const QString speedWord = QStringLiteral("(?:faster|slower|quicker|speed\\s*up|slow\\s*down|speed)");
+        // the thing next to the speed word ("make the car faster", "speed up the ghost"), or a person's own pace ("I talk too fast")
+        static const QRegularExpression other(
+            QStringLiteral("\\b%1\\W+(?:\\w+\\W+){0,3}?%2\\b|\\b%2\\W+(?:\\w+\\W+){0,2}?%1\\b|"
+                           "\\b(?:i|we|he|she|they)\\s+(?:talk|speak|type|read|think|drive|walk)\\w*\\s+(?:\\w+\\s+)?(?:too|so|really)\\s+(?:fast|slow|quick)")
+                .arg(speedWord, things),
             QRegularExpression::CaseInsensitiveOption);
         bool speed = false;
         for (const QJsonValue &step : r.value(QLatin1String("steps")).toArray()) {
