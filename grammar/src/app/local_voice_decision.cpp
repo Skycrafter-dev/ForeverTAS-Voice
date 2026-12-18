@@ -310,7 +310,24 @@ bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
         QRegularExpression::CaseInsensitiveOption);
     const auto m = addressed.match(text);
     if (m.hasMatch() && rest) *rest = text.mid(m.capturedEnd() - 1).trimmed();  // the request after the address
-    return m.hasMatch();
+    if (m.hasMatch()) return true;
+    // Spoken text often has no comma ("teammate set the playback speed to half"); the words that can only name a listener
+    // count without one. A listener named at the end ("..., move the playhead there, mate.") counts too.
+    static const QRegularExpression bare(QStringLiteral(
+        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|everyone|everybody|folks|y'all|chat|mate|dude|bro|buddy|lads)\s+(?=\S))"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (const auto b = bare.match(text); b.hasMatch()) {
+        if (rest) *rest = text.mid(b.capturedEnd()).trimmed();
+        return true;
+    }
+    static const QRegularExpression atEnd(QStringLiteral(
+        R"([,;]\s*(?:teammates?|coach|operator|guys|you guys|everyone|everybody|folks|y'all|chat|mate|dude|bro|buddy|lads|team)\W*$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (const auto e = atEnd.match(text); e.hasMatch()) {
+        if (rest) *rest = text.left(e.capturedStart()).trimmed();
+        return true;
+    }
+    return false;
 }
 QJsonObject decideTyped(const QString &text);
 // Said to someone else: when the rest is one command, it is offered as the single option of a card ("Did you mean me?
