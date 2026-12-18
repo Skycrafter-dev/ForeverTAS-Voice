@@ -2219,9 +2219,14 @@ bool OtherAppRequest(const QString &spoken) {
 // "yes, undo", "yeah, continue", "sure, go": a reply to a question that is not open (a card's answers come with
 // their card). An affirmative and at most one more word is not a request; "yeah, enable build on best" is.
 bool AffirmativeReply(const QString &spoken) {
+    // An affirmation followed by at most one more word, or by nothing but a pronoun-object verb ("okay, undo that",
+    // "yes, do it again", "sure, keep it", "fine, the second one"): a reply to a question that is not open.
     static const QRegularExpression reply(R"(^\W*(?:yes|yeah|yep|yup|sure|confirm(?:ed)?|correct|exactly|affirmative)\b[\s,.!-]*(\S+)?[\s.!?]*$)",
                                           QRegularExpression::CaseInsensitiveOption);
-    return reply.match(spoken.trimmed()).hasMatch();
+    static const QRegularExpression pronounReply(R"(^\W*(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|right|fine|perfect|great|cool|good|sounds good|go ahead|go for it|confirm(?:ed)?|correct|exactly)\b[\s,.!-]+(?:(?:then|please|now|again|just|and|it|that|this|them|those|one|the|first|second|third|last|other|earlier|same|do|undo|redo|keep|apply|run|use|close|open|reset|confirm|save|delete|remove|go|ahead|for|works?|is|fine|good|ok|okay)\b[\s,.!-]*)+[?.!]*$)",
+                                                 QRegularExpression::CaseInsensitiveOption);
+    const QString t = spoken.trimmed();
+    return reply.match(t).hasMatch() || pronounReply.match(t).hasMatch();
 }
 
 std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &problem) {

@@ -102,6 +102,36 @@ std::optional<LocalProgram> rewrittenProgram(const QString &text)
     return ParseLocalProgram(rewritten, problem);
 }
 
+// A question is not a request to change something: "is pass 3 enabled?", "can I delete pass 3?", "disable pass 3?".
+// Polite requests stay requests ("could you disable pass 3?", "would it be possible to ..."). Read and view answers
+// may still answer a question ("is the search running?").
+bool IsQuestion(const QString &text)
+{
+    const QString t = text.trimmed().toLower();
+    static const QRegularExpression polite(QStringLiteral(
+        R"(^\W*(?:(?:hey|ok|okay|so|well|um+|uh+)\W+)*(?:please\s+)?(?:can|could|would|will)\s+you\b|^\W*would it be possible\b|^\W*please\b)"));
+    if (polite.match(t).hasMatch()) return false;
+    static const QRegularExpression asks(QStringLiteral(
+        R"(^\W*(?:(?:hey|ok|okay|so|well|um+|uh+)\W+)*(?:is|are|was|were|do|does|did|have|has|had|shall|should|may|might|am|can i|could i|can we|could we|what|which|who|whom|whose|why|how|when|where)\b|\?\s*$)"));
+    return asks.match(t).hasMatch();
+}
+bool Changes(LocalAction action)
+{
+    const LocalEffect e = LocalActionEffect(action);
+    return e != LocalEffect::Read && e != LocalEffect::View;
+}
+QJsonObject asked()
+{
+    return QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
+                       {"reason", QStringLiteral("That sounds like a question. To change it, say it as a request. Nothing changed.")}};
+}
+bool ProgramChanges(const LocalProgram &p)
+{
+    for (const LocalProgramStep &s : p.steps)
+        if (s.kind != QLatin1String("command") || (s.command && Changes(s.command->action))) return true;
+    return false;
+}
+
 // One command, also when it was restated or wrapped in statements ("previous tab, uh, go back
 // one tab", "i m done here, close this tab").
 std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
@@ -128,8 +158,8 @@ QJsonObject decideTyped(const QString &text)
     if (!intent) {
         // A compound request: one program, applied all or nothing.
         QString programProblem;
-        if (const auto p = ParseLocalProgram(text, programProblem)) return programAnswer(*p);
-        if (const auto p = rewrittenProgram(text)) return programAnswer(*p);
+        if (const auto p = ParseLocalProgram(text, programProblem)) return IsQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
         if (problem == QStringLiteral("Give each setting change separately.")) return refuse(problem, "blocked");
         // A specific reason of the command parser ("just for the current run", "every 500 attempts") beats the
@@ -140,6 +170,7 @@ QJsonObject decideTyped(const QString &text)
                                                                                                                  : programProblem,
                       "invalid");
     }
+    if (IsQuestion(text) && Changes(intent->action)) return asked();
     return intentAnswer(*intent);
 }
 
@@ -159,6 +190,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     // a repeated partial left almost every spoken change as a proposal (2 of 252 real clips were "stable").
     (void)pureView;
     const bool accepted = calibrated || in.nativeFinal;
+    if (intent && IsQuestion(text) && Changes(intent->action)) return asked();
     // Standalone windows have their own final, independently checked text route.
     if (in.previewStaged || ((!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) &&
         text.contains(QLatin1String("checkpoint"), Qt::CaseInsensitive) && text.size() > 45)) {
@@ -174,8 +206,8 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     }
     if (!intent && (calibrated || in.nativeFinal)) {
         QString programProblem;
-        if (const auto p = ParseLocalProgram(text, programProblem)) return programAnswer(*p);
-        if (const auto p = rewrittenProgram(text)) return programAnswer(*p);
+        if (const auto p = ParseLocalProgram(text, programProblem)) return IsQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
     }
     if (in.nativeFinal && !accepted && intent) {
@@ -195,6 +227,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
         !problem.startsWith(QLatin1String("I did not understand")))
         return refuse(problem, "invalid");
     if (!intent) return accepted ? notUnderstood(text) : proposal();
+    if (IsQuestion(text) && Changes(intent->action)) return asked();
     if (!accepted) return proposal();
     return intentAnswer(*intent);
 }
