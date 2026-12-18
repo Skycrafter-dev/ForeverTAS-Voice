@@ -2249,9 +2249,10 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // the history" lists the saved results.
     static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(toHistory.match(raw).hasMatch()) raw=QStringLiteral("show the history panel");  // not when trailing off ("...")
-    // A request that is only "(the) inputs between 3 and 4 seconds" / "the inputs from 3 to 4 seconds" is the read.
-    static const QRegularExpression inputsRange(R"(^\W*(?:please\s+)?(?:the\s+)?inputs?\s+(?:between|from)\s+([0-9]+(?:\.[0-9]+)?)\s*(?:seconds?|secs?|s)?\s+(?:and|to|until|till)\s+([0-9]+(?:\.[0-9]+)?)\s*(?:seconds?|secs?|s)?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
-    if(const auto m=inputsRange.match(raw); m.hasMatch()) raw=QStringLiteral("show inputs between %1 and %2 seconds").arg(m.captured(1),m.captured(2));
+    // A request that is only a time range of inputs ("inputs between 3 and 4 seconds", "and now inputs 8 to 10 s",
+    // "the inputs from one point two to two seconds, uh") is the read "show inputs between".
+    static const QRegularExpression inputsRange(R"(^\W*(?:(?:and|so|then|now|ok|okay|also|please)\s+)*(?:the\s+)?inputs?\s+(?:between\s+|from\s+)?([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:seconds?|secs?|s)?\s*(?:and|to|until|till|through|-)\s*([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:seconds?|secs?|s)?(?:[\s,]+(?:please|uh+|um+|thanks|thank you))*[\s.!]*$)",QRegularExpression::CaseInsensitiveOption);
+    if(const auto m=inputsRange.match(language::NormalizeSpoken(raw)); m.hasMatch()) raw=QStringLiteral("show inputs between %1 and %2 seconds").arg(QString::number(m.captured(1).toDouble()),QString::number(m.captured(2).toDouble()));
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
     // ("..., no wait, forget it") repairs to nothing and is refused below.

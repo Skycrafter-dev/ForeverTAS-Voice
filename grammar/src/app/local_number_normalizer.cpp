@@ -105,7 +105,9 @@ QString NormalizeSpoken(const QString& input){
     phrase(s,R"(\b(?:a|an) (millisecond|second|minute|hour|tick)\b)","1 \\1");
     // A compact hundredths reading is a time ONLY in a whole timeline seek.
     static const QRegularExpression centis(R"(^(go to|go at|jump to|seek to|skip to) ([a-z -]+?) (twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: (one|two|three|four|five|six|seven|eight|nine))?(?: seconds?)?$)");
-    if(auto m=centis.match(s);m.hasMatch()){
+    // Not after "hundred" / "thousand": "go to one hundred fifty" is 150 seconds, not 100.50.
+    static const QRegularExpression compound(R"(\b(?:hundred|thousand)$)");
+    if(auto m=centis.match(s);m.hasMatch() && !compound.match(m.captured(2)).hasMatch()){
         auto a=cardinal(m.captured(2).split(' ',Qt::SkipEmptyParts)); auto b=cardinal((m.captured(3)+" "+m.captured(4)).simplified().split(' '));
         if(a&&b&&*a>0)s=m.captured(1)+" "+QString::number(*a+*b/100.,'g',12)+" seconds";
     }
