@@ -3,6 +3,7 @@
 #include "app/local_beam_choices.h"
 #include "app/local_nbest.h"
 #include "app/local_clarification.h"
+#include "app/local_frames.h"
 #include "app/local_language.h"
 #include "app/local_number_normalizer.h"
 #include "app/local_voice_codec.h"
@@ -107,13 +108,15 @@ std::optional<LocalProgram> rewrittenProgram(const QString &text)
 // may still answer a question ("is the search running?").
 bool IsQuestion(const QString &text)
 {
-    const QString t = text.trimmed().toLower();
-    static const QRegularExpression polite(QStringLiteral(
-        R"(^\W*(?:(?:hey|ok|okay|so|well|um+|uh+)\W+)*(?:please\s+)?(?:can|could|would|will)\s+you\b|^\W*would it be possible\b|^\W*please\b)"));
-    if (polite.match(t).hasMatch()) return false;
-    static const QRegularExpression asks(QStringLiteral(
-        R"(^\W*(?:(?:hey|ok|okay|so|well|um+|uh+)\W+)*(?:is|are|was|were|do|does|did|have|has|had|shall|should|may|might|am|can i|could i|can we|could we|what|which|who|whom|whose|why|how|when|where)\b|\?\s*$)"));
-    return asks.match(t).hasMatch();
+    // After the discourse words ("chat,", "right,", "I am not sure what it is called, but"): a question starts with a
+    // question word or an inverted auxiliary. "Can/could I/we/you ..." is a polite request; a final "?" alone is
+    // intonation; a leading "when ..., do X" clause is a condition.
+    const QString t = language::StripDiscourse(text).trimmed().toLower();
+    static const QRegularExpression aux(QStringLiteral(
+        R"(^\W*(?:is|are|was|were|do|does|did|have|has|had|shall|should|may|might|am)\b(?!\s+(?:you\s+mind|it\s+possible)\b))"));
+    static const QRegularExpression wh(QStringLiteral(R"(^\W*(?:what|which|who|whom|whose|why|how|when|where)\b)"));
+    if (aux.match(t).hasMatch()) return true;
+    return wh.match(t).hasMatch() && (t.endsWith(u'?') || !t.contains(u','));
 }
 bool Changes(LocalAction action)
 {

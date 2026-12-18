@@ -2223,7 +2223,9 @@ bool AffirmativeReply(const QString &spoken) {
     // "yes, do it again", "sure, keep it", "fine, the second one"): a reply to a question that is not open.
     static const QRegularExpression reply(R"(^\W*(?:yes|yeah|yep|yup|sure|confirm(?:ed)?|correct|exactly|affirmative)\b[\s,.!-]*(\S+)?[\s.!?]*$)",
                                           QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression pronounReply(R"(^\W*(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|right|fine|perfect|great|cool|good|sounds good|go ahead|go for it|confirm(?:ed)?|correct|exactly)\b[\s,.!-]+(?:(?:then|please|now|again|just|and|it|that|this|them|those|one|the|first|second|third|last|other|earlier|same|do|undo|redo|keep|apply|run|use|close|open|reset|confirm|save|delete|remove|go|ahead|for|works?|is|fine|good|ok|okay)\b[\s,.!-]*)+[?.!]*$)",
+    // An affirmation followed only by a generic pro-verb and pointers ("yes, do it again", "ok, go ahead", "sure, keep
+    // that one", "fine, use it"): a reply. A specific command verb ("yep, redo it", "okay, undo that") is a request.
+    static const QRegularExpression pronounReply(R"(^\W*(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|fine|perfect|great|cool|good|sounds good|go ahead|go for it|confirm(?:ed)?|correct|exactly)\b[\s,.!-]+(?:(?:then|please|now|again|just|and|it|that|this|them|those|one|the|first|second|third|last|other|earlier|same|do|keep|apply|run|use|go|ahead|for|works?|is|fine|good|ok|okay|with)\b[\s,.!-]*)+[?.!]*$)",
                                                  QRegularExpression::CaseInsensitiveOption);
     const QString t = spoken.trimmed();
     return reply.match(t).hasMatch() || pronounReply.match(t).hasMatch();
