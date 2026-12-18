@@ -123,6 +123,10 @@ bool IsQuestion(const QString &text)
     static const QRegularExpression suggest(QStringLiteral(
         R"(^\W*(?:how about|what about|why don'?t (?:you|we)|why not|shall we|should we|let'?s|maybe we could)\b)"));
     if (suggest.match(t).hasMatch()) return false;
+    // "can I delete pass 3?": asking whether one may destroy something is a question, not the deletion.
+    static const QRegularExpression mayI(QStringLiteral(
+        R"(^\W*(?:can|could|may)\s+i\s+(?:delete|remove|reset|clear|erase|overwrite|discard|drop|disable|cancel|stop|close|undo|turn off|get rid of)\b)"));
+    if (mayI.match(t).hasMatch()) return true;
     if (aux.match(t).hasMatch()) return true;
     if (whAsk.match(t).hasMatch()) return true;
     return wh.match(t).hasMatch() && (t.endsWith(u'?') || !t.contains(u','));
