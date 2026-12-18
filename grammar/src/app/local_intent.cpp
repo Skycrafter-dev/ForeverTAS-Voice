@@ -2511,6 +2511,15 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // the history" lists the saved results.
     static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
     if(toHistory.match(raw).hasMatch()) raw=QStringLiteral("show the history panel");  // not when trailing off ("...")
+    // Listing passes by what they do: "which enabled passes read steering" (listing passes means the enabled ones),
+    // "the steering-reading passes" = "the passes that read steering".
+    static const QRegularExpression enabledPasses(R"(^(\W*(?:which|what|list|show(?:\s+me)?|display)\s+(?:the\s+|all\s+the\s+)?)(?:enabled|active|current|switched\s+on|turned\s+on)\s+(passes\b))",QRegularExpression::CaseInsensitiveOption);
+    raw.replace(enabledPasses,QStringLiteral("\\1\\2"));
+    static const QRegularExpression channelPasses(R"(\b(steering|brake|gas|acceleration)[\s-]+(read|writ|modify|chang)(?:ing|e|y)?\s+passes\b)",QRegularExpression::CaseInsensitiveOption);
+    if(const auto m=channelPasses.match(raw);m.hasMatch()){
+        const QString verb=m.captured(2).toLower()==QLatin1String("writ")?QStringLiteral("write"):m.captured(2).toLower()==QLatin1String("modify")?QStringLiteral("modify"):m.captured(2).toLower()==QLatin1String("chang")?QStringLiteral("change"):QStringLiteral("read");
+        raw.replace(m.capturedStart(),m.capturedLength(),QStringLiteral("passes that %1 %2").arg(verb,m.captured(1).toLower()));
+    }
     // A request that is only a time range of inputs ("inputs between 3 and 4 seconds", "and now inputs 8 to 10 s",
     // "the inputs from one point two to two seconds, uh") is the read "show inputs between".
     static const QRegularExpression inputsRange(R"(^\W*(?:(?:and|so|then|now|ok|okay|also|please)\s+)*(?:the\s+)?inputs?\s+(?:between\s+|from\s+)?([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:seconds?|secs?|s)?\s*(?:and|to|until|till|through|-)\s*([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:seconds?|secs?|s)?(?:[\s,]+(?:please|uh+|um+|thanks|thank you))*[\s.!]*$)",QRegularExpression::CaseInsensitiveOption);
