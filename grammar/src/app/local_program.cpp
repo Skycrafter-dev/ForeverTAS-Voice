@@ -672,6 +672,24 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         steps.prepend({QStringLiteral("target"), QJsonObject{{"kind", "box"}}, {}});
         std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) { return Rank(a.kind) < Rank(b.kind); });
     }
+    // An explanation inside a compound request is about something ForeverTAS has: it shares a word with the command
+    // catalog ("compare the splits and explain why I lose time in the corners" is not a feature question).
+    if (steps.size() > 1) {
+        static const QSet<QString> catalogWords = [] {
+            QSet<QString> out;
+            for (const QString &e : LocalExamples(QString(), 100000))
+                for (const QString &w : e.toLower().split(QRegularExpression(QStringLiteral("[^a-z]+")), Qt::SkipEmptyParts))
+                    if (w.size() >= 4) out.insert(w);
+            return out;
+        }();
+        for (const auto &st : steps) {
+            if (st.kind != u"command" || !st.command || (st.command->action != LocalAction::Explain && st.command->action != LocalAction::ExamplesAbout)) continue;
+            bool known = false;
+            for (const QString &w : st.command->argument.toLower().split(QRegularExpression(QStringLiteral("[^a-z]+")), Qt::SkipEmptyParts))
+                known = known || (w.size() >= 4 && catalogWords.contains(w));
+            if (!known) { problem = QStringLiteral("Ask about one feature on its own. Nothing changed."); return {}; }
+        }
+    }
     if (steps.size() == 1 && steps.first().kind == u"command") {
         // One command left once restatements and statements are taken out: that command.
         if (single && (repeated || parsed.dropped)) *single = steps.first().command;
