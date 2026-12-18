@@ -473,6 +473,25 @@ bool Clause(const QString &clause, Parsed &out) {
                 matched = true;
             }
         }
+    // One dimension per clause ("ten long, five wide, three high"): it completes the program's size.
+    static const auto dims = Rx(R"(^(?:(?:and|with|make\s+it|it\s+is|its?)\s+)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?\s*(long|wide|high|tall)(?:\s*(?:,|and|by)?\s*)){1,3}$)");
+    if (dims.match(c).hasMatch() && aboutBox) {
+        static const auto dim = Rx(R"((\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?\s*(long|wide|high|tall))");
+        auto it = std::find_if(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &st) { return st.kind == u"box_size"; });
+        if (it == out.steps.end()) {
+            out.steps.append({QStringLiteral("box_size"), QJsonObject{{"height_m", QJsonValue()}}, {}});
+            it = out.steps.end() - 1;
+        }
+        auto global = dim.globalMatch(c);
+        while (global.hasNext()) {
+            const auto m = global.next();
+            const auto name = m.captured(2).toLower();
+            const QString field = name == u"long" ? QStringLiteral("length_m") : name == u"wide" ? QStringLiteral("width_m") : QStringLiteral("height_m");
+            if (it->fields.value(field).isDouble()) { out.unknown = clause; return false; }  // said twice
+            it->fields.insert(field, m.captured(1).toDouble());
+        }
+        return true;
+    }
     // Target window.
     static const auto window = Rx(
         R"((?:\b(?:set|make|put|change)\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range|times?(?=\s+(?:from\s+|between\s+)?-?\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)?\s*(?:to|until|till|through|-)\s*\d))\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
@@ -534,7 +553,7 @@ bool Clause(const QString &clause, Parsed &out) {
                 break;
             }
     // Box target (after the size and placement are taken out: "put a 4 by 3 box").
-    static const auto box = Rx(R"(^(?:set|make|use|add|put|place|create|draw|give me|i want|we need|need|switch to|change to|go with|target|configure|set up|setup)?\s*(?:(?:the|this|my|our)\s+)?(?:target\s+(?:to\s+|as\s+|is\s+)?|it\s+)?(?:a|an|the|one)?\s*(?:new\s+)?(?:box|cube|cuboid)(?:\s+(?:target|trigger|goal))?(?:\s+(?:as\s+)?(?:the\s+)?target)?\b)");
+    static const auto box = Rx(R"(^(?:set|make|use|add|put|place|create|draw|give me|i want|we need|need|switch to|change to|go with|target|configure|set up|setup)?\s*(?:(?:the|this|my|our)\s+)?(?:target\s+(?:shape\s+|kind\s+|type\s+)?(?:to\s+|as\s+|is\s+)?|it\s+)?(?:a|an|the|one)?\s*(?:new\s+)?(?:box|cube|cuboid)(?:\s+(?:target|trigger|goal))?(?:\s+(?:as\s+)?(?:the\s+)?target)?\b)");
     if (const auto m = box.match(c); m.hasMatch()) {
         out.steps.append({QStringLiteral("target"), QJsonObject{{"kind", "box"}}, {}});
         c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
@@ -696,6 +715,12 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) {
         return Rank(a.kind) < Rank(b.kind);
     });
+    // A size said one dimension at a time needs its length and width.
+    for (const auto &st : steps)
+        if (st.kind == u"box_size" && (!st.fields.value(QLatin1String("length_m")).isDouble() || !st.fields.value(QLatin1String("width_m")).isDouble())) {
+            problem = QStringLiteral("Say the box's length and width.");
+            return {};
+        }
     // One catalog command alone is not a program (ParseLocalIntent handles it).
     // "a box 5 m ahead": placing or sizing a box means the box target.
     static const auto boxWord = Rx(R"(\b(?:box|cube|cuboid)\b)");
