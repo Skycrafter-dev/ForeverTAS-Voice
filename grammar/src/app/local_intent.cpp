@@ -1416,6 +1416,9 @@ QString LocalViewerCanonical(const QString &raw) {
             from = m.capturedEnd();
             if (known(w)) { corrected += w; continue; }
             if (w.size() < 5) return {};
+            // A negative or an inability is never a slip ("unable" is no "enable", "cannot" no command).
+            static const QRegularExpression negative(R"(^(?:un|dis|non|in|im|cannot|cant|never|nothing|nobody|refuse|stop)\w*)");
+            if (negative.match(w).hasMatch()) return {};
             QString only;
             int found = 0;
             // Only toward the request's own content words, never a function word ("world" is no "would").
@@ -1423,9 +1426,9 @@ QString LocalViewerCanonical(const QString &raw) {
                 "replay", "playback", "playhead", "seconds", "second", "finish", "beginning", "comparison", "faster",
                 "slower", "resume", "pause", "speed", "input", "previous", "start", "status", "stats", "position",
                 "rewind", "select", "switch", "display", "marker", "quarter", "normal", "regular", "viewer", "vehicle",
-                "readout", "current", "advance", "scrub", "distant", "nearer", "closer", "enable", "disable", "unpause"};
+                "readout", "current", "advance", "scrub", "distant", "nearer", "closer"};  // no polarity word: said, not guessed
             for (const QString &k : content)
-                if (withinOne(w, k)) { only = k; ++found; }
+                if (w[0] == k[0] && withinOne(w, k)) { only = k; ++found; }  // a slip keeps the first letter
             if (found != 1) return {};
             corrected += only;
         }
