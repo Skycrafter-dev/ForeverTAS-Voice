@@ -1,5 +1,6 @@
 #include "local_clarification.h"
 #include "local_number_normalizer.h"
+#include "app/local_intent.h"
 #include <QRegularExpression>
 namespace forevertas::language {
 QString ClarifyCommand(const QString &raw) {
@@ -45,6 +46,16 @@ QString ClarifyStructure(const QString &raw) {
  if(!trimmed.endsWith(u'?')&&!asking.match(text).hasMatch()&&dangling.match(text).hasMatch()&&!complete.match(text).hasMatch())
     return QStringLiteral("It sounds unfinished. Say the whole request.");
  // The object is only a pointer ("that one", "the speed one") and nothing was shown to point at.
+ // A bare word that is no command alone and starts commands of more than one kind ("next", "undo"): which one.
+ static const QRegularExpression leading(R"(^(?:(?:uh+|um+|er+|so|and|then|okay|ok|now)\s+)+)");
+ const QString bare=QString(text).remove(leading).trimmed();
+ if(!bare.isEmpty()&&!bare.contains(u' ')&&ClarifyCommand(raw).isEmpty()){
+    const QStringList starts=forevertas::app::LocalCommandsStartingWith(bare);
+    if(starts.size()>1){
+        QStringList shown;for(const auto&e:starts.mid(0,3))shown<<QStringLiteral("\u201c%1\u201d").arg(e);
+        return QStringLiteral("Which one? For example %1.").arg(shown.join(QStringLiteral(" or ")));
+    }
+ }
  // The whole request is a verb and "that one" / "the <word> one" ("draw that one", "use the speed one"); "this one"
  // is the current tab or result, and "..., that one" after a request only restates it.
  static const QRegularExpression pointer(R"(^(?:[a-z]+ ){1,2}(?:that|the other|the (?!(?:first|second|third|fourth|fifth|last|next|previous|same|best|worst|current|selected|new|old|latest|top|fastest|slowest|final)\b)[a-z]+) (?:one|1)$)");
