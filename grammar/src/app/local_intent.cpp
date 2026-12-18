@@ -2400,6 +2400,16 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression described(R"(^\s*(?:a|an)\s+\S)",QRegularExpression::CaseInsensitiveOption);
         if(described.match(intent->argument).hasMatch()){problem=QStringLiteral("Say just the name. Nothing changed.");return {};}
     }
+    // Drawings are shown or hidden all together: "hide that drawing" names one, which the app cannot do alone.
+    if(intent && intent->action==LocalAction::DrawingsVisible) {
+        static const QRegularExpression one(R"(\b(?:that|this|one|the)\s+drawing\b(?!s|\s+mode))",QRegularExpression::CaseInsensitiveOption);
+        if(one.match(raw).hasMatch()){problem=QStringLiteral("Drawings are shown or hidden all together. Say \u201chide the drawings\u201d. Nothing changed.");return {};}
+    }
+    // A setup is a search setup: a camera, view, theme or sound "preset" is another kind of thing.
+    if(intent && (intent->action==LocalAction::SetupUse || intent->action==LocalAction::SetupSave)) {
+        static const QRegularExpression otherKind(R"(\b(?:camera|view|skin|theme|layout|graphics|sound|audio|keyboard|controller|key bindings?|colou?rs?)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(otherKind.match(intent->argument).hasMatch()){problem=QStringLiteral("Setups are search setups; that is another kind of preset. Nothing changed.");return {};}
+    }
     // Values no run or machine can have: refuse rather than pass them on.
     if(intent) {
         static const QRegularExpression negativeTime(R"(^\s*-\s*[0-9])");
