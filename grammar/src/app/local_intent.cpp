@@ -2084,6 +2084,9 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     // Two commands, or nothing to point at: ask back.
     static const QRegularExpression stepNoCount(R"(^\W*(?:(?:uh|um|ok|okay|so)\W+)?step (?:back|backward|backwards|forward|ahead)\W*$)",QRegularExpression::CaseInsensitiveOption);
     if(stepNoCount.match(raw).hasMatch()) {problem=QStringLiteral("How many ticks? Nothing changed.");return {};}
+    // "do it again": redo the last change, or repeat the last command? "where was I": the clock, or go back there?
+    static const QRegularExpression twoWays(R"(^\W*(?:(?:please|ok|okay|now)\W+)?(?:do (?:it|that|this) again|again)(?:\W+please)?\W*$|^\W*(?:so\s+)?where was i(?:\s+at)?\W*$)",QRegularExpression::CaseInsensitiveOption);
+    if(twoWays.match(raw).hasMatch()) {problem=QStringLiteral("Redo the last change, or something else? Say the command. Nothing changed.");return {};}
     static const QRegularExpression startRun(R"(\bstart (?:the|my|this) run\b)",QRegularExpression::CaseInsensitiveOption);
     if(startRun.match(raw).hasMatch()) {problem=QStringLiteral("Start the search, or play the run? Nothing changed.");return {};}
     static const QRegularExpression pointer(R"(\b(?:to|in|from|with|for) (?:that|this) one\b|\bwhat is it doing\b|\bwhat's it doing\b)",QRegularExpression::CaseInsensitiveOption);
