@@ -465,8 +465,11 @@ bool Clause(const QString &clause, Parsed &out) {
     static const auto window2 = Rx(
         R"((?:\b(?:set|make)\s+)?(?:\bthe\s+)?\b(?:inputs?|input changes?|changes?|modifications?)\s+(?:can\s+|may\s+|should\s+|only\s+)*(?:change\s+|be changed\s+|happen\s+|vary\s+)?(?:only\s+)?(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z]))");
+    // "inputs between 3 and 4 seconds" alone is the read (show inputs between); it is the input window only when
+    // the words say the inputs may change there ("set the inputs ...", "inputs can change from ...", "only between").
+    static const auto mayChange = Rx(R"(\b(?:set|make|can|may|should|only|change|changes|changing|changed|vary|happen|modifications?)\b)");
     if (!window.match(c).hasMatch()) {
-        if (const auto m = window2.match(c); m.hasMatch()) {
+        if (const auto m = window2.match(c); m.hasMatch() && mayChange.match(m.captured(0).left(m.capturedStart(1) - m.capturedStart(0))).hasMatch()) {
             const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
             if (!(b > a)) { out.unknown = clause; return false; }
             out.steps.append({QStringLiteral("window"), QJsonObject{{"from_s", a}, {"to_s", b}}, {}});
