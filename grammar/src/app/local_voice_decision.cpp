@@ -558,6 +558,8 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
     if (r.value(QLatin1String("kind")) == QLatin1String("refuse") &&
         r.value(QLatin1String("status_hint")).toString() == QLatin1String("invalid")) {
         QString reason = r.value(QLatin1String("reason")).toString();
+        if (reason.startsWith(QLatin1String("Give one unambiguous command")))
+            reason = QStringLiteral("Which one do you mean? Say one command.");
         if (reason.contains(u'?') || reason.startsWith(QLatin1String("It sounds unfinished"))) {
             if (reason.endsWith(QLatin1String(" Nothing changed."))) reason.chop(17);
             r = clarify(reason);
