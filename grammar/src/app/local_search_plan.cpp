@@ -391,6 +391,9 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
         (!remaining.contains(QStringLiteral("mutations")) &&
          !remaining.contains(QStringLiteral("modifications")) &&
          !remaining.contains(QStringLiteral(" window")))) return {};
+    // A box target is a setup program ("..., window 1.6 to 9.3, before checkpoint 4" is its condition), never a plan.
+    static const QRegularExpression box(QStringLiteral(R"(\bbox(?:es)?\b)"));
+    if (box.match(remaining).hasMatch()) return {};
     if (remaining.size() > 620 || UnsafeOrUnknown(remaining))
         return Bad(QStringLiteral("Command cancelled or has an unsupported qualifier."));
     LocalSearchPlan plan;
