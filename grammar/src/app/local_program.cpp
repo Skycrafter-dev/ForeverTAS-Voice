@@ -339,7 +339,12 @@ QString Condition(QString c, bool negated) {
     static const QList<Phrase> table{
         {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving|flying)\s+(?:up|upwards|upward|uphill)\b|\b(?:upwards|upward|uphill|climbing|rising|ascending)\b|^(?:up|going up)$|\b(?:upward|upwards|vertical up)\s+motion\b)"),
          "car.velocity.y > 0", "car.velocity.y <= 0"},
-        {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving)\s+(?:down|downwards|downward|downhill)\b|\b(?:downwards|downward|downhill|falling|descending|dropping)\b|^(?:down|going down)$|\b(?:downward|downwards)\s+motion\b)"),
+        // Falling = in the air and going down (no wheel on the ground, vertical speed below 0); going down a slope is
+        // "descending" / "downhill" below.
+        {Rx(R"(\b(?:falling|dropping|free\s*falling)\b)"),
+         "car.wheels.frontleft.groundcontact = 0 AND car.wheels.frontright.groundcontact = 0 AND car.wheels.backleft.groundcontact = 0 AND car.wheels.backright.groundcontact = 0 AND car.velocity.y < 0",
+         "car.wheels.frontleft.groundcontact = 1 OR car.wheels.frontright.groundcontact = 1 OR car.wheels.backleft.groundcontact = 1 OR car.wheels.backright.groundcontact = 1 OR car.velocity.y >= 0"},
+        {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving)\s+(?:down|downwards|downward|downhill)\b|\b(?:downwards|downward|downhill|descending)\b|^(?:down|going down)$|\b(?:downward|downwards)\s+motion\b)"),
          "car.velocity.y < 0", "car.velocity.y >= 0"},
         {Rx(R"(\b(?:sliding|drifting|skidding)\b)"), "car.sliding = 1", "car.sliding = 0"},
         // Airborne = no wheel touches the ground (docs/CONDITIONS.md: car.wheels.*.groundcontact); on the ground = one does.
@@ -349,7 +354,7 @@ QString Condition(QString c, bool negated) {
         {Rx(R"(\b(?:on the ground|grounded|touching the ground)\b)"),
          "car.wheels.frontleft.groundcontact = 1 OR car.wheels.frontright.groundcontact = 1 OR car.wheels.backleft.groundcontact = 1 OR car.wheels.backright.groundcontact = 1",
          "car.wheels.frontleft.groundcontact = 0 AND car.wheels.frontright.groundcontact = 0 AND car.wheels.backleft.groundcontact = 0 AND car.wheels.backright.groundcontact = 0"},
-        {Rx(R"(\bon (?:all )?four wheels\b)"),
+        {Rx(R"(\bon (?:all )?(?:four|4) wheels\b)"),
          "car.wheels.frontleft.groundcontact = 1 AND car.wheels.frontright.groundcontact = 1 AND car.wheels.backleft.groundcontact = 1 AND car.wheels.backright.groundcontact = 1",
          "car.wheels.frontleft.groundcontact = 0 OR car.wheels.frontright.groundcontact = 0 OR car.wheels.backleft.groundcontact = 0 OR car.wheels.backright.groundcontact = 0"},
     };
