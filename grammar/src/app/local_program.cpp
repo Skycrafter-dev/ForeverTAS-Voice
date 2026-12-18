@@ -322,9 +322,9 @@ QString Condition(QString c, bool negated) {
     // Curated conditions.
     struct Phrase { QRegularExpression rx; const char *expr; const char *negatedExpr; };
     static const QList<Phrase> table{
-        {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving|flying)\s+(?:up|upwards|upward|uphill)\b|\b(?:upwards|upward|uphill|climbing|rising|ascending)\b|^(?:up|going up)$)"),
+        {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving|flying)\s+(?:up|upwards|upward|uphill)\b|\b(?:upwards|upward|uphill|climbing|rising|ascending)\b|^(?:up|going up)$|\b(?:upward|upwards|vertical up)\s+motion\b)"),
          "car.velocity.y > 0", "car.velocity.y <= 0"},
-        {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving)\s+(?:down|downwards|downward|downhill)\b|\b(?:downwards|downward|downhill|falling|descending|dropping)\b|^(?:down|going down)$)"),
+        {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving)\s+(?:down|downwards|downward|downhill)\b|\b(?:downwards|downward|downhill|falling|descending|dropping)\b|^(?:down|going down)$|\b(?:downward|downwards)\s+motion\b)"),
          "car.velocity.y < 0", "car.velocity.y >= 0"},
         {Rx(R"(\b(?:sliding|drifting|skidding)\b)"), "car.sliding = 1", "car.sliding = 0"},
         {Rx(R"(\b(?:airborne|in the air|in the air)\b)"), "car.velocity.y != 0", "car.velocity.y = 0"},
@@ -334,7 +334,7 @@ QString Condition(QString c, bool negated) {
     static const QSet<QString> filler{"the", "car", "is", "but", "be", "being", "must", "should", "when", "while", "it", "we",
         "are", "moving", "going", "travelling", "traveling", "heading", "driving", "flying", "still", "always", "only",
         "in", "a", "an", "keep", "keeps", "stay", "stays", "its", "has", "have", "to", "needs", "need", "so", "that",
-        "were", "was", "currently", "condition", "require", "required", "once", "i", "am", "i'm", "im", "we", "we're"};
+        "were", "was", "currently", "condition", "motion", "require", "required", "once", "i", "am", "i'm", "im", "we", "we're"};
     const auto onlyFiller = [&](const QRegularExpressionMatch &m) {
         for (const auto &w : (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).split(u' ', Qt::SkipEmptyParts))
             if (!filler.contains(w)) return false;
@@ -396,7 +396,7 @@ bool Clause(const QString &clause, Parsed &out) {
     QString c = clause.simplified();
     static const auto courtesy = Rx(R"(^(?:please|thanks|thank you|cheers|ok|okay|right|alright|so|well|now|yeah|yes)$)");
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
-    static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
+    static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|set (?:this|it|things) up(?: so(?: that)?)?\s+(?=(?:only|when|whenever|while|if|that|the|a|with|then|and)\b)|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
     static const auto colon = Rx(R"(:\s+)");
     c.replace(colon, QStringLiteral(" "));
@@ -604,7 +604,8 @@ bool Clause(const QString &clause, Parsed &out) {
     const bool setupContext = std::any_of(out.steps.begin(), out.steps.end(),
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
     const auto asCondition = [&]() -> QString {
-        QString body = QString(c).remove(condLead).simplified();
+        static const auto restated = Rx(R"(\s*\([^()]{1,30}\))");  // "moving downwards (falling)": the same said again
+    QString body = QString(c).remove(restated).remove(condLead).simplified();
         static const auto onlyWhen = Rx(R"(^(?:but\s+)?(?:only\s+)?(?:while|when|whenever|if|once|after(?=\s+(?:the\s+car|it|we|i)\s))\s+(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
         body.remove(onlyWhen);
         static const auto notWord = Rx(R"(\b(?:not|never|isn't|is not|mustn't|must not|shouldn't)\b)");
