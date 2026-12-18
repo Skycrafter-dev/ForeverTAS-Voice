@@ -330,16 +330,20 @@ bool Reported(const QString &text, QString *rest = nullptr)
     static const QRegularExpression tag(QStringLiteral(R"(^\W*[A-Za-z]+(?:\s+[A-Za-z]+)?\s*(?:says|here|speaking)?\s*:)"),
                                         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression said(QStringLiteral(
-        R"(\b(?:he|she|they|someone|somebody|people|everyone|my\s+\w+|the\s+(?:coach|guide|tutorial|streamer|commentator|teammate|team|driver|player|operator|forum|video|chat)|[A-Z][a-z]+)\s+(?:(?:just|also|always|keeps?|kept)\s+)?(?:said|says|say|told|tells|asked|asks|wants|wanted|reckons|reckoned|thinks|thought|suggests|suggested|recommends|recommended|keeps\s+saying|kept\s+saying|was\s+saying|is\s+saying|was\s+telling|is\s+telling)\b(?:\s+(?:me|us|you|him|her|them))?(?:\s+(?:to|that|we\s+should|i\s+should|you\s+should))?\s*[:,]?\s*)"),
+        R"(\b(?:he|she|they|someone|somebody|people|everyone|my\s+\w+|the\s+(?:coach|guide|tutorial|streamer|commentator|teammate|team|driver|player|operator|forum|video|chat)|(?-i:[A-Z][a-z]+))\s+(?:(?:just|also|always|keeps?|kept)\s+)?(?:said|says|say|told|tells|asked|asks|wants|wanted|reckons|reckoned|thinks|thought|suggests|suggested|recommends|recommended|keeps\s+saying|kept\s+saying|was\s+saying|is\s+saying|was\s+telling|is\s+telling)\b(?:\s+(?:me|us|you|him|her|them))?(?:\s+(?:to|that|we\s+should|i\s+should|you\s+should))?\s*[:,]?\s*)"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression tell(QStringLiteral(
-        R"(\b(?:tell|ask|let|get|have)\s+(?:him|her|them|my\s+\w+|the\s+\w+|[A-Z][a-z]+)\s+(?:to|know\s+to)\s+|\b(?:i|we)\s+(?:was|were|am|are|have\s+been)\s+telling\s+\w+\s+to\s+)"),
+        R"(\b(?:tell|ask|let|get|have)\s+(?:him|her|them|my\s+\w+|the\s+\w+|(?-i:[A-Z][a-z]+))\s+(?:to|know\s+to)\s+|\b(?:i|we)\s+(?:was|were|am|are|have\s+been)\s+telling\s+\w+\s+to\s+)"),
         QRegularExpression::CaseInsensitiveOption);
     const auto t = tag.match(text);
     const QString body = t.hasMatch() && !QRegularExpression(QStringLiteral(R"(\b(?:said|told|asked|wanted)\b)"), QRegularExpression::CaseInsensitiveOption).match(t.captured(0)).hasMatch()
                              ? text.mid(t.capturedEnd()) : text;
     for (const auto *rx : {&said, &tell})
         if (const auto m = rx->match(body); m.hasMatch()) {
+            // "my teammate wants to see this result, so share the run": a reason, then the speaker's own request.
+            static const QRegularExpression ownRequest(QStringLiteral(R"([,;]\s*(?:so|therefore|then|and so)\s+\w)"),
+                                                       QRegularExpression::CaseInsensitiveOption);
+            if (ownRequest.match(body, m.capturedEnd()).hasMatch()) continue;
             if (rest) *rest = body.mid(m.capturedEnd()).trimmed();
             return true;
         }
