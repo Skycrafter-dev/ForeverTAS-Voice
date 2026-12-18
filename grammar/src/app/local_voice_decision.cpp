@@ -312,10 +312,20 @@ bool IsNarration(const QString &text)
 // Said to another person ("teammate, pause the replay", "chat, slow it down", "Alex, go to checkpoint 3"): not a
 // request to the app, which asks whether it was meant. Only the app's own names ("computer", "ForeverTAS"), "hey" or no
 // address at all speak to the app. (A capitalised word before a comma is usually a greeting, not a name: not used.)
+// An audience that cannot carry out a command here ("Hey chat, ...", "Okay stream, ...", "viewers, ...", "everyone, ...")
+// is a filler: the request is the app's. (A person who could do it in their own app is ToSomeoneElse below.)
+QString WithoutAudience(const QString &text)
+{
+    static const QRegularExpression audience(QStringLiteral(
+        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well)[\s,]+)?(?:chat|stream|the\s+stream|viewers|everyone|everybody|folks|y'all|people|you\s+all)\b\s*[,!:]?\s*(?=\S))"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto m = audience.match(text);
+    return m.hasMatch() ? text.mid(m.capturedEnd()) : text;
+}
 bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
 {
     static const QRegularExpression addressed(QStringLiteral(
-        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|people|gang|friends?|sir|madam|babe)\b\s*[,!]\s*\S)"),
+        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|team|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|gang|friends?|sir|madam|babe)\b\s*[,!]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
     const auto m = addressed.match(text);
     if (m.hasMatch() && rest) *rest = text.mid(m.capturedEnd() - 1).trimmed();  // the request after the address
@@ -323,7 +333,7 @@ bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
     // Spoken text often has no comma ("teammate set the playback speed to half"); the words that can only name a listener
     // count without one (not a speaker tag: "Coach says: status"). A friendly tag at the end ("..., mate", "..., cheers") is no address: it is said to whoever listens.
     static const QRegularExpression bare(QStringLiteral(
-        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|everyone|everybody|folks|y'all|chat|mate|dude|bro|buddy|lads)\s+(?!(?:says?|said|asks?|asked|here|speaking|wants?|thinks?)\b)(?=\S))"),
+        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|mate|dude|bro|buddy|lads)\s+(?!(?:says?|said|asks?|asked|here|speaking|wants?|thinks?)\b)(?=\S))"),
         QRegularExpression::CaseInsensitiveOption);
     if (const auto b = bare.match(text); b.hasMatch()) {
         if (rest) *rest = text.mid(b.capturedEnd()).trimmed();
@@ -394,8 +404,9 @@ QJsonObject narrated()
 }
 
 // The command field (LocalControl::submit, unchanged order).
-QJsonObject decideTyped(const QString &text)
+QJsonObject decideTyped(const QString &said)
 {
+    const QString text = WithoutAudience(said);
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
@@ -436,7 +447,7 @@ QJsonObject decideTyped(const QString &text)
 // only proposed follows the engine's evidence and the action's safety class, as before.
 QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
-    const QString &text = in.text;
+    const QString text = WithoutAudience(in.text);
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
