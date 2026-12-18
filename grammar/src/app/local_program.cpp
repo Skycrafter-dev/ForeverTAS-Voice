@@ -533,7 +533,7 @@ bool Clause(const QString &clause, Parsed &out) {
     // "between 13.4 and 16.9", "in the 2.3 to 7 window".
     const bool setupBefore = std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) { return s.kind != u"command"; });
     static const auto windowBare = Rx(
-        R"(^(?:(?:with|and|only)\s+)?(?:the\s+)?(?:inputs?\s+(?:changing|changes?|can\s+change|may\s+change|to\s+change|change)\s+)?(?:(?:from|between|over|during|at|in|within|for)\s+(?:from\s+)?)?)" "(\\d+(?:\\.\\d+)?)"
+        R"(^(?:(?:with|and|only)\s+)?(?:the\s+)?(?:inputs?\s+(?:changing|changes?|can\s+change|may\s+change|to\s+change|change)\s+)?(?:(?:from|between|over|during|at|in|within|for)\s+(?:from\s+)?)?)" "(-?\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])$)");
     static const auto windowAfter = Rx(
         R"(^(?:in\s+|with\s+|use\s+)?(?:the\s+|a\s+)?)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|-)\s*)"
@@ -702,10 +702,15 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     const auto tokens = Repair(language::PrepareSpoken(spoken, true).split(u' ', Qt::SkipEmptyParts), &retracted);
     if (retracted) { problem = QStringLiteral("Cancelled. Nothing changed."); return {}; }
     Parsed parsed;
-    QString lastVerb;
+    QString lastVerb, pendingRange;
+    // A correction can drop the "of": "12 metres behind the car, no, 10 metres ahead" leaves "10 metres ahead the car".
+    static const QSet<QString> sides{"ahead", "behind", "left", "right", "above", "below"};
+    auto toks = tokens;
+    for (int i = 1; i + 1 < toks.size(); ++i)
+        if (sides.contains(toks[i]) && toks[i + 1] == u"the" && i + 2 < toks.size() && toks[i + 2] == u"car") toks.insert(i + 1, QStringLiteral("of"));
     static const QSet<QString> carryVerbs{"show", "hide", "open", "close", "list", "enable", "disable", "start", "stop",
                                           "remove", "delete", "select", "duplicate", "describe", "reset"};
-    for (const auto &clause : Clauses(tokens)) {
+    for (const auto &clause : Clauses(toks)) {
         // "show telemetry and then the splits panel": a clause without its verb
         // takes the previous command's verb, only if it then parses whole.
         if (!clause.isEmpty() && !lastVerb.isEmpty() && !carryVerbs.contains(clause.first())) {
@@ -716,10 +721,29 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             }
         }
         if (!clause.isEmpty() && carryVerbs.contains(clause.first())) lastVerb = clause.first();
+        // "From 2.8 to 4.1 seconds, make a box target; ...": a range said before the setup it belongs to waits for
+        // the setup's first step.
+        static const auto leadingRange = Rx(R"(^(?:(?:from|between|over|during|in|within|at|for)\s+)?-?\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)?\s*(?:to|until|till|through|and|-)\s*\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)?$)");
+        if (parsed.steps.isEmpty() && pendingRange.isEmpty() && leadingRange.match(clause.join(u' ')).hasMatch()) {
+            pendingRange = clause.join(u' ');
+            continue;
+        }
         if (!Clause(clause.join(u' '), parsed)) {
             problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(parsed.unknown.left(80));
             return {};
         }
+        if (!pendingRange.isEmpty() &&
+            std::any_of(parsed.steps.begin(), parsed.steps.end(), [](const LocalProgramStep &st) { return st.kind != u"command"; })) {
+            if (!Clause(pendingRange, parsed)) {
+                problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(pendingRange.left(80));
+                return {};
+            }
+            pendingRange.clear();
+        }
+    }
+    if (!pendingRange.isEmpty()) {
+        problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(pendingRange.left(80));
+        return {};
     }
     if (parsed.steps.isEmpty()) { problem = QStringLiteral("Nothing to do."); return {}; }
     // Later corrections of the same single-valued step win ("size 5 by 2 ... make it 6 by 2");
