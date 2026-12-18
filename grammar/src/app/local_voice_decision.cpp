@@ -199,10 +199,10 @@ bool ProgramChanges(const LocalProgram &p)
 QString WithoutFrame(const QString &text)
 {
     static const QRegularExpression lead(QStringLiteral(
-        R"(^\W*(?:(?:hey|ok|okay|so|teammate|coach|operator|mate|right)[\s,]+)*(?:in\s+(?:the\s+)?(?:passes|search|history|inputs|tabs|setups|viewer|map|results|replay)(?:\s+(?:panel|tab|bar|list|view))?[\s,]+)?)"),
+        R"(^\W*(?:(?:teammate|coach|operator|mate)[\s,]+)*(?:in\s+(?:the\s+)?(?:passes|search|history|inputs|tabs|setups|viewer|map|results|replay)(?:\s+(?:panel|tab|bar|list|view))?[\s,]+)?)"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression purpose(QStringLiteral(
-        R"([\s,;]+(?:so\s+(?:that\s+)?(?:i|we)\s+(?:can|could|may|might)\b.*|for\s+(?:my\s+|the\s+|a\s+|an\s+|our\s+|some\s+)?(?:review|reviewing|notes|comparison|comparing|debugging|planning|route planning|documentation|analysis|audit|reference|records?|later|checking|learning|understanding)\b.*|to\s+(?:check|compare|review|study|learn|understand|plan|document)\b.*)$)"),
+        R"([\s,;]+(?:so\s+(?:that\s+)?(?:i|we)\s+(?:can|could|may|might)\s+\w+.*|for\s+(?:my\s+|the\s+|a\s+|an\s+|our\s+|some\s+)?(?:review|reviewing|notes|debugging|planning|route planning|documentation|analysis|audit|reference|records?|later|checking|learning|understanding)\b.*|to\s+(?:study|learn|understand|plan|document)\b.*)$)"),
         QRegularExpression::CaseInsensitiveOption);
     QString t = text;
     t.remove(lead);
