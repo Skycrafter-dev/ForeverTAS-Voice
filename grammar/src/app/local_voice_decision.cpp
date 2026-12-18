@@ -672,6 +672,19 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
             r = QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
                             {"reason", QStringLiteral("There is no question to answer. Say the whole command.")}};
     }
+    // Going somewhere needs one place: a request that names its target in the plural or with all / every / each / list
+    // ("show all the checkpoint markers", "list the cp times") lists, it never moves the replay.
+    if (r.value(QLatin1String("kind")) == QLatin1String("program")) {
+        static const QRegularExpression many(QStringLiteral(
+            R"(\b(?:all|every|each|list|listing)\b|\b(?:checkpoints|cps|markers|marks|times|positions|splits|spots|points)\b)"),
+            QRegularExpression::CaseInsensitiveOption);
+        bool moves = false;
+        for (const QJsonValue &step : r.value(QLatin1String("steps")).toArray())
+            moves = moves || step.toObject().value(QLatin1String("capability")).toString() == QLatin1String("viewer.seek");
+        if (moves && many.match(transcript).hasMatch())
+            r = QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
+                            {"reason", QStringLiteral("Which one? Say one place to go to, or \u201clist checkpoints\u201d.")}};
+    }
     // A request that cannot run because a part is missing or could mean two things is answered with the question
     // ("Which one? ...", "How many ticks?", "It sounds unfinished. ..."): it asks, it does not refuse.
     if (r.value(QLatin1String("kind")) == QLatin1String("refuse") &&
