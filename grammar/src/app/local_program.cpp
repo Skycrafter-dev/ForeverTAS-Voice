@@ -460,7 +460,7 @@ bool Clause(const QString &clause, Parsed &out) {
         }
     // Target window.
     static const auto window = Rx(
-        R"((?:set\s+|make\s+|put\s+|change\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range)\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
+        R"((?:\b(?:set|make|put|change)\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range)\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z]))");
     static const auto window2 = Rx(
         R"((?:\b(?:set|make)\s+)?(?:\bthe\s+)?\b(?:inputs?|input changes?|changes?|modifications?)\s+(?:can\s+|may\s+|should\s+|only\s+)*(?:change\s+|be changed\s+|happen\s+|vary\s+)?(?:only\s+)?(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
