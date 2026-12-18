@@ -183,6 +183,7 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
 // The command field (LocalControl::submit, unchanged order).
 QJsonObject decideTyped(const QString &text)
 {
+    if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
     if (!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) {
@@ -214,6 +215,7 @@ QJsonObject decideTyped(const QString &text)
 QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
     const QString &text = in.text;
+    if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
     const double confidence = in.confidence;
