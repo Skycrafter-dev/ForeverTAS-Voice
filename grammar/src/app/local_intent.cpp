@@ -2370,8 +2370,21 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression every(R"(\b(?:every|each|periodically|regularly|interval)\b)",QRegularExpression::CaseInsensitiveOption);
         if(!every.match(raw).hasMatch()) {problem=QStringLiteral("Restart every so often, or after some time without improvement? Nothing changed.");return {};}
     }
+    // Voice commands run now: a request to do something later ("in five minutes delete ...", "... in an hour",
+    // "once the search finishes, ...") is refused, never run at once.
+    if(intent) {
+        static const QRegularExpression later(R"(^\W*(?:in|within)\s+(?:a|an|\d+(?:\.\d+)?|a few|few|a couple of|couple of)\s+(?:seconds?|secs?|minutes?|mins?|hours?)\b\W*\S|\b(?:in|within)\s+(?:a|an|\d+(?:\.\d+)?|a few|a couple of)\s+(?:minutes?|mins?|hours?)\W*$|\b(?:once|when|after)\s+(?:it|the search|the run|that|this)\s+(?:finishes|is finished|is done|s done|ends|has ended|stops)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(later.match(language::NormalizeSpoken(raw)).hasMatch()){problem=QStringLiteral("Voice commands run now; say it when you want it done. Nothing changed.");return {};}
+    }
+    // A name that starts with "a" / "an" describes a kind of thing ("save this setup as a cloud preset"), it is no name.
+    if(intent && (intent->action==LocalAction::SetupSave || intent->action==LocalAction::TasRename || intent->action==LocalAction::TabRename)) {
+        static const QRegularExpression described(R"(^\s*(?:a|an)\s+\S)",QRegularExpression::CaseInsensitiveOption);
+        if(described.match(intent->argument).hasMatch()){problem=QStringLiteral("Say just the name. Nothing changed.");return {};}
+    }
     // Values no run or machine can have: refuse rather than pass them on.
     if(intent) {
+        static const QRegularExpression negativeTime(R"(^\s*-\s*[0-9])");
+        if(intent->action==LocalAction::Seek && !intent->replayEvent && negativeTime.match(intent->argument).hasMatch()){problem=QStringLiteral("A run starts at 0. Nothing changed.");return {};}
         static const QRegularExpression plainSeconds(R"(^\s*([0-9]+(?:\.[0-9]+)?)\s*$)");
         const auto secs=plainSeconds.match(intent->argument);
         const bool tooFar=(intent->action==LocalAction::Seek && !intent->replayEvent && secs.hasMatch() && secs.captured(1).toDouble()>7200.) ||
