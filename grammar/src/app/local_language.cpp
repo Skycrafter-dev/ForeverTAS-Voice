@@ -38,7 +38,9 @@ const Pattern patterns[] = {
 {R"((?:what(?:'s| is)|show|tell me|give me) (?:the |my |our )?(?:baseline|base(?: run)?) (?:result|score))","show base score"},
 {R"((?:show|display|list|enumerate|bring up|let me see|tell me|which|what) (?:me )?(?:all |every |the |our |my |available )*(tabs|passes|setups|checkpoints|inputs)(?: (?:do i have|are available|are there|exist|are saved|in this (?:run|map)))?)","list %1"},
 {R"((?:show|display|list|bring up|let me see|tell me|which|what) (?:me )?(?:all |the |available |supported )*(?:search )?(strategies|targets|modifiers)(?: (?:are available|are there|can i (?:use|pick)|exist))?)","which %1 are there"},
-{R"((?:show|give me|open|list|display) (?:the |my |our |all )?(?:search |run )?(?:history|saved runs|past results|previous results))","list saved results"},
+// "open the history" opens its panel; "show me / list the history" lists the saved results.
+{R"((?:open|bring up|pull up) (?:the |my |our )?(?:search )?history)","show the history panel"},
+{R"((?:show|give me|list|display) (?:the |my |our |all )?(?:search |run )?(?:history|saved runs|past results|previous results))","list saved results"},
 {R"((?:start|launch|begin|run|kick off|commence) (?:the |my |a |our |this )?(?:search|bruteforce|brute force|optimizer|optimisation|optimization)(?: (?:now|please))?)","start search"},
 {R"((?:stop|cancel|halt|end|terminate) (?:the |my |our |this )?(?:running |active |current )?(?:search|bruteforce|brute force|optimizer|optimisation|optimization))","stop search"},
 {R"((?:start|resume|continue|unpause|play) (?:the |my |our |this )?(?:playback|race playback|replay|race|run|timeline)|resume|unpause)","play"},
