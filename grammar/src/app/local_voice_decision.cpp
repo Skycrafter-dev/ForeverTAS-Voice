@@ -312,6 +312,7 @@ bool IsNarration(const QString &text)
 // Said to another person ("teammate, pause the replay", "chat, slow it down", "Alex, go to checkpoint 3"): not a
 // request to the app, which asks whether it was meant. Only the app's own names ("computer", "ForeverTAS"), "hey" or no
 // address at all speak to the app. (A capitalised word before a comma is usually a greeting, not a name: not used.)
+// The speaker naming themself ("Coach check: ...", "As your coach, ...") is no address either.
 // An audience that cannot carry out a command here ("Hey chat, ...", "Okay stream, ...", "viewers, ...", "everyone, ...")
 // is a filler: the request is the app's. (A person who could do it in their own app is ToSomeoneElse below.)
 QString WithoutAudience(const QString &text)
@@ -319,13 +320,18 @@ QString WithoutAudience(const QString &text)
     static const QRegularExpression audience(QStringLiteral(
         R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well)[\s,]+)?(?:chat|stream|the\s+stream|viewers|everyone|everybody|folks|y'all|people|you\s+all)\b\s*[,!:]?\s*(?=\S))"),
         QRegularExpression::CaseInsensitiveOption);
-    const auto m = audience.match(text);
-    return m.hasMatch() ? text.mid(m.capturedEnd()) : text;
+    static const QRegularExpression self(QStringLiteral(
+        R"(^\W*(?:(?:coach|teammate|operator|streamer|commentator|driver)\s+(?:check|note|notes|here|speaking|update)\s*[:,]|as\s+your\s+(?:coach|teammate|operator)\s*,)\s*(?=\S))"),
+        QRegularExpression::CaseInsensitiveOption);
+    QString t = text;
+    if (const auto s = self.match(t); s.hasMatch()) t = t.mid(s.capturedEnd());  // the speaker naming themself
+    const auto m = audience.match(t);
+    return m.hasMatch() ? t.mid(m.capturedEnd()) : t;
 }
 bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
 {
     static const QRegularExpression addressed(QStringLiteral(
-        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|team|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|gang|friends?|sir|madam|babe)\b\s*[,!]\s*\S)"),
+        R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|team|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|gang|friends?|sir|madam|babe)\b\s*[,!:]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
     const auto m = addressed.match(text);
     if (m.hasMatch() && rest) *rest = text.mid(m.capturedEnd() - 1).trimmed();  // the request after the address
@@ -346,8 +352,7 @@ bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
 // status", "Coach: ...") is who speaks, not a report. The rest is the reported request.
 bool Reported(const QString &text, QString *rest = nullptr)
 {
-    static const QRegularExpression tag(QStringLiteral(R"(^\W*[A-Za-z]+(?:\s+[A-Za-z]+)?\s*(?:says|here|speaking)?\s*:)"),
-                                        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tag(QStringLiteral(R"(^(?!))"));  // "Coach says ..." is reported speech too
     static const QRegularExpression said(QStringLiteral(
         R"(\b(?:he|she|they|someone|somebody|people|everyone|my\s+\w+|the\s+(?:coach|guide|tutorial|streamer|commentator|teammate|team|driver|player|operator|forum|video|chat)|(?-i:[A-Z][a-z]+))\s+(?:(?:just|also|always|keeps?|kept)\s+)?(?:said|says|say|told|tells|asked|asks|wants|wanted|reckons|reckoned|thinks|thought|suggests|suggested|recommends|recommended|keeps\s+saying|kept\s+saying|was\s+saying|is\s+saying|was\s+telling|is\s+telling)\b(?:\s+(?:me|us|you|him|her|them))?(?:\s+(?:to|that|we\s+should|i\s+should|you\s+should))?\s*[:,]?\s*)"),
         QRegularExpression::CaseInsensitiveOption);
