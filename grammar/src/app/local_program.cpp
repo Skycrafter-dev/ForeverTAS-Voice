@@ -69,6 +69,13 @@ QStringList Repair(QStringList t, bool *retracted) {
             }
         }
         if (at < 0) break;
+        // "..., no sliding": "no" before a state of the car negates it; it corrects nothing.
+        static const QSet<QString> states{"sliding", "drifting", "skidding", "falling", "airborne", "braking", "rising",
+                                          "climbing", "descending", "dropping", "flying", "gear", "spinning"};
+        if (len == 1 && t[at] == u"no" && states.contains(t.value(at + 1))) {
+            t[at] = QStringLiteral("not");
+            continue;
+        }
         // "10 ahead actually , size ...": a weak marker that ends its clause is only an afterthought.
         if (len == 1 && (t[at] == u"wait" || t[at] == u"actually") && (at + 1 >= t.size() || IsPunct(t[at + 1])) &&
             at > 0 && !IsPunct(t[at - 1])) {
@@ -289,6 +296,10 @@ QString Condition(QString c, bool negated) {
     static const auto orLess = Rx(R"(\b(?:is\s+)?(-?\d+(?:\.\d+)?)\s+or\s+(?:less|lower|below|under|smaller|fewer)\b)");
     c.replace(orMore, QStringLiteral("at least \\1"));
     c.replace(orLess, QStringLiteral("at most \\1"));
+    // The axis said after its value: "above 20 on z" is "z above 20".
+    static const auto axisAfter = Rx(R"(^(.*?)(-?\d+(?:\.\d+)?)\s+(?:on|in|along)\s+(?:the\s+)?(x|y|z)(?:\s+axis)?$)");
+    if (const auto m = axisAfter.match(c); m.hasMatch() && !m.captured(1).contains(QRegularExpression(QStringLiteral("\\b[xyz]\\b"))))
+        c = QStringLiteral("%1 %2%3").arg(m.captured(3), m.captured(1), m.captured(2)).simplified();
     // Comparisons on car quantities: "car y higher than 87", "x to be greater than or equal to 3".
     static const auto cmp = Rx(
         R"((?:the\s+)?(?:car\s*(?:'s\s*)?)?(?:(x|y|z)|(height|altitude|elevation)|(speed|velocity))(?:\s+(?:position|coordinate|coord|value|component|axis))?(?:\s+(x|y|z))?(?:\s+(speed|velocity))?\s+(?:is\s+|be\s+|being\s+|must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+|to\s+be\s+|of\s+|stays?\s+|remains?\s+)?((?:not\s+)?(?:greater|higher|bigger|larger|more|less|lower|smaller|above|over|below|under|beneath|exceeding|exceeds|beyond|equal|equals|exactly|at least|at most|no less|no more|no lower|no higher|no smaller|no greater|no bigger|different|other)(?:\s+than)?(?:\s+or\s+equal)?(?:\s+to)?|>=|<=|!=|==|=|>|<)\s*)" "(-?\\d+(?:\\.\\d+)?)" R"((?:\s*(km/h|kmh|kph|kilometers per hour|m/s|meters per second|metres per second|m|meters|metres))?$)");
@@ -342,7 +353,7 @@ QString Condition(QString c, bool negated) {
     };
     for (const auto &p : table)
         if (const auto m = p.rx.match(c); m.hasMatch() && onlyFiller(m)) return QString::fromLatin1(negated ? p.negatedExpr : p.expr);
-    static const auto gear = Rx(R"(\b(?:in\s+)?gear\s+(\d)\b|\b(\d)(?:st|nd|rd|th)\s+gear\b)");
+    static const auto gear = Rx(R"(\b(?:in\s+)?gear\s+(?:is\s+|=\s*|equals\s+|of\s+)?(\d)\b|\b(\d)(?:st|nd|rd|th)\s+gear\b)");
     if (const auto m = gear.match(c); m.hasMatch() && onlyFiller(m))
         return QStringLiteral("car.gear %1 %2").arg(negated ? QStringLiteral("!=") : QStringLiteral("="),
                                                     m.captured(1).isEmpty() ? m.captured(2) : m.captured(1));
@@ -400,6 +411,11 @@ bool Clause(const QString &clause, Parsed &out) {
     c.remove(lead);
     static const auto colon = Rx(R"(:\s+)");
     c.replace(colon, QStringLiteral(" "));
+    // "dimensions 8 4 2": the numbers of a size said without "by".
+    static const auto sizeNoBy = Rx(R"(^((?:(?:set|make)\s+)?(?:the\s+)?(?:box\s+)?(?:size|dimensions?))\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?$)");
+    if (const auto m = sizeNoBy.match(c); m.hasMatch())
+        c = QStringLiteral("%1 %2 by %3").arg(m.captured(1), m.captured(2), m.captured(3)) +
+            (m.captured(4).isEmpty() ? QString() : QStringLiteral(" by ") + m.captured(4));
     // "first" said as a word of order ("first set the box ...", "size first: 2 by 6") is no value.
     static const auto firstWord = Rx(R"(^(?:1st|first|firstly)\s*[:,]?\s+(?=(?:set|make|put|place|add|use|create|give|change|switch|turn|the box|a box|box|size|dimensions?|window|timeframe|time frame)\b)|\s*\b(?:1st|first)\s*:\s*)");
     c.replace(firstWord, QStringLiteral(" "));
@@ -636,6 +652,26 @@ bool Clause(const QString &clause, Parsed &out) {
         if (!expr.isEmpty()) {
             out.steps.append({QStringLiteral("condition"), QJsonObject{{"expr", expr}}, {}});
             return true;
+        }
+        // Two conditions said without "and": "over 250 km/h in gear 1", "speed under 205 sliding". Each half must be
+        // a whole condition on its own; exactly one split may work.
+        const QStringList words = c.split(u' ', Qt::SkipEmptyParts);
+        if (words.size() >= 2 && words.size() <= 12) {
+            const auto whole = c;
+            QStringList found;
+            for (int i = 1; i < words.size(); ++i) {
+                c = words.mid(0, i).join(u' ');
+                const QString a = asCondition();
+                c = words.mid(i).join(u' ');
+                const QString b = asCondition();
+                if (!a.isEmpty() && !b.isEmpty() && a != b) found << a + QChar(0) + b;
+            }
+            c = whole;
+            if (found.size() == 1) {
+                for (const QString &e : found.first().split(QChar(0)))
+                    out.steps.append({QStringLiteral("condition"), QJsonObject{{"expr", e}}, {}});
+                return true;
+            }
         }
     }
     if (matched) { out.unknown = clause; return false; }
