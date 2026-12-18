@@ -2247,8 +2247,8 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     QString raw=TrimSpokenPadding(language::StripDiscourse(spokenRaw));
     // Going to the history ("open / pull up / bring up / go to / switch to the history") is its panel; "show me / list
     // the history" lists the saved results.
-    static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?\W*$)",QRegularExpression::CaseInsensitiveOption);
-    if(toHistory.match(raw).hasMatch()) raw=QStringLiteral("show the history panel");
+    static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
+    if(toHistory.match(raw).hasMatch()) raw=QStringLiteral("show the history panel");  // not when trailing off ("...")
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
     // ("..., no wait, forget it") repairs to nothing and is refused below.
