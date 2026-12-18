@@ -431,6 +431,79 @@ bool SameCommand(const LocalIntent &a, const LocalIntent &b) {
            a.replayFollowup == b.replayFollowup;
 }
 
+// Anchored, unit-bearing geometry requests. A bare pronoun edits the active
+// object; unlike box_place/box_size this must NEVER allocate a new box.
+bool CoreGeometry(const QString &c, Parsed &out) {
+    static const auto point = Rx(R"(^(?:put|place|set|position) (?:a |the |my )?(?:target point|point target|point)(?: at)? (.+)$)");
+    static const auto move = Rx(R"(^(?:move|shift|translate|nudge) (it|(?:the |my )?(?:current |selected )?(?:target point|point target|target|box|point)) (.+)$)");
+    static const auto relative = Rx(R"(^(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s*(?:to (?:the )?)?(in front(?: of)?|ahead(?: of)?|forward(?: of)?|behind|back(?:wards)?|left(?: of)?|right(?: of)?|up|above|down|below)(?: (?:the |my )?(?:car|vehicle))?$)");
+    static const auto directionFirst = Rx(R"(^(ahead|forward|back|backward|left|right|up|down) (?:by )?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?$)");
+    static const auto xyz = Rx(R"(^(?:x\s*)(-?\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s+(?:y\s*)(-?\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s+(?:z\s*)(-?\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?$)");
+    static const auto worldTriplet = Rx(R"(^(?:world (?:coordinates|position)|coordinates) ?(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$)");
+    static const auto delta = Rx(R"(^make (?:it|(?:the |my )?(?:selected |current )?(?:target|box)) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (wider|narrower|longer|shorter|taller|lower)$)");
+    static const auto dimension = Rx(R"(^(set|increase|reduce|decrease) (?:its|(?:the |my )?(?:current |selected )?(?:target|box)'?s?) (width|length|height) (by|to) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?$)");
+    static const auto absolute = Rx(R"(^(?:resize|size|set (?:the )?size of) (?:it|(?:the |my )?(?:current |selected )?(?:target|box)) to (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s+(?:by|x)\s+(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?(?:\s+(?:by|x)\s+(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?)?$)");
+    const auto p=point.match(c), t=move.match(c);
+    const bool continuation=!out.steps.isEmpty() && (out.steps.last().kind==u"point_place_v1" || out.steps.last().kind==u"target_translate_v1") &&
+        out.steps.last().fields.value("frame").toString()=="car" && (relative.match(c).hasMatch() || directionFirst.match(c).hasMatch());
+    if(p.hasMatch() || t.hasMatch() || continuation) {
+        auto body=continuation?c:(p.hasMatch()?p.captured(1):t.captured(2)).simplified();
+        const auto labelled=xyz.match(body);
+        const auto w=labelled.hasMatch() ? labelled : worldTriplet.match(body);
+        const auto d=relative.match(body), d2=directionFirst.match(body);
+        QJsonObject args;
+        if(w.hasMatch()) {
+            args=QJsonObject{{"frame","world"},{"x_m",w.captured(1).toDouble()},{"y_m",w.captured(2).toDouble()},{"z_m",w.captured(3).toDouble()}};
+            const double limit=p.hasMatch()?1000000.:2000.;
+            for(const auto *axis:{"x_m","y_m","z_m"})
+                if(std::abs(args.value(axis).toDouble())>limit) return false;
+        } else if(d.hasMatch() || d2.hasMatch()){
+            const auto dir=d.hasMatch()?d.captured(2):d2.captured(1);
+            const auto n=(d.hasMatch()?d.captured(1):d2.captured(2)).toDouble();
+            if(n>2000) return false;
+            const auto axis=dir.startsWith("left")||dir.startsWith("right")?"left_m":
+                dir=="up"||dir=="above"||dir=="down"||dir=="below"?"up_m":"ahead_m";
+            const bool negative=dir.startsWith("right")||dir.startsWith("back")||dir=="behind"||dir=="down"||dir=="below";
+            args=QJsonObject{{"frame","car"},{axis,negative?-n:n}};
+        } else return false;
+        if(continuation) {
+            for(const auto *axis:{"ahead_m","left_m","up_m"}) if(args.contains(axis)) {
+                if(out.steps.last().fields.contains(axis)) return false;
+                out.steps.last().fields.insert(axis,args.value(axis));
+            }
+            return true;
+        }
+        if(t.hasMatch()) {
+            const auto named=t.captured(1);
+            if(named.contains("point")) args.insert("target_kind","point");
+            else if(named.contains("box")) args.insert("target_kind","box");
+        }
+        out.steps.append({p.hasMatch()?QStringLiteral("point_place_v1"):QStringLiteral("target_translate_v1"),args,{}});
+        return true;
+    }
+    const auto sz=absolute.match(c), ds=delta.match(c), one=dimension.match(c);
+    QJsonObject args;
+    if(sz.hasMatch()){
+        args=QJsonObject{{"mode","set"},{"length_m",sz.captured(1).toDouble()},{"width_m",sz.captured(2).toDouble()}};
+        if(!sz.captured(3).isEmpty()) args.insert("height_m",sz.captured(3).toDouble());
+    } else if(one.hasMatch()) {
+        const auto verb=one.captured(1), prep=one.captured(3), dim=one.captured(2)+"_m";
+        if((verb=="set") != (prep=="to")) return false;
+        const double n=one.captured(4).toDouble();
+        args=QJsonObject{{"mode",verb=="set"?"set":"add"},{dim,(verb=="reduce"||verb=="decrease")?-n:n}};
+    } else if(ds.hasMatch()){
+        const auto dim=ds.captured(2);
+        const auto axis=dim=="wider"||dim=="narrower"?"width_m":dim=="longer"||dim=="shorter"?"length_m":"height_m";
+        const bool negative=dim=="narrower"||dim=="shorter"||dim=="lower";
+        args=QJsonObject{{"mode","add"},{axis,ds.captured(1).toDouble()*(negative?-1.:1.)}};
+    } else return false;
+    for(const auto *axis:{"length_m","width_m","height_m"}) if(args.contains(axis)) {
+        const double n=args.value(axis).toDouble();
+        if(std::abs(n)>2000. || (args.value("mode").toString()=="set" && n<0.01)) return false;
+    }
+    out.steps.append({QStringLiteral("target_resize_v1"),args,{}});return true;
+}
+
 // Stage 3: one clause.
 bool Clause(const QString &clause, Parsed &out) {
     QString c = clause.simplified();
@@ -451,6 +524,12 @@ bool Clause(const QString &clause, Parsed &out) {
     c = c.simplified();
     static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go|first|1st|at first|to start|to begin)$)");
     c.remove(tail);
+    if (CoreGeometry(c, out)) return true;
+    // An unsupported point placement isn't a box placement missing its
+    // target. Refuse the entire clause, without stripping the object.
+    static const auto namedPointGeometry=Rx(R"(^(?:put|place|position|move|set) (?:a |the |my )?(?:target point|point target|point) .*(?:m\b|metres?\b|meters?\b|ahead|left|right|behind|world|front|\bx\s*-?\d))");
+    if(namedPointGeometry.match(c).hasMatch()) {out.unknown=c;return false;}
+
     bool matched = false;
     // Placement relative to the car.
     static const auto place = Rx(
@@ -740,6 +819,7 @@ bool Clause(const QString &clause, Parsed &out) {
 }
 
 int Rank(const QString &kind) {
+    if (kind == u"point_place_v1" || kind == u"target_translate_v1" || kind == u"target_resize_v1") return 3;
     static const QStringList order{"target", "box_place", "box_size", "window", "condition", "command"};
     return order.indexOf(kind);
 }
@@ -858,7 +938,7 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
                     if (s.fields.value(QLatin1String(axis)).toDouble() == 0) s.fields.insert(QLatin1String(axis), o.fields.value(QLatin1String(axis)));
             }
         }
-        if (s.kind != u"condition" && s.kind != u"command")
+        if (s.kind != u"condition" && s.kind != u"command" && !s.kind.endsWith(QStringLiteral("_v1")))
             steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const LocalProgramStep &o) { return o.kind == s.kind; }), steps.end());
         steps.append(s);
     }

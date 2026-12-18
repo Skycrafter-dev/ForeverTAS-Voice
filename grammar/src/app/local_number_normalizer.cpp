@@ -115,6 +115,16 @@ QString NormalizeSpoken(const QString& input){
     static const QRegularExpression wordHyphen(R"((?<=\p{L})-(?=\p{L}))");s.replace(wordHyphen," ");
     QStringList w=s.split(' ',Qt::SkipEmptyParts),out;
     for(int i=0;i<w.size();){
+        // The named geometry ("the target point five metres ahead") is not
+        // the decimal "point five". Keep genuine numeric "point five" intact.
+        if (w[i]=="point" && i>0 &&
+            (w[i-1]=="target" || ((w[i-1]=="the" || w[i-1]=="a") &&
+                (w.contains("put") || w.contains("place") || w.contains("position") || w.contains("move") || w.contains("set")) &&
+                (w.contains("car") || w.contains("ahead") || w.contains("behind") || w.contains("meters") || w.contains("metres") || w.contains("m")))) &&
+            i+1<w.size()) {
+            out<<w[i++]; continue;
+        }
+
         if(w[i]=="one" && i>0 &&
            QStringList{"that","this","other","another","same","the","previous","next"}.contains(w[i-1])) {
             out<<w[i++];continue; // a referential pronoun, not the digit 1

@@ -1621,6 +1621,10 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
         return {};
     }
     QString normalized = Normalize(raw);
+    static const QRegularExpression finishThing(QStringLiteral(
+        R"(^(?:finish (?:thing|time)|(?:(?:set|switch|change) (?:the )?(?:search )?target to|use|select|choose) (?:the )?finish thing(?: target)?)$)"));
+    if (finishThing.match(normalized).hasMatch()) return LocalIntent{A::SetTarget,QStringLiteral("finish time")};
+
     if (normalized == QStringLiteral("show the active strategy’s settings"))
         normalized = QStringLiteral("show the active strategy's settings");
     if (normalized == QStringLiteral("what is the current search’s best result"))
@@ -2074,6 +2078,27 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
         problem = QStringLiteral("Use a 10 ms-aligned time and a nonzero 10 ms-aligned shift up to 60 s.");
         return {};
     }
+    // Physics fidelity is independent of CPU/GPU selection. A bounded,
+    // named mode is carried by the existing search.set_backend action.
+    static const QRegularExpression physics(QStringLiteral(
+        R"(^(?:(?:use|enable|choose|select|go to|switch to|turn on|set (?:the )?physics (?:mode )?to) (?:the )?)?(approximate|exact) physics(?: mode)?$)"));
+    if (const auto m=physics.match(normalized);m.hasMatch())
+        return LocalIntent{A::SetBackend,QStringLiteral("physics-")+m.captured(1)};
+    static const QRegularExpression disableApprox(QStringLiteral(R"(^(?:turn off|disable) (?:the )?approximate physics(?: mode)?$)"));
+    if(disableApprox.match(normalized).hasMatch()) return LocalIntent{A::SetBackend,QStringLiteral("physics-exact")};
+    // A restart is a setting, not a request to start a search. Keep the
+    // normal restore/off policy; explicit N requires its unit.
+    static const QRegularExpression autoRule(QStringLiteral(
+        R"(^(?:(?:enable|set|turn on) (?:the )?)?(?:auto|automatic) restarts? (?:every|after) ([1-9][0-9]{0,8}) (attempts|iterations|seconds|minutes|hours)$)"));
+    if (const auto m=autoRule.match(normalized);m.hasMatch()) {
+        auto n=m.captured(1).toLongLong(); const auto u=m.captured(2);
+        if(u=="attempts" || u=="iterations") return LocalIntent{A::RestartAfterAttempts,{},int(n)};
+        n*=u=="hours"?3600:u=="minutes"?60:1;
+        if(n>=10 && n<100*3600) return LocalIntent{A::RestartEvery,{},int(n)};
+        problem=QStringLiteral("Use 10 seconds to 99 hours.");return {};
+    }
+    static const QRegularExpression ruleOn(QStringLiteral(R"(^(?:turn on|enable|activate) (?:the )?(?:auto|automatic) restarts?$|^(?:auto|automatic) restarts? on$)"));
+    if(ruleOn.match(normalized).hasMatch()) {problem=QStringLiteral("Restart after how many attempts, or after how much time?");return {};}
     // The CPU simulation backends only (GPU choice stays in the app).
     static const QRegularExpression backend(QStringLiteral(
             R"(^use (?:the )?(reference|exact|optimized cpu|optimised cpu|multi threaded cpu|multithreaded cpu|multi-threaded cpu) (?:simulation|backend|engine)$)"));
@@ -2516,6 +2541,11 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // Going to the history ("open / pull up / bring up / go to / switch to the history") is its panel; "show me / list
     // the history" lists the saved results.
     static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
+    // An explicitly configured time-based restart is periodic (unlike the
+    // ambiguous "restart after five minutes", which might mean on a stall).
+    static const QRegularExpression configuredRestart(R"(^(?:(?:enable|set|turn on) (?:the )?)?(?:auto|automatic) restarts? after ([a-z0-9 -]+ (?:seconds?|minutes?|hours?))$)",QRegularExpression::CaseInsensitiveOption);
+    if(const auto m=configuredRestart.match(raw.trimmed());m.hasMatch())
+        raw=QStringLiteral("auto restart every ")+m.captured(1);
     if(toHistory.match(raw).hasMatch()) raw=QStringLiteral("show the history panel");  // not when trailing off ("...")
     // Listing passes by what they do: "which enabled passes read steering" (listing passes means the enabled ones),
     // "the steering-reading passes" = "the passes that read steering".

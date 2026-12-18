@@ -102,3 +102,30 @@ the answer. Any failure rejects the module.
 without which the module does not load. A voice-index entry repeats these fields with `sha256`, `size`, `url`,
 `min_app`, `built_from` (the source commit) and the self-test case count; the index is signed (Ed25519) and the file is
 checked by its sha256 before it is installed.
+
+### Versioned target geometry (preview.10)
+
+These three undoable setup steps are declared in `fv_info.requires`. A host
+without any one of them must not select this module. Distances are in metres.
+
+- `setup.point_place_v1`: `frame: "world"` needs all of `x_m, y_m, z_m`
+  (absolute, up to 1,000,000 in magnitude). `frame: "car"` takes one or more
+  signed `ahead_m, left_m, up_m` (up to 2,000 each), relative to the replay
+  car at the current tick. Explicitly placing a Point selects the Point
+  evaluator; selection and placement share one Undo.
+- `setup.target_translate_v1`: the same frames, but offsets from the active
+  Point or selected search box, not absolute positions. Omitted axes are zero;
+  each offset is bounded to 2,000. Optional `target_kind: "point" | "box"` is
+  a precondition for named follow-ups. A mismatch refuses; this step never
+  switches the evaluator or allocates a box.
+- `setup.target_resize_v1`: `mode: "set" | "add"` and at least one of
+  `length_m, width_m, height_m`. Edits only the selected search box, not the
+  row being edited in Triggers. Dimensions left out are unchanged; each final
+  dimension must be between 0.01 and 2,000. A Point is not resizable.
+
+Car-relative horizontal offsets use horizontal velocity, falling back to
+horizontal heading below 1 m/s. Width and length use the same dominant horizontal
+axis convention as box creation. Missing direction when needed, mixed frames,
+and incompatible targets refuse the whole edit. Approximate physics changes
+fidelity only on a device which offers it; it never changes the chosen device
+or starts a search.
