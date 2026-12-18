@@ -1302,6 +1302,78 @@ bool ConfirmShortVoiceIntent(const LocalIntent &chosen, const QString &independe
     }
 }
 
+// A viewer request in free word order, read by the one viewer value it names (a playback rate, the current time, the
+// car's state, a run, a point of the replay) and written as that command's own phrase; empty when it names none,
+// more than one, a negation, or anything outside the viewer.
+QString LocalViewerCanonical(const QString &raw) {
+    if (raw.contains(QLatin1String("..")) || raw.contains(QChar(0x2026))) return {};  // trailing off: not a whole request
+    QString t = language::NormalizeSpoken(raw).toLower();
+    t.replace(QRegularExpression(QStringLiteral(R"([“”"‘’'`]s\b)")), QStringLiteral(" s"));
+    if (t.size() > 140 || t.contains(u'"') || t.contains(QChar(0x201c)) || t.contains(u'-')) return {};
+    // Every word must belong to the request: the value's own words, viewing verbs and objects, politeness. Anything
+    // else ("in tokyo", "every time i cough", "and email the clip", "after i finish", "maybe", "it will") leaves it to
+    // the other readings.
+    static const QSet<QString> allowed = [] {
+        QSet<QString> out;
+        for (const char *w : {"take","me","to","the","a","an","go","jump","skip","rewind","back","all","way","very","of","replay","run",
+                              "playback","viewer","video","clip","please","could","you","can","would","i","want","need","like","d",
+                              "see","show","watch","play","it","this","that","at","on","in","speed","times","time","mark","second",
+                              "seconds","position","put","set","make","let","us","we","our","look","now","right","current","present",
+                              "into","how","many","far","am","where","m","what","point","is","are","spot","moment","tick","know","tell",
+                              "report","remind","give","display","car","vehicle","s","state","stats","status","data","readout",
+                              "telemetry","condition","info","information","numbers","doing","live","for","switch","over","base",
+                              "best","comparison","attempt","one","select","view","return","bring","load","open","swap","up","screen",
+                              "start","beginning","finish","line","checkpoint","seek","scrub","move","x","just","so","ok","okay","uh",
+                              "um","and","then","there","here","again","kindly","mind","with","normal","regular","real","full","slow",
+                              "mo","motion","half","quarter","twice","as","fast","quick","bit","little","thanks","thank","ta","mate",
+                              "yeah","currently","shown","showing","which","has","have","got","get","be","being","my","your","its",
+                              "whole","entire","from","onto","up","to","pick","picks","checkpoints","speeds","rate","pace","is"})
+            out.insert(QString::fromLatin1(w));
+        return out;
+    }();
+    static const QRegularExpression wordRx(R"([a-z]+)");
+    for (auto it = wordRx.globalMatch(t); it.hasNext();)
+        if (!allowed.contains(it.next().captured(0))) return {};
+    if (t.split(u' ', Qt::SkipEmptyParts).size() > 16) return {};
+    static const QRegularExpression number(R"(\d+(?:\.\d+)?)");
+    int numbers = 0;
+    for (auto it = number.globalMatch(t); it.hasNext(); it.next()) ++numbers;
+    // A playback rate: "play it back at 0.5x speed", "stick it on 2.5x", "back to normal speed".
+    static const QRegularExpression rate(R"((?:^|\s)(\d+(?:\.\d+)?)\s*x(?:\s+speed)?\b)");
+    static const QRegularExpression normal(R"(\b(?:normal|regular|real|full)\s+(?:speed|time|pace)\b)");
+    if (const auto m = rate.match(t); m.hasMatch() && numbers == 1) return QStringLiteral("speed %1x").arg(m.captured(1));
+    if (normal.match(t).hasMatch() && numbers == 0) return QStringLiteral("speed 1x");
+    // The current time or place: "how many seconds into the run am i", "the current playback position".
+    static const QRegularExpression clock(R"(\b(?:(?:current|present)\s+(?:replay\s+|playback\s+|run\s+)?(?:time|position|point|spot|moment|tick)|how (?:many seconds|far) into (?:the |this )?(?:run|replay)|where(?: m| am) i(?: at)?(?: in (?:the |this )?(?:replay|run|playback))?$|what (?:point|time) (?:am i|are we)|where the viewer is|what time the viewer|(?:spot|position|place) in the (?:playback|replay|run))\b)");
+    if (clock.match(t).hasMatch() && numbers == 0) return QStringLiteral("where am i");
+    // The car's state: "car stats", "the vehicle state", "the readout for the car", "how the car is doing".
+    static const QRegularExpression car(R"(\b(?:car|vehicle)(?:\s+s)?\s+(?:current\s+|live\s+)?(?:state|stats|status|data|readout|telemetry|condition|info|information|numbers)\b|\b(?:state|stats|readout|telemetry|data)\s+(?:of|for)\s+the\s+(?:car|vehicle)\b|\bhow the car(?:\s+s|\s+is)? doing\b)");
+    if (car.match(t).hasMatch() && numbers == 0) return QStringLiteral("show car state");
+    // A run: "switch the viewer to the base run", "put the base run up", "let me see the comparison run".
+    static const QRegularExpression run(R"(\b(?:the\s+)?(?<!current\s)(base|best|comparison)\s+(?:run|attempt|one)\b)");
+    static const QRegularExpression see(R"(\b(?:switch|put|show|display|look|see|select|watch|view|return|bring|load|open|swap)\b)");
+    if (const auto m = run.match(t); m.hasMatch() && see.match(t).hasMatch() && numbers == 0)
+        return QStringLiteral("show the %1 run").arg(m.captured(1));
+    // A point of the replay with a motion or show verb: "take me to the 3 second mark", "rewind all the way to the
+    // start", "show me checkpoint 3".
+    static const QRegularExpression move(R"(\b(?:take|go|jump|skip|move|position|put|back|see|show|seek|bring|set|scrub)\b)");
+    static const QRegularExpression rewind(R"(\brewind\b)");  // the rewind command has its own reading
+    if (!move.match(t).hasMatch() || rewind.match(t).hasMatch()) return {};
+    static const QRegularExpression secondsAt(R"(\b(\d+(?:\.\d+)?)\s*(?:seconds?|s)(?:\s+mark)?\b)");
+    static const QRegularExpression checkpoint(R"(\bcheckpoint\s+(\d+)\b)");
+    static const QRegularExpression start(R"(\bthe\s+(?:very\s+)?(?:start|beginning)\b|\bstart of (?:the\s+)?(?:replay|run)\b)");
+    static const QRegularExpression finish(R"(\bfinish(?: line)?\b)");
+    int kinds = 0;
+    QString target;
+    // "move back 3 seconds", "2 seconds earlier": a move by an amount (rewind / step), not a place.
+    static const QRegularExpression relative(R"(\b(?:back|backwards|earlier|forward|forwards|ahead|further|later|by|ago)\b)");
+    if (const auto m = secondsAt.match(t); m.hasMatch() && numbers == 1 && !relative.match(t).hasMatch()) { ++kinds; target = QStringLiteral("go to %1 seconds").arg(m.captured(1)); }
+    if (const auto m = checkpoint.match(t); m.hasMatch() && numbers == 1) { ++kinds; target = QStringLiteral("go to checkpoint %1").arg(m.captured(1)); }
+    if (start.match(t).hasMatch() && numbers == 0) { ++kinds; target = QStringLiteral("go to 0 seconds"); }
+    if (finish.match(t).hasMatch() && numbers == 0) { ++kinds; target = QStringLiteral("go to the finish"); }
+    return kinds == 1 ? target : QString();
+}
+
 QStringList LocalCommandsStartingWith(const QString &word) {
     const QString w = word.trimmed().toLower();
     QStringList out;

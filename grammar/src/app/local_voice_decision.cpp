@@ -242,6 +242,11 @@ QJsonObject decideTyped(const QString &text)
         QString programProblem;
         if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        // A viewer request in free word order ("play it back at half speed"): the command its value names.
+        if (const QString viewer = LocalViewerCanonical(text); !viewer.isEmpty()) {
+            QString again;
+            if (const auto v = ParseLocalIntent(viewer, again)) return intentAnswer(*v);
+        }
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
         if (problem == QStringLiteral("Give each setting change separately.")) return refuse(problem, "blocked");
         // A specific reason of the command parser ("just for the current run", "every 500 attempts") beats the
@@ -294,6 +299,11 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
         QString programProblem;
         if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        // A viewer request in free word order ("play it back at half speed"): the command its value names.
+        if (const QString viewer = LocalViewerCanonical(text); !viewer.isEmpty()) {
+            QString again;
+            if (const auto v = ParseLocalIntent(viewer, again)) return intentAnswer(*v);
+        }
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
     }
     if (in.nativeFinal && !accepted && intent) {

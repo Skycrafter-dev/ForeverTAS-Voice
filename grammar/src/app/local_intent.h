@@ -82,6 +82,9 @@ QStringList LocalExamples(const QString &prefix, int limit = 6);
 // For every command with a standalone phrase starting with this one word: its first such phrase; empty when the
 // word is itself a standalone phrase of a command.
 QStringList LocalCommandsStartingWith(const QString &word);
+// A viewer request in free word order written as its command's own phrase ("play it back at half speed" ->
+// "speed 0.5x"); empty when it names no viewer value, more than one, a negation or anything outside the viewer.
+QString LocalViewerCanonical(const QString &raw);
 // A reply such as "yes, undo" with no open question (see local_intent.cpp).
 bool AffirmativeReply(const QString &spoken);
 // A request to do something in another app or service (see local_intent.cpp).
