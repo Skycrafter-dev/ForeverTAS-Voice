@@ -405,7 +405,7 @@ bool Clause(const QString &clause, Parsed &out) {
                           std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) {
                               return s.kind == u"target" || s.kind == u"box_place" || s.kind == u"box_size"; });
     static const auto placeLoose = Rx(
-        R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(?:about|around|roughly|approximately)\s+)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
+        R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(?:about|around|roughly|approximately)\s+)?(?:(-?\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|vertically|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
     for (int again = 0; again < 3 && aboutBox && !place.match(c).hasMatch(); ++again) {
         if (const auto m = placeLoose.match(c); m.hasMatch() && !c.contains(QRegularExpression(QStringLiteral(R"(\b(?:seconds?|secs?|ticks?|ms|minutes?)\b)")))) {
             const double d = (m.captured(1).isEmpty() ? m.captured(4) : m.captured(1)).toDouble();
@@ -415,7 +415,7 @@ bool Clause(const QString &clause, Parsed &out) {
             else if (where == u"right") left = -d;
             else if (where.contains(u"ahead") || where.contains(u"forward") || where.contains(u"front")) ahead = d;
             else if (where.contains(u"behind") || where.contains(u"back")) ahead = -d;
-            else if (where.contains(u"above") || where.contains(u"over") || where.startsWith(u"up")) up = d;
+            else if (where.contains(u"above") || where.contains(u"over") || where.startsWith(u"up") || where == u"vertically") up = d;
             else up = -d;
             out.steps.append({QStringLiteral("box_place"), QJsonObject{{"ahead_m", ahead}, {"left_m", left}, {"up_m", up}}, {}});
             c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
@@ -474,7 +474,7 @@ bool Clause(const QString &clause, Parsed &out) {
             }
         }
     // One dimension per clause ("ten long, five wide, three high"): it completes the program's size.
-    static const auto dims = Rx(R"(^(?:(?:and|with|make\s+it|it\s+is|its?)\s+)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?\s*(long|wide|high|tall)(?:\s*(?:,|and|by)?\s*)){1,3}$)");
+    static const auto dims = Rx(R"(^(?:(?:and|with|make\s+it|it\s+is|its?|size\s+it|sized?)\s+)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?\s*(long|wide|high|tall)(?:\s*(?:,|and|by)?\s*)){1,3}$)");
     if (dims.match(c).hasMatch() && aboutBox) {
         static const auto dim = Rx(R"((\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?\s*(long|wide|high|tall))");
         auto it = std::find_if(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &st) { return st.kind == u"box_size"; });
@@ -578,7 +578,7 @@ bool Clause(const QString &clause, Parsed &out) {
     // other setup steps came first: "slow down" is a playback command.
     if (c.isEmpty()) return matched;
     static const auto condLead = Rx(
-        R"(^(?:(?:with|having|add|set|put|use|make|require|requires|required)\s+)?(?:a\s+|the\s+)?(?:(?:condition|conditions|constraint|requirement)\b)?\s*(?:(?:that|where|of|for|so that)\b|:)?\s*(?:the\s+)?(?:(?:car|it)\b)?\s*(?:(?:must|should|has to|needs to|need to|have to|is|be|are|stays?|keeps?|remains?)\b)?\s*(?:(?:be|being|keep|stay)\b)?\s*)");
+        R"(^(?:(?:with|having|add|set|put|use|make|require|requires|required|conditioned on|conditional on|on condition that)\s+)?(?:a\s+|the\s+)?(?:(?:condition|conditions|constraint|requirement)\b)?\s*(?:(?:that|where|of|for|so that)\b|:)?\s*(?:the\s+)?(?:(?:car|it)\b)?\s*(?:(?:must|should|has to|needs to|need to|have to|is|be|are|stays?|keeps?|remains?)\b)?\s*(?:(?:be|being|keep|stay)\b)?\s*)");
     static const auto conditionWords = Rx(R"(\b(?:condition|conditions|constraint|must|should|has to|needs to|while|only when|only if|the car is|the car must|car must|car should|require|requires|required|requirement|need|needs)\b|^(?:car\s+)?(?:x|y|z|speed|velocity|height)\b|[<>=]|^(?:after|past|before)\s+(?:the\s+)?(?:checkpoint|cp|\d))");
     const bool setupContext = std::any_of(out.steps.begin(), out.steps.end(),
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
