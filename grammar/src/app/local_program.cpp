@@ -565,7 +565,9 @@ bool Clause(const QString &clause, Parsed &out) {
     static const auto window2 = Rx(
         R"((?:\b(?:set|make)\s+)?(?:\bthe\s+)?\b(?:inputs?|input changes?|changes?|modifications?)\s+(?:can\s+|may\s+|should\s+|only\s+)*(?:change\s+|be changed\s+|happen\s+|vary\s+)?(?:only\s+)?(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z]))");
-    if (!window.match(c).hasMatch()) {
+    // "show inputs from 5 to 6 seconds" shows inputs: a clause that views something sets no window.
+    static const auto viewing = Rx(R"(^(?:(?:and\s+)?then\s+)?(?:show|list|display|see|view|give me|let me see|print)\b)");
+    if (!window.match(c).hasMatch() && !viewing.match(c).hasMatch()) {
         if (const auto m = window2.match(c); m.hasMatch()) {
             const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
             if (!(b > a)) { out.unknown = clause; return false; }
