@@ -301,11 +301,11 @@ bool IsNarration(const QString &text)
     return narration.match(t).hasMatch() && !asking.match(t).hasMatch();
 }
 // Said to another person ("teammate, pause the replay", "hey guys, play it", "coach, go to checkpoint 3"): not a request
-// to the app. Casual words for the listener ("mate", "dude") are not another person.
+// to the app. Casual words for the listener ("mate", "dude", "chat") are not another person.
 bool ToSomeoneElse(const QString &text)
 {
     static const QRegularExpression addressed(QStringLiteral(
-        R"(^\W*(?:(?:hey|ok|okay|alright|right|so)\s+)?(?:teammate|teammates|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls)\b\s*[,!]\s*\S)"),
+        R"(^\W*(?:(?:hey|ok|okay|alright|right|so)\s+)?(?:teammate|teammates|coach|operator|guys|you guys|team|everyone|everybody|folks|y'all|lads|boys|girls)\b\s*[,!]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
     return addressed.match(text).hasMatch();
 }
