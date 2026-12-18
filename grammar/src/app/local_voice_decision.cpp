@@ -117,6 +117,10 @@ bool IsQuestion(const QString &text)
     // "Do a box target ...", "Have the inputs change ...": imperatives; "when ..." is a condition unless it asks.
     static const QRegularExpression wh(QStringLiteral(R"(^\W*(?:what|which|who|whom|whose|why)\b)"));
     static const QRegularExpression whAsk(QStringLiteral(R"(^\W*(?:how|when|where)\b)"));
+    // Suggestions are requests: "how about a box target ...?", "why don't you ...", "what about ...", "shall we ...".
+    static const QRegularExpression suggest(QStringLiteral(
+        R"(^\W*(?:how about|what about|why don'?t (?:you|we)|why not|shall we|should we|let'?s|maybe we could)\b)"));
+    if (suggest.match(t).hasMatch()) return false;
     if (aux.match(t).hasMatch()) return true;
     if (whAsk.match(t).hasMatch()) return t.endsWith(u'?');
     return wh.match(t).hasMatch() && (t.endsWith(u'?') || !t.contains(u','));
