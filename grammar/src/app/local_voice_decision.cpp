@@ -180,9 +180,30 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
     return intent;
 }
 
+// A report of what happened ("The history panel was closed and the layout reset.", "The setup was saved under ...") is
+// not a request: a sentence whose subject comes first and whose verb is a past or perfect form, with no second clause
+// and no word of wanting or asking.
+bool IsNarration(const QString &text)
+{
+    static const QRegularExpression narration(
+        QStringLiteral(R"(^\W*(?:the|my|our|this|that|it|its|we|i|they|he|she)\b[^;:,]*?\b(?:was|were|has been|have been|had been|got|just)\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression asking(
+        QStringLiteral(R"([;:,]|\b(?:so|then|please|want|wanna|need|let me|let's|lets|can you|could you|would you|will you|tell me|show me)\b|\?\s*$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QString t = language::StripDiscourse(text);
+    return narration.match(t).hasMatch() && !asking.match(t).hasMatch();
+}
+QJsonObject narrated()
+{
+    return QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
+                       {"reason", QStringLiteral("That sounds like a report of what happened, not a request. Nothing changed.")}};
+}
+
 // The command field (LocalControl::submit, unchanged order).
 QJsonObject decideTyped(const QString &text)
 {
+    if (IsNarration(text)) return narrated();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -215,6 +236,7 @@ QJsonObject decideTyped(const QString &text)
 QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
     const QString &text = in.text;
+    if (IsNarration(text)) return narrated();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);

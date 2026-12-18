@@ -2371,7 +2371,8 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression plainSeconds(R"(^\s*([0-9]+(?:\.[0-9]+)?)\s*$)");
         const auto secs=plainSeconds.match(intent->argument);
         const bool tooFar=(intent->action==LocalAction::Seek && !intent->replayEvent && secs.hasMatch() && secs.captured(1).toDouble()>7200.) ||
-                          (intent->action==LocalAction::Rewind && intent->integer>7200000);
+                          (intent->action==LocalAction::Rewind && intent->integer>7200000) ||
+                          (intent->action==LocalAction::Horizon && intent->integer>7200000);  // a search end is a time in the run
         if(tooFar){problem=QStringLiteral("A run is not that long. Nothing changed.");return {};}
         if(intent->action==LocalAction::CpuWorkers && intent->integer>256){problem=QStringLiteral("That many CPU workers is not possible. Nothing changed.");return {};}
         if(intent->action==LocalAction::AttemptAlert && intent->integer>1000000000){problem=QStringLiteral("That attempt count is out of range. Nothing changed.");return {};}
