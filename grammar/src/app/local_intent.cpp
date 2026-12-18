@@ -2284,6 +2284,25 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         raw.remove(QRegularExpression(QStringLiteral(R"(\s+([,.;!?]))")));
     }
     auto intent=ParseLocalIntentOnce(raw,problem);
+    // One request, one argument: a seek target and an input time are written one way ("12.5s" = 12.5, "cp 3" =
+    // checkpoint 3, "the end" = the finish; "0.80" = 0.8), so the same request always gives the same command.
+    if(intent && intent->action==LocalAction::Seek) {
+        QString a=intent->argument.trimmed();
+        static const QRegularExpression seconds(R"(^(-?\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?)$)");
+        static const QRegularExpression cp(R"(^cp\s*(\d+)$)");
+        static const QRegularExpression end(R"(^(?:the\s+)?end\s+of\s+the\s+(?:race|run)$)");
+        if(const auto m=seconds.match(a);m.hasMatch())a=m.captured(1);
+        else if(const auto m2=cp.match(a);m2.hasMatch())a=QStringLiteral("checkpoint ")+m2.captured(1);
+        else if(end.match(a).hasMatch())a=QStringLiteral("finish");
+        intent->argument=a;
+    }
+    if(intent && intent->action==LocalAction::AddInput) {
+        static const QRegularExpression time(R"(^(\d+)\.(\d*?)0+(?=\s))");
+        QString a=intent->argument;
+        if(const auto m=time.match(a);m.hasMatch())
+            a=m.captured(1)+(m.captured(2).isEmpty()?QString():QStringLiteral(".")+m.captured(2))+a.mid(m.capturedEnd());
+        intent->argument=a;
+    }
     // A free-text value keeps only what names it: a topic loses leading filler ("about, wait, tabs") and a trailing
     // "for me, slowly"; a name said twice is one name ("rename this tab to final run, yeah, final run"). Names keep
     // their own words ("like a boss").
