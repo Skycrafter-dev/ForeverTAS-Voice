@@ -194,6 +194,23 @@ bool ProgramChanges(const LocalProgram &p)
 
 // One command, also when it was restated or wrapped in statements ("previous tab, uh, go back
 // one tab", "i m done here, close this tab").
+// The request without who it is addressed to, the panel it names first, or the reason said after it ("Teammate, in
+// Passes, list all passes for my audit" -> "list all passes"). Empty when there is nothing to take away.
+QString WithoutFrame(const QString &text)
+{
+    static const QRegularExpression lead(QStringLiteral(
+        R"(^\W*(?:(?:hey|ok|okay|so|teammate|coach|operator|mate|right)[\s,]+)*(?:in\s+(?:the\s+)?(?:passes|search|history|inputs|tabs|setups|viewer|map|results|replay)(?:\s+(?:panel|tab|bar|list|view))?[\s,]+)?)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression purpose(QStringLiteral(
+        R"([\s,;]+(?:so\s+(?:that\s+)?(?:i|we)\s+(?:can|could|may|might)\b.*|for\s+(?:my\s+|the\s+|a\s+|an\s+|our\s+|some\s+)?(?:review|reviewing|notes|comparison|comparing|debugging|planning|route planning|documentation|analysis|audit|reference|records?|later|checking|learning|understanding)\b.*|to\s+(?:check|compare|review|study|learn|understand|plan|document)\b.*)$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    QString t = text;
+    t.remove(lead);
+    t.remove(purpose);
+    t = t.trimmed();
+    return t == text.trimmed() ? QString() : t;
+}
+
 std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
 {
     auto intent = ParseLocalIntent(text, problem);
@@ -201,6 +218,17 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
         QString programProblem;
         std::optional<LocalIntent> single;
         if (!ParseProgramOnce(text, programProblem, &single) && single) intent = single;
+    }
+    // A request to read or view something, framed by who it is for, where, or why: the request alone, only when it
+    // reads or shows (a change is never made from a request the module had to cut down).
+    if (!intent) {
+        if (const QString bare = WithoutFrame(text); !bare.isEmpty()) {
+            QString why;
+            if (auto framed = ParseLocalIntent(bare, why)) {
+                const LocalEffect e = LocalActionEffect(framed->action);
+                if (e == LocalEffect::Read || e == LocalEffect::View) { problem.clear(); intent = framed; }
+            }
+        }
     }
     return intent;
 }
