@@ -322,6 +322,30 @@ bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
     }
     return false;
 }
+// Reported speech: the command is someone else's ("he said to pause it", "she said: pause", "my coach wants it at half
+// speed", "tell him to rewind", "I was telling Sam to pause"). A present-tense speaker tag at the very start ("Coach says:
+// status", "Coach: ...") is who speaks, not a report. The rest is the reported request.
+bool Reported(const QString &text, QString *rest = nullptr)
+{
+    static const QRegularExpression tag(QStringLiteral(R"(^\W*[A-Za-z]+(?:\s+[A-Za-z]+)?\s*(?:says|here|speaking)?\s*:)"),
+                                        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression said(QStringLiteral(
+        R"(\b(?:he|she|they|someone|somebody|people|everyone|my\s+\w+|the\s+(?:coach|guide|tutorial|streamer|commentator|teammate|team|driver|player|operator|forum|video|chat)|[A-Z][a-z]+)\s+(?:(?:just|also|always|keeps?|kept)\s+)?(?:said|says|say|told|tells|asked|asks|wants|wanted|reckons|reckoned|thinks|thought|suggests|suggested|recommends|recommended|keeps\s+saying|kept\s+saying|was\s+saying|is\s+saying|was\s+telling|is\s+telling)\b(?:\s+(?:me|us|you|him|her|them))?(?:\s+(?:to|that|we\s+should|i\s+should|you\s+should))?\s*[:,]?\s*)"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tell(QStringLiteral(
+        R"(\b(?:tell|ask|let|get|have)\s+(?:him|her|them|my\s+\w+|the\s+\w+|[A-Z][a-z]+)\s+(?:to|know\s+to)\s+|\b(?:i|we)\s+(?:was|were|am|are|have\s+been)\s+telling\s+\w+\s+to\s+)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto t = tag.match(text);
+    const QString body = t.hasMatch() && !QRegularExpression(QStringLiteral(R"(\b(?:said|told|asked|wanted)\b)"), QRegularExpression::CaseInsensitiveOption).match(t.captured(0)).hasMatch()
+                             ? text.mid(t.capturedEnd()) : text;
+    for (const auto *rx : {&said, &tell})
+        if (const auto m = rx->match(body); m.hasMatch()) {
+            if (rest) *rest = body.mid(m.capturedEnd()).trimmed();
+            return true;
+        }
+    return false;
+}
+
 QJsonObject decideTyped(const QString &text);
 // Said to someone else: when the rest is one command, it is offered as the single option of a card ("Did you mean me?
 // Go to 5 seconds"), so one yes runs it; otherwise nothing runs.
@@ -361,6 +385,7 @@ QJsonObject decideTyped(const QString &text)
 {
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
+    if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -401,6 +426,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     const QString &text = in.text;
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
+    if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -723,6 +749,21 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
         if (answersChoice)
             r = QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
                             {"reason", QStringLiteral("There is no question to answer. Say the whole command.")}};
+    }
+    // A speed change is the replay's: not when the request names something else as fast or slow (the car, the ghost, the
+    // search, the game, typing...) or a person's own speed ("I talk too fast").
+    if (r.value(QLatin1String("kind")) == QLatin1String("program")) {
+        static const QRegularExpression other(QStringLiteral(
+            R"(\b(?:car|cars|ghost|ghosts|comparison\s+car|search|searches|attempts?|iterations?|simulation|sim|game|fans?|typing|talking|speaking|speech|voice|computer|pc|cpu|gpu|engine|mouse|music|internet|download|driver|players?)\b|\b(?:i|we|he|she|they)\s+(?:talk|speak|type|drive|go|am|are|is|was|were|move|read|think)\b)"),
+            QRegularExpression::CaseInsensitiveOption);
+        bool speed = false;
+        for (const QJsonValue &step : r.value(QLatin1String("steps")).toArray()) {
+            const QString c = step.toObject().value(QLatin1String("capability")).toString();
+            speed = speed || c == QLatin1String("viewer.faster") || c == QLatin1String("viewer.slower") || c == QLatin1String("viewer.speed");
+        }
+        if (speed && other.match(transcript).hasMatch())
+            r = QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
+                            {"reason", QStringLiteral("Only the replay's playback speed can be changed. Nothing changed.")}};
     }
     // Going somewhere needs one place: a request that names its target in the plural or with all / every / each / list
     // ("show all the checkpoint markers", "list the cp times") lists, it never moves the replay.
