@@ -39,7 +39,13 @@ def _script_arg(v):
     return f"{a}{'-' + str(b) if b is not None else ''} " + " ".join(m.group(3).lower().split())
 def norm_step(s):
     a = {k: num(v) for k, v in s.get("args", {}).items()}
-    if s["capability"] == "setup.condition": a["expr"] = " ".join(str(a.get("expr", "")).lower().split())
+    if s["capability"] == "setup.condition":
+        x = " ".join(str(a.get("expr", "")).lower().replace("&&", " and ").replace("||", " or ").split())
+        # a condition of only ANDs (or only ORs) is the same whatever its order: compare its terms as a set
+        for op in (" and ", " or "):
+            other = " or " if op == " and " else " and "
+            if op in x and other not in x: x = op.join(sorted(t.strip() for t in x.split(op)))
+        a["expr"] = x
     if s["capability"].startswith("tas.") and "argument" in a: a["argument"] = _script_arg(a["argument"])
     return {"capability": s["capability"], "args": a}
 def canon(steps):
