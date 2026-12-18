@@ -327,7 +327,7 @@ QString Condition(QString c, bool negated) {
     };
     // A phrase holds the whole condition: what is left must be filler
     // ("the car must be happy while travelling upward" is not "upward").
-    static const QSet<QString> filler{"the", "car", "is", "be", "being", "must", "should", "when", "while", "it", "we",
+    static const QSet<QString> filler{"the", "car", "is", "but", "be", "being", "must", "should", "when", "while", "it", "we",
         "are", "moving", "going", "travelling", "traveling", "heading", "driving", "flying", "still", "always", "only",
         "in", "a", "an", "keep", "keeps", "stay", "stays", "its", "has", "have", "to", "needs", "need", "so", "that",
         "were", "was", "currently", "condition", "require", "required", "once", "i", "am", "i'm", "im", "we", "we're"};
@@ -601,7 +601,7 @@ bool Clause(const QString &clause, Parsed &out) {
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
     const auto asCondition = [&]() -> QString {
         QString body = QString(c).remove(condLead).simplified();
-        static const auto onlyWhen = Rx(R"(^(?:but\s+)?(?:only\s+)?(?:while|when|whenever|if|once|after(?=\s+(?:the\s+car|it|we|i)\s)|)\s*(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
+        static const auto onlyWhen = Rx(R"(^(?:but\s+)?(?:only\s+)?(?:while|when|whenever|if|once|after(?=\s+(?:the\s+car|it|we|i)\s))\s+(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
         body.remove(onlyWhen);
         static const auto notWord = Rx(R"(\b(?:not|never|isn't|is not|mustn't|must not|shouldn't)\b)");
         bool negated = false;
