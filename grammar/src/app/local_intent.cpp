@@ -1599,11 +1599,11 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
     if (const auto match = restartGoal.match(normalized); match.hasMatch())
         return LocalIntent{A::RestartGoal, match.captured(1) + QChar(0x1f) + match.captured(2).trimmed(), 0};
     // integer: 1 next, -1 previous, 2 last, 0 first input event of the base
-    static const QRegularExpression inputJump(QStringLiteral(R"(^(?:go to |jump to )?(?:the )?(next|previous|last|first) input(?: event)?$)"));
+    static const QRegularExpression inputJump(QStringLiteral(R"(^(?:go to |jump to |skip to |take me to |move to )?(?:the )?(?:very )?(next|previous|last|first|final) input(?: event)?(?: (?:of|in) (?:the |my |this )?(?:run|race|replay|base|script))?$)"));
     if (const auto match = inputJump.match(normalized); match.hasMatch()) {
         const auto which = match.captured(1);
         return LocalIntent{A::InputJump, {}, which == QLatin1String("next") ? 1 : which == QLatin1String("previous") ? -1
-                                              : which == QLatin1String("last") ? 2 : 0};
+                                              : which == QLatin1String("last") || which == QLatin1String("final") ? 2 : 0};
     }
     static const QRegularExpression dupPass(QStringLiteral(R"(^(duplicate|copy|reset) pass (?:number )?([a-z0-9 -]{1,24}?)(?: to (?:its )?defaults?)?$)"));
     if (const auto match = dupPass.match(normalized); match.hasMatch()) {
@@ -2265,6 +2265,24 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         raw.remove(QRegularExpression(QStringLiteral(R"(\s+([,.;!?]))")));
     }
     auto intent=ParseLocalIntentOnce(raw,problem);
+    // A free-text value keeps only what names it: a topic loses leading filler ("about, wait, tabs") and a trailing
+    // "for me, slowly"; a name said twice is one name ("rename this tab to final run, yeah, final run"). Names keep
+    // their own words ("like a boss").
+    if(intent && (intent->action==LocalAction::Explain||intent->action==LocalAction::ExamplesAbout||
+                  intent->action==LocalAction::TabRename||intent->action==LocalAction::SetupSave)) {
+        QString a=intent->argument.simplified();
+        const bool topic=intent->action==LocalAction::Explain||intent->action==LocalAction::ExamplesAbout;
+        if(topic) {
+            static const QRegularExpression leading(R"(^(?:(?:wait|uh+|um+|er+|hmm+|so|i mean|sorry|well)\s+)+)",QRegularExpression::CaseInsensitiveOption);
+            static const QRegularExpression trailing(R"((?:[\s,]+(?:for me|please|slowly|quickly|now|thanks|thank you|again))+[\s,.]*$)",QRegularExpression::CaseInsensitiveOption);
+            a.remove(leading);
+            a.remove(trailing);
+        }
+        static const QRegularExpression twice(R"(^(.{2,}?)\s+(?:(?:yeah|yes|i mean|uh+|um+|sorry|no)\s+)?\1$)",QRegularExpression::CaseInsensitiveOption);
+        if(const auto m=twice.match(a);m.hasMatch())a=m.captured(1);
+        a=a.simplified();
+        if(!a.isEmpty())intent->argument=a;
+    }
     // Help is about ForeverTAS: every word of the topic is a word of the help
     // ("how do I repair a car engine" is not a help request).
     // "help me choose that folder" asks for the action, not for help about it.
