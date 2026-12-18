@@ -93,6 +93,25 @@ QJsonObject notUnderstood(const QString &text)
     return QJsonObject{{"kind", "refuse"}, {"reason", reason}, {"status_hint", "invalid"}};
 }
 
+// One request parses the same text as a program more than once (is it one command restated? is it a program?):
+// ParseLocalProgram depends only on its text, so it is parsed once per request (cleared in AnswerLocalVoiceRequest).
+struct ProgramParse { std::optional<LocalProgram> program; QString problem; std::optional<LocalIntent> single; };
+QHash<QString, ProgramParse> &ProgramMemo() { static QHash<QString, ProgramParse> memo; return memo; }
+std::optional<LocalProgram> ParseProgramOnce(const QString &text, QString &problem, std::optional<LocalIntent> *single = nullptr)
+{
+    auto &memo = ProgramMemo();
+    auto it = memo.constFind(text);
+    if (it == memo.cend()) {
+        ProgramParse parsed;
+        parsed.program = ParseLocalProgram(text, parsed.problem, &parsed.single);
+        if (memo.size() >= 64) memo.clear();
+        it = memo.insert(text, parsed);
+    }
+    problem = it->problem;
+    if (single) *single = it->single;
+    return it->program;
+}
+
 // A setup program said in words the phrase table rewrites ("put a box in front of the car", "change all input
 // mutations to stop from 8 seconds"): the program of the rewritten text.
 std::optional<LocalProgram> rewrittenProgram(const QString &text)
@@ -100,7 +119,7 @@ std::optional<LocalProgram> rewrittenProgram(const QString &text)
     const QString rewritten = language::CanonicalCommand(text);
     if (rewritten.isEmpty() || rewritten == language::NormalizeSpoken(text)) return std::nullopt;
     QString problem;
-    return ParseLocalProgram(rewritten, problem);
+    return ParseProgramOnce(rewritten, problem);
 }
 
 // A question is not a request to change something: "is pass 3 enabled?", "can I delete pass 3?", "disable pass 3?".
@@ -156,7 +175,7 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
     if (!intent) {
         QString programProblem;
         std::optional<LocalIntent> single;
-        if (!ParseLocalProgram(text, programProblem, &single) && single) intent = single;
+        if (!ParseProgramOnce(text, programProblem, &single) && single) intent = single;
     }
     return intent;
 }
@@ -174,7 +193,7 @@ QJsonObject decideTyped(const QString &text)
     if (!intent) {
         // A compound request: one program, applied all or nothing.
         QString programProblem;
-        if (const auto p = ParseLocalProgram(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
         if (problem == QStringLiteral("Give each setting change separately.")) return refuse(problem, "blocked");
@@ -222,7 +241,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     }
     if (!intent && (calibrated || in.nativeFinal)) {
         QString programProblem;
-        if (const auto p = ParseLocalProgram(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
         if (const auto question = language::ClarifyCommand(text); !question.isEmpty()) return clarify(question);
     }
@@ -479,6 +498,7 @@ QJsonObject DecideLocalVoicePrefix(const QString &partial)
 
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
+    ProgramMemo().clear();
     const QString transcript = request.value(QLatin1String("transcript")).toString();
     if (request.value(QLatin1String("mode")).toString() == QLatin1String("readings")) {
         QJsonObject r = decideReadings(request);
