@@ -319,7 +319,11 @@ bool ToSomeoneElse(const QString &text)
         "also", "first", "next", "finally", "again", "great", "thanks", "cool", "nice", "perfect", "sure", "fine", "listen",
         "look", "hmm", "um", "uh", "oh", "hi", "hello", "hey", "good", "awesome", "lovely", "brilliant", "fantastic",
         "excellent", "super", "wonderful", "honestly", "basically", "anyway", "seriously", "maybe", "hmmm", "erm", "ah",
-        "and", "but", "or", "plus", "still", "instead", "otherwise", "meanwhile", "later", "today", "tonight", "oops"};
+        "and", "but", "or", "plus", "still", "instead", "otherwise", "meanwhile", "later", "today", "tonight", "oops",
+        "ugh", "eh", "er", "ooh", "huh", "aha", "whoa", "wow", "damn", "gosh", "geez", "jeez", "argh", "meh", "like",
+        "what", "where", "when", "why", "how", "who", "which", "whatever", "anyway", "besides", "honestly", "frankly",
+        "timeframe", "window", "milliseconds", "seconds", "size", "dimensions", "target", "condition", "placement",
+        "place", "position", "speed", "time", "box", "setup", "search", "replay", "camera", "viewer", "inputs", "input"};
     if (talk.contains(name)) return false;
     static const QSet<QString> commandWords = [] {
         QSet<QString> out;
