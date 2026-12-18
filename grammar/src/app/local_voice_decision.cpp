@@ -154,6 +154,27 @@ bool IsQuestion(const QString &text)
     if (whAsk.match(t).hasMatch()) return true;
     return wh.match(t).hasMatch() && (t.endsWith(u'?') || !t.contains(u','));
 }
+// A request with no verb ("the optimized cpu simulation", "our speed setup") names a thing; it may show or select it, but
+// a change that needs review is not made from a name alone.
+bool VerblessReviewed(const QString &text, LocalAction action)
+{
+    static const QRegularExpression named(QStringLiteral(R"(^\W*(?:please\s+)?(?:the|a|an|my|our|your|this|that|some)\s)"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression verb(QStringLiteral(
+        R"([;:,]|\b(?:is|are|was|were|be|been|am|use|set|switch|turn|make|change|put|go|open|close|start|stop|run|save|load|)"
+        R"(enable|disable|show|hide|select|choose|pick|want|need|let|give|get|take|try|apply|reset|delete|remove|add|copy|)"
+        R"(export|keep|move|rename|restart|play|pause|seek|jump|rewind|step|compare|share|branch|build|draw|clear|undo|redo)\b)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QString t = language::StripDiscourse(text);
+    const LocalEffect e = LocalActionEffect(action);
+    return named.match(t).hasMatch() && !verb.match(t).hasMatch() && e != LocalEffect::Read && e != LocalEffect::View &&
+           e != LocalEffect::Undoable;
+}
+QJsonObject verbless()
+{
+    return clarify(QStringLiteral("What should I do with it? Say the whole command."));
+}
+
 bool Changes(LocalAction action)
 {
     const LocalEffect e = LocalActionEffect(action);
@@ -232,6 +253,7 @@ QJsonObject decideTyped(const QString &text)
                       "invalid");
     }
     if (IsQuestion(text) && Changes(intent->action)) return asked();
+    if (VerblessReviewed(text, intent->action)) return verbless();
     return intentAnswer(*intent);
 }
 
@@ -254,6 +276,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     (void)pureView;
     const bool accepted = calibrated || in.nativeFinal;
     if (intent && IsQuestion(text) && Changes(intent->action)) return asked();
+    if (intent && VerblessReviewed(text, intent->action)) return verbless();
     // Standalone windows have their own final, independently checked text route.
     if (in.previewStaged || ((!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) &&
         text.contains(QLatin1String("checkpoint"), Qt::CaseInsensitive) && text.size() > 45)) {
@@ -291,6 +314,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
         return refuse(problem, "invalid");
     if (!intent) return accepted ? notUnderstood(text) : proposal();
     if (IsQuestion(text) && Changes(intent->action)) return asked();
+    if (VerblessReviewed(text, intent->action)) return verbless();
     if (!accepted) return proposal();
     return intentAnswer(*intent);
 }
