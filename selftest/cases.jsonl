@@ -363,3 +363,18 @@
 {"expect": {"kind": "refuse", "reason": "How far: seconds or ticks? Nothing changed.", "status_hint": "invalid"}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p6-14", "interface": 1, "mode": "typed", "transcript": "rewind 2"}}
 {"expect": {"kind": "refuse", "reason": "I did not understand “i would the other tab”. Nothing changed.", "status_hint": "invalid"}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p6-15", "interface": 1, "mode": "typed", "transcript": "I'd like the other tab, thanks."}}
 {"expect": {"kind": "refuse", "reason": "Nothing changed.", "status_hint": "invalid"}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p6-16", "interface": 1, "mode": "typed", "transcript": "Do not start the search."}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-0", "interface": 1, "mode": "typed", "transcript": "Is pass 3 enabled?"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-1", "interface": 1, "mode": "typed", "transcript": "Can I delete pass 3?"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-2", "interface": 1, "mode": "typed", "transcript": "Could you disable pass 3?"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-3", "interface": 1, "mode": "typed", "transcript": "yes, do it again"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-4", "interface": 1, "mode": "typed", "transcript": "Fine, checkpoint."}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-5", "interface": 1, "mode": "typed", "transcript": "Okay, the checkpoint one."}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-6", "interface": 1, "mode": "typed", "transcript": "yep, redo it"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-7", "interface": 1, "mode": "typed", "transcript": "go to 9999 seconds"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-8", "interface": 1, "mode": "typed", "transcript": "use 500 cpu workers"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-9", "interface": 1, "mode": "typed", "transcript": "Do it again."}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-10", "interface": 1, "mode": "typed", "transcript": "where was I at"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-11", "interface": 1, "mode": "typed", "transcript": "Please duplicate the selected input event."}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-12", "interface": 1, "mode": "typed", "transcript": "Copy the selected history input"}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-13", "interface": 1, "mode": "typed", "transcript": "When the car is moving downward, play a sound on every improvement."}}
+{"expect": {}, "must": true, "request": {"context": {}, "context_revision": 0, "final": true, "id": "p7-14", "interface": 1, "mode": "typed", "transcript": "how far is the nearest checkpoint?"}}
