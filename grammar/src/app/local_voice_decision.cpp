@@ -312,19 +312,12 @@ bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
     if (m.hasMatch() && rest) *rest = text.mid(m.capturedEnd() - 1).trimmed();  // the request after the address
     if (m.hasMatch()) return true;
     // Spoken text often has no comma ("teammate set the playback speed to half"); the words that can only name a listener
-    // count without one (not a speaker tag: "Coach says: status"). A listener named at the end ("..., move the playhead there, mate.") counts too.
+    // count without one (not a speaker tag: "Coach says: status"). A friendly tag at the end ("..., mate", "..., cheers") is no address: it is said to whoever listens.
     static const QRegularExpression bare(QStringLiteral(
         R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo|well|look|listen)[\s,]+)?(?:teammates?|coach|operator|guys|you guys|everyone|everybody|folks|y'all|chat|mate|dude|bro|buddy|lads)\s+(?!(?:says?|said|asks?|asked|here|speaking|wants?|thinks?)\b)(?=\S))"),
         QRegularExpression::CaseInsensitiveOption);
     if (const auto b = bare.match(text); b.hasMatch()) {
         if (rest) *rest = text.mid(b.capturedEnd()).trimmed();
-        return true;
-    }
-    static const QRegularExpression atEnd(QStringLiteral(
-        R"([,;]\s*(?:teammates?|coach|operator|guys|you guys|everyone|everybody|folks|y'all|chat|mate|dude|bro|buddy|lads|team)\W*$)"),
-        QRegularExpression::CaseInsensitiveOption);
-    if (const auto e = atEnd.match(text); e.hasMatch()) {
-        if (rest) *rest = text.left(e.capturedStart()).trimmed();
         return true;
     }
     return false;
