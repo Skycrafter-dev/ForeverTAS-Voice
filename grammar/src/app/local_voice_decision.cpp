@@ -302,42 +302,13 @@ bool IsNarration(const QString &text)
 }
 // Said to another person ("teammate, pause the replay", "chat, slow it down", "Alex, go to checkpoint 3"): not a
 // request to the app, which asks whether it was meant. Only the app's own names ("computer", "ForeverTAS"), "hey" or no
-// address at all speak to the app. A name is a capitalised word before a comma that no command uses and that is no
-// word of talk ("Okay,", "Quick,", "Sorry,").
+// address at all speak to the app. (A capitalised word before a comma is usually a greeting, not a name: not used.)
 bool ToSomeoneElse(const QString &text)
 {
     static const QRegularExpression addressed(QStringLiteral(
         R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo)\s+)?(?:teammates?|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|people|gang|friends?|sir|madam|babe)\b\s*[,!]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
     return addressed.match(text).hasMatch();
-}
-// Said to a person by name ("Alex, pause the replay"): a capitalised word before a comma that no command uses and that is
-// no word of talk.
-bool ToSomeoneByName(const QString &text)
-{
-    static const QRegularExpression named(QStringLiteral(R"(^\W*(?:(?:hey|hi|ok|okay|yo)\s+)?([A-Z][a-z]+)\s*,\s*\S)"));
-    const auto m = named.match(text);
-    if (!m.hasMatch()) return false;
-    const QString name = m.captured(1).toLower();
-    static const QSet<QString> talk{"computer", "forevertas", "assistant", "voice", "okay", "ok", "alright", "right", "so",
-        "now", "then", "well", "yes", "yeah", "yep", "no", "nope", "please", "quick", "quickly", "sorry", "actually", "wait",
-        "also", "first", "next", "finally", "again", "great", "thanks", "cool", "nice", "perfect", "sure", "fine", "listen",
-        "look", "hmm", "um", "uh", "oh", "hi", "hello", "hey", "good", "awesome", "lovely", "brilliant", "fantastic",
-        "excellent", "super", "wonderful", "honestly", "basically", "anyway", "seriously", "maybe", "hmmm", "erm", "ah",
-        "and", "but", "or", "plus", "still", "instead", "otherwise", "meanwhile", "later", "today", "tonight", "oops",
-        "ugh", "eh", "er", "ooh", "huh", "aha", "whoa", "wow", "damn", "gosh", "geez", "jeez", "argh", "meh", "like",
-        "what", "where", "when", "why", "how", "who", "which", "whatever", "anyway", "besides", "honestly", "frankly",
-        "timeframe", "window", "milliseconds", "seconds", "size", "dimensions", "target", "condition", "placement",
-        "place", "position", "speed", "time", "box", "setup", "search", "replay", "camera", "viewer", "inputs", "input"};
-    if (talk.contains(name)) return false;
-    static const QSet<QString> commandWords = [] {
-        QSet<QString> out;
-        static const QRegularExpression word(QStringLiteral("[a-z]+"));
-        for (const QString &e : LocalExamples(QString(), 100000))
-            for (auto it = word.globalMatch(e.toLower()); it.hasNext();) out.insert(it.next().captured(0));
-        return out;
-    }();
-    return !commandWords.contains(name) && !commandWords.contains(name.endsWith(u's') ? name.chopped(1) : name);
 }
 QJsonObject addressedElsewhere()
 {
@@ -353,7 +324,7 @@ QJsonObject narrated()
 QJsonObject decideTyped(const QString &text)
 {
     if (IsNarration(text)) return narrated();
-    if (ToSomeoneElse(text) || ToSomeoneByName(text)) return addressedElsewhere();
+    if (ToSomeoneElse(text)) return addressedElsewhere();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -393,7 +364,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
     const QString &text = in.text;
     if (IsNarration(text)) return narrated();
-    if (ToSomeoneElse(text) || ToSomeoneByName(text)) return addressedElsewhere();
+    if (ToSomeoneElse(text)) return addressedElsewhere();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
