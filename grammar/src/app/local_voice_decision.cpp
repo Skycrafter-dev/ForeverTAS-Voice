@@ -531,6 +531,16 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
             r = QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
                             {"reason", QStringLiteral("There is no question to answer. Say the whole command.")}};
     }
+    // A request that cannot run because a part is missing or could mean two things is answered with the question
+    // ("Which one? ...", "How many ticks?", "It sounds unfinished. ..."): it asks, it does not refuse.
+    if (r.value(QLatin1String("kind")) == QLatin1String("refuse") &&
+        r.value(QLatin1String("status_hint")).toString() == QLatin1String("invalid")) {
+        QString reason = r.value(QLatin1String("reason")).toString();
+        if (reason.contains(u'?') || reason.startsWith(QLatin1String("It sounds unfinished"))) {
+            if (reason.endsWith(QLatin1String(" Nothing changed."))) reason.chop(17);
+            r = clarify(reason);
+        }
+    }
     r.insert(QStringLiteral("interface"), 1);
     r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
     if (request.contains(QLatin1String("context_revision")))
