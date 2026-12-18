@@ -2377,6 +2377,16 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         if(intent->action==LocalAction::CpuWorkers && intent->integer>256){problem=QStringLiteral("That many CPU workers is not possible. Nothing changed.");return {};}
         if(intent->action==LocalAction::AttemptAlert && intent->integer>1000000000){problem=QStringLiteral("That attempt count is out of range. Nothing changed.");return {};}
     }
+    // References that point at nothing the request names: "that checkpoint" with no number, "checkpoint number" with no
+    // number, "the other replay" when nothing pairs it. Ask which one.
+    if(intent) {
+        static const QRegularExpression thatCheckpoint(R"(\b(?:that|this|those|these)\s+(?:checkpoint|cp|split)s?\b(?!\s*(?:number\s*)?\d))",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression numberWithout(R"(\b(?:checkpoint|cp)\s+number\b(?!\s*\d))",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression otherThing(R"(\bthe other (?:replay|map|run|ghost|car|result|setup|checkpoint|split|attempt)s?\b)",QRegularExpression::CaseInsensitiveOption);
+        const bool aboutCheckpoint=intent->replayEvent || intent->action==LocalAction::Checkpoints || intent->action==LocalAction::NearestCheckpoint;
+        if(aboutCheckpoint && (thatCheckpoint.match(raw).hasMatch() || numberWithout.match(raw).hasMatch())) {problem=QStringLiteral("Which checkpoint? Say its number, or first, next or last. Nothing changed.");return {};}
+        if(otherThing.match(raw).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name. Nothing changed.");return {};}
+    }
     // A checkpoint number no map has, or a run named by a number ("show split number zero from the run").
     if(intent && intent->replayEvent && intent->replayEvent->number>999) {problem=QStringLiteral("There is no such checkpoint. Nothing changed.");return {};}
     if(intent && intent->action==LocalAction::SelectRun) {
