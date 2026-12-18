@@ -201,6 +201,8 @@ QStringList Repair(QStringList t, bool *retracted) {
             }
         }
         if (start < 0) { *retracted = true; return {}; }
+        // "in front" is one direction: "5 m in front of the car , no , behind" replaces both words.
+        if (start > 0 && t[start] == u"front" && t[start - 1] == u"in") --start;
         t = t.mid(0, start) + t.mid(r);
     }
     // Restarts and repetitions: "set a , set a box" / "the the box".
@@ -306,18 +308,23 @@ QString Condition(QString c, bool negated) {
         c = QStringLiteral("%1 %2%3").arg(m.captured(3), m.captured(1), m.captured(2)).simplified();
     // Comparisons on car quantities: "car y higher than 87", "x to be greater than or equal to 3".
     static const auto cmp = Rx(
-        R"((?:the\s+)?(?:car\s*(?:'s\s*)?)?(?:(x|y|z)|(height|altitude|elevation)|(speed|velocity))(?:\s+(?:position|coordinate|coord|value|component|axis))?(?:\s+(x|y|z))?(?:\s+(speed|velocity))?\s+(?:is\s+|be\s+|being\s+|must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+|to\s+be\s+|of\s+|stays?\s+|remains?\s+)?((?:not\s+)?(?:greater|higher|bigger|larger|more|less|lower|smaller|above|over|below|under|beneath|exceeding|exceeds|beyond|equal|equals|exactly|at least|at most|no less|no more|no lower|no higher|no smaller|no greater|no bigger|different|other)(?:\s+than)?(?:\s+or\s+equal)?(?:\s+to)?|>=|<=|!=|==|=|>|<)\s*)" "(-?\\d+(?:\\.\\d+)?)" R"((?:\s*(km/h|kmh|kph|kilometers per hour|m/s|meters per second|metres per second|m|meters|metres))?$)");
+        R"((?:the\s+)?(?:car\s*(?:'s\s*)?)?(?:(x|y|z)|(height|altitude|elevation)|(speed|velocity))(?:\s+(?:position|coordinate|coord|value|component|axis))?(?:\s+(x|y|z))?(?:\s+(speed|velocity))?\s+(?:is\s+|be\s+|being\s+|must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+|to\s+be\s+|of\s+|stays?\s+|remains?\s+)?((?:not\s+)?(?:greater|higher|bigger|larger|more|less|lower|smaller|above|over|below|under|beneath|exceeding|exceeds|beyond|equal|equals|exactly|at least|at most|no less|no more|no lower|no higher|no smaller|no greater|no bigger|different|other)(?:\s+than)?(?:\s+or\s+equal)?(?:\s+to)?|>=|<=|!=|==|=|>|<)\s*)" "(-?\\d+(?:\\.\\d+)?)" R"((?:\s*(km/h|kmh|kph|kilometers per hour|m/s|meters per second|metres per second|mph|miles per hour|m|meters|metres))?$)");
     if (const auto m = cmp.match(c); m.hasMatch() && m.capturedStart() == 0) {
         bool ok = false;
         QString op = Operator(m.captured(6), &ok);
         if (!ok) return {};
         if (negated) op = Flip(op);
-        const auto value = m.captured(7);
+        QString value = m.captured(7);
+        const QString unit = m.captured(8);
+        const bool speedUnit = !unit.isEmpty() && (unit.contains(u'/') || unit.contains(QLatin1String("per")) || unit.startsWith(u'k') || unit == u"mph");
+        const bool lengthUnit = !unit.isEmpty() && !speedUnit;
+        const bool aboutSpeed = !m.captured(3).isEmpty() || !m.captured(5).isEmpty();
+        if ((aboutSpeed && lengthUnit) || (!aboutSpeed && speedUnit)) return {};  // "speed above 18 metres": not a speed
+        if (unit == u"mph" || unit.startsWith(QLatin1String("miles"))) value = QString::number(value.toDouble() * 1.609344, 'g', 12);
         if (!m.captured(1).isEmpty() && !m.captured(5).isEmpty())  // "y velocity above 2"
             return QStringLiteral("car.velocity.%1 %2 %3").arg(m.captured(1).toLower(), op, value);
         if (!m.captured(3).isEmpty()) {  // speed / velocity
             if (!m.captured(4).isEmpty()) return QStringLiteral("car.velocity.%1 %2 %3").arg(m.captured(4), op, value);
-            const auto unit = m.captured(8);
             if (unit.startsWith(u"m/") || unit.startsWith(u"meters per") || unit.startsWith(u"metres per"))
                 return QStringLiteral("car.speed %1 %2").arg(op, value);
             return QStringLiteral("kmh(car.speed) %1 %2").arg(op, value);
@@ -332,7 +339,11 @@ QString Condition(QString c, bool negated) {
         QString words = m.captured(1);
         words.replace(QStringLiteral("faster"), QStringLiteral("greater")).replace(QStringLiteral("slower"), QStringLiteral("less"));
         QString op = Operator(words, &ok);
-        if (ok) { if (negated) op = Flip(op); return QStringLiteral("kmh(car.speed) %1 %2").arg(op, m.captured(2)); }
+        if (ok) {
+            if (negated) op = Flip(op);
+            const QString v = m.captured(3) == u"mph" ? QString::number(m.captured(2).toDouble() * 1.609344, 'g', 12) : m.captured(2);
+            return QStringLiteral("kmh(car.speed) %1 %2").arg(op, v);
+        }
     }
     // Curated conditions.
     struct Phrase { QRegularExpression rx; const char *expr; const char *negatedExpr; };
