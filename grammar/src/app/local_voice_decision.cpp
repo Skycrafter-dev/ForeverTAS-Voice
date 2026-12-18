@@ -147,6 +147,10 @@ bool IsQuestion(const QString &text)
         R"(^\W*(?:can|could|may)\s+i\s+(?:delete|remove|reset|clear|erase|overwrite|discard|drop|disable|cancel|stop|close|undo|turn off|get rid of)\b)"));
     if (mayI.match(t).hasMatch()) return true;
     if (aux.match(t).hasMatch()) return true;
+    // "if the car is airborne, what is its state?": a condition leading a question is a question.
+    static const QRegularExpression conditionThen(QStringLiteral(R"(^\W*(?:if|when|whenever|while)\b[^,;]*[,;]\s*(.*)$)"));
+    if (const auto m = conditionThen.match(t); m.hasMatch() && (wh.match(m.captured(1)).hasMatch() || aux.match(m.captured(1)).hasMatch()))
+        return true;
     if (whAsk.match(t).hasMatch()) return true;
     return wh.match(t).hasMatch() && (t.endsWith(u'?') || !t.contains(u','));
 }

@@ -258,8 +258,8 @@ QString Operator(QString words, bool *ok) {
     words = words.simplified();
     *ok = true;
     static const QList<QPair<QRegularExpression, QString>> ops{
-        {Rx(R"(^(?:greater than or equal to|more than or equal to|higher than or equal to|above or equal to|at least|no less than|not less than|not lower than|not below|>=)$)"), ">="},
-        {Rx(R"(^(?:less than or equal to|lower than or equal to|below or equal to|at most|no more than|not more than|not higher than|not above|<=)$)"), "<="},
+        {Rx(R"(^(?:greater than or equal to|more than or equal to|higher than or equal to|above or equal to|at least|no less than|not less than|not lower than|no lower than|no smaller than|not below|>=)$)"), ">="},
+        {Rx(R"(^(?:less than or equal to|lower than or equal to|below or equal to|at most|no more than|not more than|not higher than|no higher than|no greater than|no bigger than|not above|<=)$)"), "<="},
         {Rx(R"(^(?:not equal to|not|different from|other than|!=)$)"), "!="},
         {Rx(R"(^(?:higher than|greater than|bigger than|larger than|more than|above|over|exceeding|exceeds|beyond|>)$)"), ">"},
         {Rx(R"(^(?:lower than|less than|smaller than|below|under|beneath|<)$)"), "<"},
@@ -280,18 +280,25 @@ QString Condition(QString c, bool negated) {
     c = c.simplified();
     static const auto negativeWord = Rx(R"(\b(?:negative|minus)\s+(?=\d))");
     c.replace(negativeWord, QStringLiteral("-"));
+    // "z is 3 or more" / "speed 100 or less": the operator after its value.
+    static const auto orMore = Rx(R"(\b(?:is\s+)?(-?\d+(?:\.\d+)?)\s+or\s+(?:more|greater|higher|above|over|bigger|larger)\b)");
+    static const auto orLess = Rx(R"(\b(?:is\s+)?(-?\d+(?:\.\d+)?)\s+or\s+(?:less|lower|below|under|smaller|fewer)\b)");
+    c.replace(orMore, QStringLiteral("at least \\1"));
+    c.replace(orLess, QStringLiteral("at most \\1"));
     // Comparisons on car quantities: "car y higher than 87", "x to be greater than or equal to 3".
     static const auto cmp = Rx(
-        R"((?:the\s+)?(?:car\s*(?:'s\s*)?)?(?:(x|y|z)|(height|altitude|elevation)|(speed|velocity))(?:\s+(?:position|coordinate|coord|value|component|axis))?(?:\s+(x|y|z))?(?:\s+(?:speed|velocity))?\s+(?:is\s+|be\s+|being\s+|must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+|to\s+be\s+|of\s+|stays?\s+|remains?\s+)?((?:not\s+)?(?:greater|higher|bigger|larger|more|less|lower|smaller|above|over|below|under|beneath|exceeding|exceeds|beyond|equal|equals|exactly|at least|at most|no less|no more|different|other)(?:\s+than)?(?:\s+or\s+equal)?(?:\s+to)?|>=|<=|!=|==|=|>|<)\s*)" "(-?\\d+(?:\\.\\d+)?)" R"((?:\s*(km/h|kmh|kph|kilometers per hour|m/s|meters per second|metres per second|m|meters|metres))?$)");
+        R"((?:the\s+)?(?:car\s*(?:'s\s*)?)?(?:(x|y|z)|(height|altitude|elevation)|(speed|velocity))(?:\s+(?:position|coordinate|coord|value|component|axis))?(?:\s+(x|y|z))?(?:\s+(speed|velocity))?\s+(?:is\s+|be\s+|being\s+|must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+|to\s+be\s+|of\s+|stays?\s+|remains?\s+)?((?:not\s+)?(?:greater|higher|bigger|larger|more|less|lower|smaller|above|over|below|under|beneath|exceeding|exceeds|beyond|equal|equals|exactly|at least|at most|no less|no more|no lower|no higher|no smaller|no greater|no bigger|different|other)(?:\s+than)?(?:\s+or\s+equal)?(?:\s+to)?|>=|<=|!=|==|=|>|<)\s*)" "(-?\\d+(?:\\.\\d+)?)" R"((?:\s*(km/h|kmh|kph|kilometers per hour|m/s|meters per second|metres per second|m|meters|metres))?$)");
     if (const auto m = cmp.match(c); m.hasMatch() && m.capturedStart() == 0) {
         bool ok = false;
-        QString op = Operator(m.captured(5), &ok);
+        QString op = Operator(m.captured(6), &ok);
         if (!ok) return {};
         if (negated) op = Flip(op);
-        const auto value = m.captured(6);
+        const auto value = m.captured(7);
+        if (!m.captured(1).isEmpty() && !m.captured(5).isEmpty())  // "y velocity above 2"
+            return QStringLiteral("car.velocity.%1 %2 %3").arg(m.captured(1).toLower(), op, value);
         if (!m.captured(3).isEmpty()) {  // speed / velocity
             if (!m.captured(4).isEmpty()) return QStringLiteral("car.velocity.%1 %2 %3").arg(m.captured(4), op, value);
-            const auto unit = m.captured(7);
+            const auto unit = m.captured(8);
             if (unit.startsWith(u"m/") || unit.startsWith(u"meters per") || unit.startsWith(u"metres per"))
                 return QStringLiteral("car.speed %1 %2").arg(op, value);
             return QStringLiteral("kmh(car.speed) %1 %2").arg(op, value);
@@ -316,6 +323,7 @@ QString Condition(QString c, bool negated) {
         {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving)\s+(?:down|downwards|downward|downhill)\b|\b(?:downwards|downward|downhill|falling|descending|dropping)\b|^(?:down|going down)$)"),
          "car.velocity.y < 0", "car.velocity.y >= 0"},
         {Rx(R"(\b(?:sliding|drifting|skidding)\b)"), "car.sliding = 1", "car.sliding = 0"},
+        {Rx(R"(\b(?:airborne|in the air|in the air)\b)"), "car.velocity.y != 0", "car.velocity.y = 0"},
     };
     // A phrase holds the whole condition: what is left must be filler
     // ("the car must be happy while travelling upward" is not "upward").
@@ -374,6 +382,8 @@ bool Clause(const QString &clause, Parsed &out) {
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
     static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
+    static const auto colon = Rx(R"(:\s+)");
+    c.replace(colon, QStringLiteral(" "));
     // "first" said as a word of order ("first set the box ...", "size first: 2 by 6") is no value.
     static const auto firstWord = Rx(R"(^(?:1st|first|firstly)\s*[:,]?\s+(?=(?:set|make|put|place|add|use|create|give|change|switch|turn|the box|a box|box|size|dimensions?|window|timeframe|time frame)\b)|\s*\b(?:1st|first)\s*:\s*)");
     c.replace(firstWord, QStringLiteral(" "));
@@ -390,7 +400,7 @@ bool Clause(const QString &clause, Parsed &out) {
                           std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) {
                               return s.kind == u"target" || s.kind == u"box_place" || s.kind == u"box_size"; });
     static const auto placeLoose = Rx(
-        R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
+        R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(?:about|around|roughly|approximately)\s+)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
     for (int again = 0; again < 3 && aboutBox && !place.match(c).hasMatch(); ++again) {
         if (const auto m = placeLoose.match(c); m.hasMatch() && !c.contains(QRegularExpression(QStringLiteral(R"(\b(?:seconds?|secs?|ticks?|ms|minutes?)\b)")))) {
             const double d = (m.captured(1).isEmpty() ? m.captured(4) : m.captured(1)).toDouble();
@@ -460,7 +470,7 @@ bool Clause(const QString &clause, Parsed &out) {
         }
     // Target window.
     static const auto window = Rx(
-        R"((?:\b(?:set|make|put|change)\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range)\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
+        R"((?:\b(?:set|make|put|change)\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range|times?(?=\s+(?:from\s+|between\s+)?-?\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)?\s*(?:to|until|till|through|-)\s*\d))\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z]))");
     static const auto window2 = Rx(
         R"((?:\b(?:set|make)\s+)?(?:\bthe\s+)?\b(?:inputs?|input changes?|changes?|modifications?)\s+(?:can\s+|may\s+|should\s+|only\s+)*(?:change\s+|be changed\s+|happen\s+|vary\s+)?(?:only\s+)?(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
