@@ -113,9 +113,12 @@ bool IsQuestion(const QString &text)
     // intonation; a leading "when ..., do X" clause is a condition.
     const QString t = language::StripDiscourse(text).trimmed().toLower();
     static const QRegularExpression aux(QStringLiteral(
-        R"(^\W*(?:is|are|was|were|do|does|did|have|has|had|shall|should|may|might|am)\b(?!\s+(?:you\s+mind|it\s+possible)\b))"));
-    static const QRegularExpression wh(QStringLiteral(R"(^\W*(?:what|which|who|whom|whose|why|how|when|where)\b)"));
+        R"(^\W*(?:(?:is|are|was|were|does|did|shall|should|may|might|am)\b(?!\s+(?:you\s+mind|it\s+possible)\b)|(?:do|have|has|had)\s+(?:you|i|we|they)\b(?!\s+mind\b)))"));
+    // "Do a box target ...", "Have the inputs change ...": imperatives; "when ..." is a condition unless it asks.
+    static const QRegularExpression wh(QStringLiteral(R"(^\W*(?:what|which|who|whom|whose|why)\b)"));
+    static const QRegularExpression whAsk(QStringLiteral(R"(^\W*(?:how|when|where)\b)"));
     if (aux.match(t).hasMatch()) return true;
+    if (whAsk.match(t).hasMatch()) return t.endsWith(u'?');
     return wh.match(t).hasMatch() && (t.endsWith(u'?') || !t.contains(u','));
 }
 bool Changes(LocalAction action)
