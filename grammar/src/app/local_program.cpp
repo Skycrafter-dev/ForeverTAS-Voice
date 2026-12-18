@@ -702,7 +702,7 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     const auto tokens = Repair(language::PrepareSpoken(spoken, true).split(u' ', Qt::SkipEmptyParts), &retracted);
     if (retracted) { problem = QStringLiteral("Cancelled. Nothing changed."); return {}; }
     Parsed parsed;
-    QString lastVerb, pendingRange;
+    QString lastVerb, pendingRange, pendingPart;
     // A correction can drop the "of": "12 metres behind the car, no, 10 metres ahead" leaves "10 metres ahead the car".
     static const QSet<QString> sides{"ahead", "behind", "left", "right", "above", "below"};
     auto toks = tokens;
@@ -728,7 +728,25 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             pendingRange = clause.join(u' ');
             continue;
         }
-        if (!Clause(clause.join(u' '), parsed)) {
+        // "Time window first: 5.5 seconds until 7.25", "size 1st: 2 by 6.5": a clause naming only a part takes its
+        // value from the next clause.
+        static const auto partOnly = Rx(R"(^(?:(?:set|make|change)\s+)?(?:the\s+)?(?:time\s*frame|timeframe|time window|input window|window|size|dimensions?|box size)(?:\s+(?:1st|first))?$)");
+        if (partOnly.match(clause.join(u' ')).hasMatch() && pendingPart.isEmpty()) {
+            pendingPart = clause.join(u' ').remove(QRegularExpression(QStringLiteral("\\s+(?:1st|first)$")));
+            continue;
+        }
+        QString text = clause.join(u' ');
+        static const auto partColon = Rx(R"(^((?:(?:set|make|change)\s+)?(?:the\s+)?(?:time\s*frame|timeframe|time window|input window|window|size|dimensions?|box size))(?:\s+(?:1st|first))?\s*:\s*)");
+        text.replace(partColon, QStringLiteral("\\1 "));
+        if (!pendingPart.isEmpty()) {
+            Parsed joined = parsed;
+            if (!Clause(pendingPart + u' ' + text, joined)) {
+                problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(pendingPart.left(80));
+                return {};
+            }
+            parsed = joined;
+            pendingPart.clear();
+        } else if (!Clause(text, parsed)) {
             problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(parsed.unknown.left(80));
             return {};
         }
@@ -740,6 +758,10 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             }
             pendingRange.clear();
         }
+    }
+    if (!pendingPart.isEmpty()) {
+        problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(pendingPart.left(80));
+        return {};
     }
     if (!pendingRange.isEmpty()) {
         problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(pendingRange.left(80));
