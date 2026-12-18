@@ -224,8 +224,7 @@ QString ReadObjectCanonical(const QString &raw)
         "what", "which", "how", "many", "is", "are", "was", "were", "there", "do", "does", "did", "we", "i", "you", "have",
         "has", "got", "been", "the", "a", "an", "all", "every", "my", "our", "list", "show", "display", "see", "give", "me",
         "tell", "pull", "up", "bring", "can", "could", "would", "please", "let", "us", "check", "of", "any", "currently",
-        "right", "now", "so", "far", "in", "here", "available", "existing", "listed", "me", "just", "quickly", "kindly",
-        "open", "opened", "loaded", "running", "exist", "exists", "at", "moment", "this"};
+        "right", "now", "so", "far", "in", "here", "available", "existing", "listed", "me", "just", "quickly", "kindly"};
     struct Object { const char *rx; const char *canonical; };
     static const Object objects[] = {
         {R"(\b(?:all|every|each)\s+(?:the\s+|of\s+the\s+)?pass(?:es)?\b|\bpasses\s+(?:are\s+)?(?:configured\s+)?including\s+disabled(?:\s+ones)?\b)", "list all passes"},
