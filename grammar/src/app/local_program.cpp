@@ -415,9 +415,15 @@ bool Clause(const QString &clause, Parsed &out) {
         R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(?:about|around|roughly|approximately)\s+)?(?:(-?\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|vertically|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
     for (int again = 0; again < 3 && aboutBox && !place.match(c).hasMatch(); ++again) {
         // "y above 42", "with speed under 200": a comparison of a car quantity, not a place.
-        static const auto quantityBefore = Rx(R"(\b(?:x|y|z|height|altitude|elevation)(?:\s+(?:is|be|must be|should be|stays?|remains?|not|isn't|of the car))*\s*$)");
+        static const auto quantityBefore = Rx(R"(\b(?:x|y|z|height|altitude|elevation|speed)(?:\s+(?:is|be|must be|should be|stays?|remains?|not|isn't|of the car))*\s*$)");
         const auto mm = placeLoose.match(c);
         if (mm.hasMatch() && quantityBefore.match(c.left(mm.capturedStart())).hasMatch()) break;
+        // "under 150" with no unit and no box in its clause ("speed above 100 and under 150"): a comparison, not a place.
+        static const auto vertical = Rx(R"(^(?:above|over|below|under|beneath)$)");
+        static const auto unit = Rx(R"(\d\s*(?:meters?|metres?|m)(?![a-z/]))");
+        static const auto boxHere = Rx(R"(\b(?:box|cent(?:re|er)|centred|centered|it|its|place|put|set)\b)");
+        if (mm.hasMatch() && vertical.match((mm.captured(2).isEmpty() ? mm.captured(3) : mm.captured(2)).toLower()).hasMatch() &&
+            !unit.match(mm.captured(0)).hasMatch() && !boxHere.match(c).hasMatch()) break;
         if (const auto m = mm; m.hasMatch() && !c.contains(QRegularExpression(QStringLiteral(R"(\b(?:seconds?|secs?|ticks?|ms|minutes?)\b)")))) {
             const double d = (m.captured(1).isEmpty() ? m.captured(4) : m.captured(1)).toDouble();
             const auto where = (m.captured(2).isEmpty() ? m.captured(3) : m.captured(2)).toLower();
