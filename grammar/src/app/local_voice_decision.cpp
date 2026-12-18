@@ -303,15 +303,41 @@ bool IsNarration(const QString &text)
 // Said to another person ("teammate, pause the replay", "chat, slow it down", "Alex, go to checkpoint 3"): not a
 // request to the app, which asks whether it was meant. Only the app's own names ("computer", "ForeverTAS"), "hey" or no
 // address at all speak to the app. (A capitalised word before a comma is usually a greeting, not a name: not used.)
-bool ToSomeoneElse(const QString &text)
+bool ToSomeoneElse(const QString &text, QString *rest = nullptr)
 {
     static const QRegularExpression addressed(QStringLiteral(
         R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo)\s+)?(?:teammates?|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|people|gang|friends?|sir|madam|babe)\b\s*[,!]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
-    return addressed.match(text).hasMatch();
+    const auto m = addressed.match(text);
+    if (m.hasMatch() && rest) *rest = text.mid(m.capturedEnd() - 1).trimmed();  // the request after the address
+    return m.hasMatch();
 }
-QJsonObject addressedElsewhere()
+QJsonObject decideTyped(const QString &text);
+// Said to someone else: when the rest is one command, it is offered as the single option of a card ("Did you mean me?
+// Go to 5 seconds"), so one yes runs it; otherwise nothing runs.
+QJsonObject addressedElsewhere(const QString &rest)
 {
+    if (!rest.isEmpty()) {
+        QString problem;
+        const QJsonObject r = decideTyped(rest);
+        const QJsonArray steps = r.value(QLatin1String("steps")).toArray();
+        if (r.value(QLatin1String("kind")) == QLatin1String("program") && steps.size() == 1 &&
+            !steps.first().toObject().value(QLatin1String("capability")).toString().startsWith(QLatin1String("setup."))) {
+            if (const auto intent = parseCommand(rest, problem)) {
+                QString label = rest;
+                while (!label.isEmpty() && QStringLiteral(".!?,").contains(label.back())) label.chop(1);
+                if (!label.isEmpty()) label[0] = label[0].toUpper();
+                return QJsonObject{{"kind", "clarify"},
+                                   {"question", QStringLiteral("Did you mean me? %1").arg(label)},
+                                   {"options", QJsonArray{QJsonObject{{"label", label}, {"steps", steps},
+                                                                      {"bound", EncodeLocalIntent(*intent)},
+                                                                      {"numbers", QJsonArray{}}}}},
+                                   {"status_hint", "choices"},
+                                   {"allow_default", true},
+                                   {"unavailable", 0}};
+            }
+        }
+    }
     return clarify(QStringLiteral("Did you mean me? Say it without the name."));
 }
 QJsonObject narrated()
@@ -324,7 +350,7 @@ QJsonObject narrated()
 QJsonObject decideTyped(const QString &text)
 {
     if (IsNarration(text)) return narrated();
-    if (ToSomeoneElse(text)) return addressedElsewhere();
+    if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -364,7 +390,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
     const QString &text = in.text;
     if (IsNarration(text)) return narrated();
-    if (ToSomeoneElse(text)) return addressedElsewhere();
+    if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
