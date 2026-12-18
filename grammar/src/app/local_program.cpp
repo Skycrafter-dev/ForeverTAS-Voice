@@ -100,6 +100,10 @@ QStringList Repair(QStringList t, bool *retracted) {
         const auto keepBoth = [&] { t = t.mid(0, at) + t.mid(at + len); };
         static const QSet<QString> giveUp{"forget", "never", "cancel", "nothing", "stop", "don't", "do"};
         if (repair.isEmpty() || giveUp.contains(repair.first())) { *retracted = true; return {}; }
+        // "box target 5 m ahead, no, only when sliding": a condition after the marker adds a restriction; it replaces
+        // nothing ("5 m, no, 6 m" still corrects, value for value).
+        static const QSet<QString> conditionLead{"only", "when", "while", "whenever", "if", "unless", "provided"};
+        if (conditionLead.contains(repair.first())) { keepBoth(); continue; }
         int end = at;  // reparandum ends before the marker (and its pause)
         while (end > 0 && IsPunct(t[end - 1])) --end;
         int start = -1;
@@ -405,7 +409,7 @@ bool SameCommand(const LocalIntent &a, const LocalIntent &b) {
 // Stage 3: one clause.
 bool Clause(const QString &clause, Parsed &out) {
     QString c = clause.simplified();
-    static const auto courtesy = Rx(R"(^(?:please|thanks|thank you|cheers|ok|okay|right|alright|so|well|now|yeah|yes)$)");
+    static const auto courtesy = Rx(R"(^(?:please|thanks|thank you|cheers|ok|okay|right|alright|so|well|now|yeah|yes)$|^(?:(?:ok|okay|alright|right|so|hey|yo|hi)\s+)?(?:chat|yo|hey|folks|guys|everyone|everybody|team|streamer|stream|viewers)$|^for (?:the )?(?:stream|chat|viewers)$|^(?:late night|real quick|quick one|one sec)$|^of (?:the car|it)$|^set (?:it|this|things) up$)");
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
     static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|set (?:this|it|things) up(?: so(?: that)?)?\s+(?=(?:only|when|whenever|while|if|that|the|a|with|then|and)\b)|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
