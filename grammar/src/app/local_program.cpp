@@ -201,6 +201,8 @@ QStringList Repair(QStringList t, bool *retracted) {
             }
         }
         if (start < 0) { *retracted = true; return {}; }
+        // "in front" is one direction: "5 m in front of the car , no , behind" replaces both words.
+        if (start > 0 && t[start] == u"front" && t[start - 1] == u"in") --start;
         t = t.mid(0, start) + t.mid(r);
     }
     // Restarts and repetitions: "set a , set a box" / "the the box".
