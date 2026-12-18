@@ -211,6 +211,49 @@ QString WithoutFrame(const QString &text)
     return t == text.trimmed() ? QString() : t;
 }
 
+// A request that only asks to see one thing ("which results have been saved?", "all passes", "base score", "which TAS
+// files do we have"): the read command whose object it names. Every word must be a question or showing word, a function
+// word or a word of that object, and exactly one object must be named; it only ever gives a read.
+QString ReadObjectCanonical(const QString &raw)
+{
+    QString t = language::NormalizeSpoken(raw).toLower();
+    t.replace(QRegularExpression(QStringLiteral(R"([?!.,;:]+)")), QStringLiteral(" "));
+    t = t.simplified();
+    if (t.isEmpty() || t.size() > 120) return {};
+    static const QSet<QString> frame{
+        "what", "which", "how", "many", "is", "are", "was", "were", "there", "do", "does", "did", "we", "i", "you", "have",
+        "has", "got", "been", "the", "a", "an", "all", "every", "my", "our", "list", "show", "display", "see", "give", "me",
+        "tell", "pull", "up", "bring", "can", "could", "would", "please", "let", "us", "check", "of", "any", "currently",
+        "right", "now", "so", "far", "in", "here", "available", "existing", "listed", "me", "just", "quickly", "kindly"};
+    struct Object { const char *rx; const char *canonical; };
+    static const Object objects[] = {
+        {R"(\b(?:all|every|each)\s+(?:the\s+|of\s+the\s+)?pass(?:es)?\b|\bpasses\s+(?:are\s+)?(?:configured\s+)?including\s+disabled(?:\s+ones)?\b)", "list all passes"},
+        {R"(\b(?:tas|tas\s+files?|tases|scripts?)\b)", "list every tas"},
+        {R"(\bsaved\s+results?\b|\bresults?\s+(?:that\s+)?(?:have\s+been\s+|has\s+been\s+|are\s+|were\s+|got\s+)?saved\b)", "list saved results"},
+        {R"(\bbase(?:'s|\s+s)?\s+score\b|\bscore\s+(?:does\s+the\s+base\s+have|of\s+the\s+base)\b)", "show base score"},
+        {R"(\bcurrent\s+best(?:\s+result)?\b|\bbest\s+result(?:\s+(?:we\s+(?:have|ve)\s+got|so\s+far))?\b)", "show current best result"},
+        {R"(\b(?:current\s+)?condition\b)", "show the condition"},
+        {R"(\bsetups\b)", "list setups"},
+        {R"(\btabs\b)", "list tabs"},
+        {R"(\bcheckpoints\b)", "list checkpoints"}};
+    static const QSet<QString> objectWords{"pass", "passes", "configured", "including", "disabled", "ones", "tas", "files",
+        "file", "tases", "scripts", "script", "saved", "results", "result", "that", "base", "s", "score", "best", "current",
+        "condition", "setups", "tabs", "checkpoints", "each", "ve"};
+    static const QRegularExpression word(QStringLiteral(R"([a-z']+|\d+)"));
+    for (auto it = word.globalMatch(t); it.hasNext();) {
+        const QString w = it.next().captured(0);
+        if (!frame.contains(w) && !objectWords.contains(w)) return {};
+    }
+    QString found;
+    for (const auto &o : objects) {
+        if (QRegularExpression(QString::fromLatin1(o.rx)).match(t).hasMatch()) {
+            if (!found.isEmpty()) return {};  // two things named: not one request
+            found = QString::fromLatin1(o.canonical);
+        }
+    }
+    return found;
+}
+
 std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
 {
     auto intent = ParseLocalIntent(text, problem);
@@ -227,6 +270,16 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
             if (auto framed = ParseLocalIntent(bare, why)) {
                 const LocalEffect e = LocalActionEffect(framed->action);
                 if (e == LocalEffect::Read || e == LocalEffect::View) { problem.clear(); intent = framed; }
+            }
+        }
+    }
+    if (!intent) {
+        const QString bare = WithoutFrame(text);
+        if (const QString canonical = ReadObjectCanonical(bare.isEmpty() ? text : bare); !canonical.isEmpty()) {
+            QString why;
+            if (auto read = ParseLocalIntent(canonical, why); read && LocalActionEffect(read->action) == LocalEffect::Read) {
+                problem.clear();
+                intent = read;
             }
         }
     }
