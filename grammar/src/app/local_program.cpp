@@ -342,7 +342,7 @@ QString Condition(QString c, bool negated) {
     if (const auto m = gear.match(c); m.hasMatch() && onlyFiller(m))
         return QStringLiteral("car.gear %1 %2").arg(negated ? QStringLiteral("!=") : QStringLiteral("="),
                                                     m.captured(1).isEmpty() ? m.captured(2) : m.captured(1));
-    static const auto cps = Rx(R"(\b(after|past|before)\s+(?:the\s+)?(?:checkpoint|cp)\s+(\d+)\b|\b(after|past|before)\s+(?:the\s+)?(\d+)(?:st|nd|rd|th)\s+(?:checkpoint|cp)\b)");
+    static const auto cps = Rx(R"(\b(after|past|before)\s+(?:the\s+)?(?:checkpoint|cp)\s*(\d+)\b|\b(after|past|before)\s+(?:the\s+)?(\d+)(?:st|nd|rd|th)\s+(?:checkpoint|cp)\b)");
     if (const auto m = cps.match(c); m.hasMatch() && onlyFiller(m)) {
         const auto when = m.captured(1).isEmpty() ? m.captured(3) : m.captured(1);
         const auto n = m.captured(2).isEmpty() ? m.captured(4) : m.captured(2);
@@ -351,7 +351,14 @@ QString Condition(QString c, bool negated) {
         return QStringLiteral("car.cps %1 %2").arg(op, n);
     }
     // "after reaching / passing / going through checkpoint 2", "beyond checkpoint 2", "from checkpoint 2 on".
-    static const auto reaching = Rx(R"(\b(?:after\s+(?:reaching|passing|taking|crossing|going\s+through|getting\s+(?:through|past))|beyond|from)\s+(?:the\s+)?(?:checkpoint|cp)\s+(\d+)(?:\s+(?:on|onwards|onward))?\b)");
+    static const auto reaching = Rx(R"(\b(?:after\s+(?:reaching|passing|taking|crossing|hitting|getting|collecting|going\s+through|getting\s+(?:to|through|past))|beyond|from|following|post|later\s+than)\s+(?:the\s+)?(?:checkpoint|cp)\s*(\d+)(?:\s+(?:on|onwards|onward))?\b)");
+    // "(when / once) it reaches checkpoint 2", "2 checkpoints passed", "checkpoint 2 or later", "at least checkpoint 2".
+    static const auto reaches = Rx(R"(^(?:(?:it|the car|we|i|you)\s+)?(?:reaches|reached|gets\s+to|got\s+to|hits|hit|passes|passed|crosses|crossed|takes|took|collects|collected|pass|reach|hit|get\s+to)\s+(?:the\s+)?(?:checkpoint|cp)\s+(\d+)$|^(\d+)\s+checkpoints?\s+(?:passed|taken|reached|crossed|done|collected)$|^(?:checkpoint|cp)\s+(\d+)\s+or\s+(?:later|after|beyond|more)$|^at\s+least\s+(?:checkpoint|cp)\s+(\d+)$|^after\s+(?:the\s+car|it|we|i)\s+(?:reaches|passes|hits|gets\s+to|crosses)\s+(?:checkpoint|cp)\s+(\d+)$|^after\s+(?:checkpoint|cp)\s+(\d+)\s+is\s+(?:done|passed|reached|taken)$|^(?:checkpoint|cp)\s+(\d+)\s+(?:onwards|onward|on)$)");
+    if (const auto m = reaches.match(c); m.hasMatch()) {
+        QString n;
+        for (int k = 1; k <= 7 && n.isEmpty(); ++k) n = m.captured(k);
+        return QStringLiteral("car.cps %1 %2").arg(negated ? QStringLiteral("<") : QStringLiteral(">="), n);
+    }
     if (const auto m = reaching.match(c); m.hasMatch() && onlyFiller(m) &&
         (!m.captured(0).startsWith(QLatin1String("from")) || m.captured(0).contains(QRegularExpression(QStringLiteral(R"(\s(?:on|onwards|onward)$)")))))
         return QStringLiteral("car.cps %1 %2").arg(negated ? QStringLiteral("<") : QStringLiteral(">="), m.captured(1));
@@ -407,7 +414,11 @@ bool Clause(const QString &clause, Parsed &out) {
     static const auto placeLoose = Rx(
         R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(?:about|around|roughly|approximately)\s+)?(?:(-?\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|vertically|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
     for (int again = 0; again < 3 && aboutBox && !place.match(c).hasMatch(); ++again) {
-        if (const auto m = placeLoose.match(c); m.hasMatch() && !c.contains(QRegularExpression(QStringLiteral(R"(\b(?:seconds?|secs?|ticks?|ms|minutes?)\b)")))) {
+        // "y above 42", "with speed under 200": a comparison of a car quantity, not a place.
+        static const auto quantityBefore = Rx(R"(\b(?:x|y|z|height|altitude|elevation)(?:\s+(?:is|be|must be|should be|stays?|remains?|not|isn't|of the car))*\s*$)");
+        const auto mm = placeLoose.match(c);
+        if (mm.hasMatch() && quantityBefore.match(c.left(mm.capturedStart())).hasMatch()) break;
+        if (const auto m = mm; m.hasMatch() && !c.contains(QRegularExpression(QStringLiteral(R"(\b(?:seconds?|secs?|ticks?|ms|minutes?)\b)")))) {
             const double d = (m.captured(1).isEmpty() ? m.captured(4) : m.captured(1)).toDouble();
             const auto where = (m.captured(2).isEmpty() ? m.captured(3) : m.captured(2)).toLower();
             double ahead = 0, up = 0, left = 0;
@@ -584,7 +595,7 @@ bool Clause(const QString &clause, Parsed &out) {
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
     const auto asCondition = [&]() -> QString {
         QString body = QString(c).remove(condLead).simplified();
-        static const auto onlyWhen = Rx(R"(^(?:only\s+)?(?:while|when|whenever|if)\s+(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
+        static const auto onlyWhen = Rx(R"(^(?:but\s+)?(?:only\s+)?(?:while|when|whenever|if|once|after(?=\s+(?:the\s+car|it|we|i)\s)|)\s*(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
         body.remove(onlyWhen);
         static const auto notWord = Rx(R"(\b(?:not|never|isn't|is not|mustn't|must not|shouldn't)\b)");
         bool negated = false;
@@ -615,6 +626,10 @@ bool Clause(const QString &clause, Parsed &out) {
         }
     }
     if (matched) { out.unknown = clause; return false; }
+    // In a setup, a checkpoint named without a verb ("..., then checkpoint 2") could be its condition or a seek:
+    // not understood rather than guessed.
+    static const auto bareCheckpoint = Rx(R"(^(?:(?:and|then|and then)\s+)*(?:the\s+)?(?:checkpoint|cp)\s*\d+$)");
+    if (setupContext && bareCheckpoint.match(c).hasMatch()) { out.unknown = clause; return false; }
     // A statement is context, not a command: "i m recording", "i m done with this workspace".
     // Not once setup steps came first ("..., when y is over 250 and i m falling": "i" is the car), and never a
     // state of the car: such a clause must parse or the request is not understood.
