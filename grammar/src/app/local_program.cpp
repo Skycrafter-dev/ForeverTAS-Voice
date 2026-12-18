@@ -342,7 +342,16 @@ QString Condition(QString c, bool negated) {
         {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving)\s+(?:down|downwards|downward|downhill)\b|\b(?:downwards|downward|downhill|falling|descending|dropping)\b|^(?:down|going down)$|\b(?:downward|downwards)\s+motion\b)"),
          "car.velocity.y < 0", "car.velocity.y >= 0"},
         {Rx(R"(\b(?:sliding|drifting|skidding)\b)"), "car.sliding = 1", "car.sliding = 0"},
-        {Rx(R"(\b(?:airborne|in the air|in the air)\b)"), "car.velocity.y != 0", "car.velocity.y = 0"},
+        // Airborne = no wheel touches the ground (docs/CONDITIONS.md: car.wheels.*.groundcontact); on the ground = one does.
+        {Rx(R"(\b(?:airborne|in the air|off the ground|not touching the ground|no wheels? on the ground)\b)"),
+         "car.wheels.frontleft.groundcontact = 0 AND car.wheels.frontright.groundcontact = 0 AND car.wheels.backleft.groundcontact = 0 AND car.wheels.backright.groundcontact = 0",
+         "car.wheels.frontleft.groundcontact = 1 OR car.wheels.frontright.groundcontact = 1 OR car.wheels.backleft.groundcontact = 1 OR car.wheels.backright.groundcontact = 1"},
+        {Rx(R"(\b(?:on the ground|grounded|touching the ground)\b)"),
+         "car.wheels.frontleft.groundcontact = 1 OR car.wheels.frontright.groundcontact = 1 OR car.wheels.backleft.groundcontact = 1 OR car.wheels.backright.groundcontact = 1",
+         "car.wheels.frontleft.groundcontact = 0 AND car.wheels.frontright.groundcontact = 0 AND car.wheels.backleft.groundcontact = 0 AND car.wheels.backright.groundcontact = 0"},
+        {Rx(R"(\bon (?:all )?four wheels\b)"),
+         "car.wheels.frontleft.groundcontact = 1 AND car.wheels.frontright.groundcontact = 1 AND car.wheels.backleft.groundcontact = 1 AND car.wheels.backright.groundcontact = 1",
+         "car.wheels.frontleft.groundcontact = 0 OR car.wheels.frontright.groundcontact = 0 OR car.wheels.backleft.groundcontact = 0 OR car.wheels.backright.groundcontact = 0"},
     };
     // A phrase holds the whole condition: what is left must be filler
     // ("the car must be happy while travelling upward" is not "upward").
