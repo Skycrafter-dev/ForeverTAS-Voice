@@ -21,5 +21,5 @@ FRAME("history.compare_first_pickup", "compare the selected history run with the
 FRAME("history.use_setup", "use the setup of the selected history result", "selected|history setup use|start|set|grab", "history selected result search settings current save", "", "")
 FRAME("history.keep_selected", "make the selected history result the base", "selected|history base|run_base", "set use save make replace result history selected turn start current", "", "")
 FRAME("history.share_run", "share the selected history run", "selected|history share", "result start history selected show give copy make save code playback", "", "")
-FRAME("history.copy_inputs", "copy the selected history inputs", "selected|history inputs copy|clipboard|grab", "result start history selected set move show give make", "", "")
+FRAME("history.copy_inputs", "copy the selected history inputs", "history|result inputs copy|clipboard|grab", "result start history selected set move show give make", "", "")
 FRAME("history.select", "select history result {1}", "history|result use|move", "history result first set", "I", "")

@@ -2221,7 +2221,7 @@ bool OtherAppRequest(const QString &spoken) {
 bool AffirmativeReply(const QString &spoken) {
     // An affirmation followed by at most one more word, or by nothing but a pronoun-object verb ("okay, undo that",
     // "yes, do it again", "sure, keep it", "fine, the second one"): a reply to a question that is not open.
-    static const QRegularExpression reply(R"(^\W*(?:yes|yeah|yep|yup|sure|confirm(?:ed)?|correct|exactly|affirmative)\b[\s,.!-]*(\S+)?[\s.!?]*$)",
+    static const QRegularExpression reply(R"(^\W*(?:yes|yeah|yep|yup|sure|confirm(?:ed)?|correct|exactly|affirmative|fine|perfect|great|cool|sounds good|go ahead|go for it)\b[\s,.!-]*(\S+)?[\s.!?]*$|^\W*(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|fine|perfect|great|cool)\b[\s,.!-]+(?:the\s+)?\w+\s+one\W*$)",
                                           QRegularExpression::CaseInsensitiveOption);
     // An affirmation followed only by a generic pro-verb and pointers ("yes, do it again", "ok, go ahead", "sure, keep
     // that one", "fine, use it"): a reply. A specific command verb ("yep, redo it", "okay, undo that") is a request.
