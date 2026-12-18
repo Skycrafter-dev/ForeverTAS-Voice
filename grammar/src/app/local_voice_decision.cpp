@@ -676,7 +676,7 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
     // ("show all the checkpoint markers", "list the cp times") lists, it never moves the replay.
     if (r.value(QLatin1String("kind")) == QLatin1String("program")) {
         static const QRegularExpression many(QStringLiteral(
-            R"(\b(?:all|every|each|list|listing)\b|\b(?:checkpoints|cps|markers|marks|times|positions|splits|spots|points)\b)"),
+            R"(\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|my\s+|its\s+)?(?:checkpoint|cp|marker|mark|time|position|split|spot|point)s?\b|\b(?:list|listing)\b|\b(?:checkpoints|cps|markers|marks|times|positions|splits|spots|points)\b)"),
             QRegularExpression::CaseInsensitiveOption);
         bool moves = false;
         for (const QJsonValue &step : r.value(QLatin1String("steps")).toArray())
