@@ -258,8 +258,8 @@ QString Operator(QString words, bool *ok) {
     words = words.simplified();
     *ok = true;
     static const QList<QPair<QRegularExpression, QString>> ops{
-        {Rx(R"(^(?:greater than or equal to|more than or equal to|higher than or equal to|above or equal to|at least|no less than|not less than|not lower than|not below|>=)$)"), ">="},
-        {Rx(R"(^(?:less than or equal to|lower than or equal to|below or equal to|at most|no more than|not more than|not higher than|not above|<=)$)"), "<="},
+        {Rx(R"(^(?:greater than or equal to|more than or equal to|higher than or equal to|above or equal to|at least|no less than|not less than|not lower than|no lower than|no smaller than|not below|>=)$)"), ">="},
+        {Rx(R"(^(?:less than or equal to|lower than or equal to|below or equal to|at most|no more than|not more than|not higher than|no higher than|no greater than|no bigger than|not above|<=)$)"), "<="},
         {Rx(R"(^(?:not equal to|not|different from|other than|!=)$)"), "!="},
         {Rx(R"(^(?:higher than|greater than|bigger than|larger than|more than|above|over|exceeding|exceeds|beyond|>)$)"), ">"},
         {Rx(R"(^(?:lower than|less than|smaller than|below|under|beneath|<)$)"), "<"},
@@ -280,18 +280,25 @@ QString Condition(QString c, bool negated) {
     c = c.simplified();
     static const auto negativeWord = Rx(R"(\b(?:negative|minus)\s+(?=\d))");
     c.replace(negativeWord, QStringLiteral("-"));
+    // "z is 3 or more" / "speed 100 or less": the operator after its value.
+    static const auto orMore = Rx(R"(\b(?:is\s+)?(-?\d+(?:\.\d+)?)\s+or\s+(?:more|greater|higher|above|over|bigger|larger)\b)");
+    static const auto orLess = Rx(R"(\b(?:is\s+)?(-?\d+(?:\.\d+)?)\s+or\s+(?:less|lower|below|under|smaller|fewer)\b)");
+    c.replace(orMore, QStringLiteral("at least \\1"));
+    c.replace(orLess, QStringLiteral("at most \\1"));
     // Comparisons on car quantities: "car y higher than 87", "x to be greater than or equal to 3".
     static const auto cmp = Rx(
-        R"((?:the\s+)?(?:car\s*(?:'s\s*)?)?(?:(x|y|z)|(height|altitude|elevation)|(speed|velocity))(?:\s+(?:position|coordinate|coord|value|component|axis))?(?:\s+(x|y|z))?(?:\s+(?:speed|velocity))?\s+(?:is\s+|be\s+|being\s+|must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+|to\s+be\s+|of\s+|stays?\s+|remains?\s+)?((?:not\s+)?(?:greater|higher|bigger|larger|more|less|lower|smaller|above|over|below|under|beneath|exceeding|exceeds|beyond|equal|equals|exactly|at least|at most|no less|no more|different|other)(?:\s+than)?(?:\s+or\s+equal)?(?:\s+to)?|>=|<=|!=|==|=|>|<)\s*)" "(-?\\d+(?:\\.\\d+)?)" R"((?:\s*(km/h|kmh|kph|kilometers per hour|m/s|meters per second|metres per second|m|meters|metres))?$)");
+        R"((?:the\s+)?(?:car\s*(?:'s\s*)?)?(?:(x|y|z)|(height|altitude|elevation)|(speed|velocity))(?:\s+(?:position|coordinate|coord|value|component|axis))?(?:\s+(x|y|z))?(?:\s+(speed|velocity))?\s+(?:is\s+|be\s+|being\s+|must\s+be\s+|should\s+be\s+|has\s+to\s+be\s+|to\s+be\s+|of\s+|stays?\s+|remains?\s+)?((?:not\s+)?(?:greater|higher|bigger|larger|more|less|lower|smaller|above|over|below|under|beneath|exceeding|exceeds|beyond|equal|equals|exactly|at least|at most|no less|no more|no lower|no higher|no smaller|no greater|no bigger|different|other)(?:\s+than)?(?:\s+or\s+equal)?(?:\s+to)?|>=|<=|!=|==|=|>|<)\s*)" "(-?\\d+(?:\\.\\d+)?)" R"((?:\s*(km/h|kmh|kph|kilometers per hour|m/s|meters per second|metres per second|m|meters|metres))?$)");
     if (const auto m = cmp.match(c); m.hasMatch() && m.capturedStart() == 0) {
         bool ok = false;
-        QString op = Operator(m.captured(5), &ok);
+        QString op = Operator(m.captured(6), &ok);
         if (!ok) return {};
         if (negated) op = Flip(op);
-        const auto value = m.captured(6);
+        const auto value = m.captured(7);
+        if (!m.captured(1).isEmpty() && !m.captured(5).isEmpty())  // "y velocity above 2"
+            return QStringLiteral("car.velocity.%1 %2 %3").arg(m.captured(1).toLower(), op, value);
         if (!m.captured(3).isEmpty()) {  // speed / velocity
             if (!m.captured(4).isEmpty()) return QStringLiteral("car.velocity.%1 %2 %3").arg(m.captured(4), op, value);
-            const auto unit = m.captured(7);
+            const auto unit = m.captured(8);
             if (unit.startsWith(u"m/") || unit.startsWith(u"meters per") || unit.startsWith(u"metres per"))
                 return QStringLiteral("car.speed %1 %2").arg(op, value);
             return QStringLiteral("kmh(car.speed) %1 %2").arg(op, value);
@@ -316,6 +323,7 @@ QString Condition(QString c, bool negated) {
         {Rx(R"(\b(?:travel(?:l)?ing|moving|going|heading|driving)\s+(?:down|downwards|downward|downhill)\b|\b(?:downwards|downward|downhill|falling|descending|dropping)\b|^(?:down|going down)$)"),
          "car.velocity.y < 0", "car.velocity.y >= 0"},
         {Rx(R"(\b(?:sliding|drifting|skidding)\b)"), "car.sliding = 1", "car.sliding = 0"},
+        {Rx(R"(\b(?:airborne|in the air|in the air)\b)"), "car.velocity.y != 0", "car.velocity.y = 0"},
     };
     // A phrase holds the whole condition: what is left must be filler
     // ("the car must be happy while travelling upward" is not "upward").
@@ -342,6 +350,11 @@ QString Condition(QString c, bool negated) {
         if (negated) op = Flip(op);
         return QStringLiteral("car.cps %1 %2").arg(op, n);
     }
+    // "after reaching / passing / going through checkpoint 2", "beyond checkpoint 2", "from checkpoint 2 on".
+    static const auto reaching = Rx(R"(\b(?:after\s+(?:reaching|passing|taking|crossing|going\s+through|getting\s+(?:through|past))|beyond|from)\s+(?:the\s+)?(?:checkpoint|cp)\s+(\d+)(?:\s+(?:on|onwards|onward))?\b)");
+    if (const auto m = reaching.match(c); m.hasMatch() && onlyFiller(m) &&
+        (!m.captured(0).startsWith(QLatin1String("from")) || m.captured(0).contains(QRegularExpression(QStringLiteral(R"(\s(?:on|onwards|onward)$)")))))
+        return QStringLiteral("car.cps %1 %2").arg(negated ? QStringLiteral("<") : QStringLiteral(">="), m.captured(1));
     static const auto reached = Rx(R"(\b(?:checkpoint|cp)\s+(\d+)\s+(?:is\s+|has\s+been\s+|was\s+)?(?:reached|passed|taken|crossed)\b)");
     if (const auto m = reached.match(c); m.hasMatch() && onlyFiller(m))
         return QStringLiteral("car.cps %1 %2").arg(negated ? QStringLiteral("<") : QStringLiteral(">="), m.captured(1));
@@ -374,6 +387,8 @@ bool Clause(const QString &clause, Parsed &out) {
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
     static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
+    static const auto colon = Rx(R"(:\s+)");
+    c.replace(colon, QStringLiteral(" "));
     // "first" said as a word of order ("first set the box ...", "size first: 2 by 6") is no value.
     static const auto firstWord = Rx(R"(^(?:1st|first|firstly)\s*[:,]?\s+(?=(?:set|make|put|place|add|use|create|give|change|switch|turn|the box|a box|box|size|dimensions?|window|timeframe|time frame)\b)|\s*\b(?:1st|first)\s*:\s*)");
     c.replace(firstWord, QStringLiteral(" "));
@@ -390,7 +405,7 @@ bool Clause(const QString &clause, Parsed &out) {
                           std::any_of(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &s) {
                               return s.kind == u"target" || s.kind == u"box_place" || s.kind == u"box_size"; });
     static const auto placeLoose = Rx(
-        R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
+        R"((?:(?:centred|centered|positioned|placed|place|put|set)\s+(?:it\s+|its\s+cent(?:re|er)\s+)?)?(?:(?:about|around|roughly|approximately)\s+)?(?:(-?\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z])\s*(?:to\s+the\s+)?(ahead|forward|forwards|in front|behind|back|backwards|above|overhead|over|up|upwards|vertically|below|under|beneath|down|downwards|left|right)|(ahead|forward|in front|behind|back|above|overhead|up|below|under|down|left|right)\s+(?:by\s+)?(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?(?![a-z]))(?:\s+(?:of|from)\s+(?:the\s+)?(?:car|vehicle|it|me|us))?\b(?!\s*(?:km|kph|kmh|mph|kilomet|per|an hour|seconds?|secs?|s\b|ms|ticks?)))");
     for (int again = 0; again < 3 && aboutBox && !place.match(c).hasMatch(); ++again) {
         if (const auto m = placeLoose.match(c); m.hasMatch() && !c.contains(QRegularExpression(QStringLiteral(R"(\b(?:seconds?|secs?|ticks?|ms|minutes?)\b)")))) {
             const double d = (m.captured(1).isEmpty() ? m.captured(4) : m.captured(1)).toDouble();
@@ -400,7 +415,7 @@ bool Clause(const QString &clause, Parsed &out) {
             else if (where == u"right") left = -d;
             else if (where.contains(u"ahead") || where.contains(u"forward") || where.contains(u"front")) ahead = d;
             else if (where.contains(u"behind") || where.contains(u"back")) ahead = -d;
-            else if (where.contains(u"above") || where.contains(u"over") || where.startsWith(u"up")) up = d;
+            else if (where.contains(u"above") || where.contains(u"over") || where.startsWith(u"up") || where == u"vertically") up = d;
             else up = -d;
             out.steps.append({QStringLiteral("box_place"), QJsonObject{{"ahead_m", ahead}, {"left_m", left}, {"up_m", up}}, {}});
             c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
@@ -458,9 +473,28 @@ bool Clause(const QString &clause, Parsed &out) {
                 matched = true;
             }
         }
+    // One dimension per clause ("ten long, five wide, three high"): it completes the program's size.
+    static const auto dims = Rx(R"(^(?:(?:and|with|make\s+it|it\s+is|its?|size\s+it|sized?)\s+)?(?:(\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?\s*(long|wide|high|tall)(?:\s*(?:,|and|by)?\s*)){1,3}$)");
+    if (dims.match(c).hasMatch() && aboutBox) {
+        static const auto dim = Rx(R"((\d+(?:\.\d+)?)\s*(?:meters?|metres?|m)?\s*(long|wide|high|tall))");
+        auto it = std::find_if(out.steps.begin(), out.steps.end(), [](const LocalProgramStep &st) { return st.kind == u"box_size"; });
+        if (it == out.steps.end()) {
+            out.steps.append({QStringLiteral("box_size"), QJsonObject{{"height_m", QJsonValue()}}, {}});
+            it = out.steps.end() - 1;
+        }
+        auto global = dim.globalMatch(c);
+        while (global.hasNext()) {
+            const auto m = global.next();
+            const auto name = m.captured(2).toLower();
+            const QString field = name == u"long" ? QStringLiteral("length_m") : name == u"wide" ? QStringLiteral("width_m") : QStringLiteral("height_m");
+            if (it->fields.value(field).isDouble()) { out.unknown = clause; return false; }  // said twice
+            it->fields.insert(field, m.captured(1).toDouble());
+        }
+        return true;
+    }
     // Target window.
     static const auto window = Rx(
-        R"((?:\b(?:set|make|put|change)\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range)\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
+        R"((?:\b(?:set|make|put|change)\s+)?(?:the\s+|a\s+)?\b(?:time\s*frame|timeframe|time window|evaluation window|target window|window|time range|range|times?(?=\s+(?:from\s+|between\s+)?-?\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)?\s*(?:to|until|till|through|-)\s*\d))\s*(?:to|of|from|at|between|is|as)?\s*(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
         R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|and|-)\s*)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z]))");
     static const auto window2 = Rx(
         R"((?:\b(?:set|make)\s+)?(?:\bthe\s+)?\b(?:inputs?|input changes?|changes?|modifications?)\s+(?:can\s+|may\s+|should\s+|only\s+)*(?:change\s+|be changed\s+|happen\s+|vary\s+)?(?:only\s+)?(?:from\s+|between\s+)?)" "(\\d+(?:\\.\\d+)?)"
@@ -500,8 +534,26 @@ bool Clause(const QString &clause, Parsed &out) {
         c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
         matched = true;
     }
+    // Inside a clause of a setup: "during the 7.1 to 10.2 window", "with the 12.9 through 17.1 input window",
+    // "use 12.3 to 15 seconds for the timeframe", "use 5.3 to 9.9 for when inputs can change".
+    static const auto windowMid = Rx(
+        R"(\b(?:(?:in|with|use|during|for|over|within)\s+)?(?:the\s+|a\s+)?)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|-)\s*)"
+        "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:second\s+)?(?:input\s+|time\s+|modification\s+)?window\b)");
+    static const auto windowUse = Rx(
+        R"(\buse\s+)" "(\\d+(?:\\.\\d+)?)" R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s*(?:to|until|till|through|-)\s*)" "(\\d+(?:\\.\\d+)?)"
+        R"(\s*(?:seconds?|secs?|s)?(?![a-z])\s+(?:for|as)\s+(?:the\s+)?(?:time\s*frame|timeframe|window|input window|time window|when\s+(?:the\s+)?inputs?\s+(?:can|may)\s+change)\b)");
+    if (!window.match(c).hasMatch() && (setupBefore || matched || aboutBox))
+        for (const auto *rx : {&windowMid, &windowUse})
+            if (const auto m = rx->match(c); m.hasMatch()) {
+                const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
+                if (!(b > a)) { out.unknown = clause; return false; }
+                out.steps.append({QStringLiteral("window"), QJsonObject{{"from_s", a}, {"to_s", b}}, {}});
+                c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
+                matched = true;
+                break;
+            }
     // Box target (after the size and placement are taken out: "put a 4 by 3 box").
-    static const auto box = Rx(R"(^(?:set|make|use|add|put|place|create|draw|give me|i want|we need|need|switch to|change to|go with|target|configure|set up|setup)?\s*(?:(?:the|this|my|our)\s+)?(?:target\s+(?:to\s+|as\s+|is\s+)?|it\s+)?(?:a|an|the|one)?\s*(?:new\s+)?(?:box|cube|cuboid)(?:\s+(?:target|trigger|goal))?(?:\s+(?:as\s+)?(?:the\s+)?target)?\b)");
+    static const auto box = Rx(R"(^(?:set|make|use|add|put|place|create|draw|give me|i want|we need|need|switch to|change to|go with|target|configure|set up|setup)?\s*(?:(?:the|this|my|our)\s+)?(?:target\s+(?:shape\s+|kind\s+|type\s+)?(?:to\s+|as\s+|is\s+)?|it\s+)?(?:a|an|the|one)?\s*(?:new\s+)?(?:box|cube|cuboid)(?:\s+(?:target|trigger|goal))?(?:\s+(?:as\s+)?(?:the\s+)?target)?\b)");
     if (const auto m = box.match(c); m.hasMatch()) {
         out.steps.append({QStringLiteral("target"), QJsonObject{{"kind", "box"}}, {}});
         c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
@@ -526,7 +578,7 @@ bool Clause(const QString &clause, Parsed &out) {
     // other setup steps came first: "slow down" is a playback command.
     if (c.isEmpty()) return matched;
     static const auto condLead = Rx(
-        R"(^(?:(?:with|having|add|set|put|use|make|require|requires|required)\s+)?(?:a\s+|the\s+)?(?:(?:condition|conditions|constraint|requirement)\b)?\s*(?:(?:that|where|of|for|so that)\b|:)?\s*(?:the\s+)?(?:(?:car|it)\b)?\s*(?:(?:must|should|has to|needs to|need to|have to|is|be|are|stays?|keeps?|remains?)\b)?\s*(?:(?:be|being|keep|stay)\b)?\s*)");
+        R"(^(?:(?:with|having|add|set|put|use|make|require|requires|required|conditioned on|conditional on|on condition that)\s+)?(?:a\s+|the\s+)?(?:(?:condition|conditions|constraint|requirement)\b)?\s*(?:(?:that|where|of|for|so that)\b|:)?\s*(?:the\s+)?(?:(?:car|it)\b)?\s*(?:(?:must|should|has to|needs to|need to|have to|is|be|are|stays?|keeps?|remains?)\b)?\s*(?:(?:be|being|keep|stay)\b)?\s*)");
     static const auto conditionWords = Rx(R"(\b(?:condition|conditions|constraint|must|should|has to|needs to|while|only when|only if|the car is|the car must|car must|car should|require|requires|required|requirement|need|needs)\b|^(?:car\s+)?(?:x|y|z|speed|velocity|height)\b|[<>=]|^(?:after|past|before)\s+(?:the\s+)?(?:checkpoint|cp|\d))");
     const bool setupContext = std::any_of(out.steps.begin(), out.steps.end(),
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
@@ -663,6 +715,12 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) {
         return Rank(a.kind) < Rank(b.kind);
     });
+    // A size said one dimension at a time needs its length and width.
+    for (const auto &st : steps)
+        if (st.kind == u"box_size" && (!st.fields.value(QLatin1String("length_m")).isDouble() || !st.fields.value(QLatin1String("width_m")).isDouble())) {
+            problem = QStringLiteral("Say the box's length and width.");
+            return {};
+        }
     // One catalog command alone is not a program (ParseLocalIntent handles it).
     // "a box 5 m ahead": placing or sizing a box means the box target.
     static const auto boxWord = Rx(R"(\b(?:box|cube|cuboid)\b)");

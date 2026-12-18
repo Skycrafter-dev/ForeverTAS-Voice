@@ -29,7 +29,6 @@ QString ClarifyCommand(const QString &raw) {
 QString ClarifyStructure(const QString &raw) {
  if(raw.size()>256||raw.contains('\n')||raw.contains('\r')||raw.contains(QChar::Null))return {};
  const QString trimmed=raw.trimmed();
- if(trimmed.endsWith(u'?'))return {};  // a question is answered, not completed
  QString text=NormalizeSpoken(raw).toLower();
  // Words people trail off with: not part of the request.
  static const QRegularExpression trailing(R"((?:[\s,.;:!-]+(?:uh+|um+|er+|hmm+|please|thanks|thank you|and thanks|and thank you|please and|for me|could you|can you|would you|will you|okay|ok|yeah|right|so|like|then))+[\s,.;:!-]*$)");
@@ -42,12 +41,13 @@ QString ClarifyStructure(const QString &raw) {
  static const QRegularExpression asking(R"(^(?:uh+ |um+ )?(?:what|which|where|when|how|who|why)\b)");
  static const QRegularExpression dangling(R"((?:^|\s)(?:to|at|from|between|by|with|of|and|when|while|than|until|named|called|size|sized)[\s,.;:!-]*$)");
  static const QRegularExpression complete(R"(\bcompare (?:it |them |this |that )?(?:with|to)[\s,.;:!-]*$)");
- if(!asking.match(text).hasMatch()&&dangling.match(text).hasMatch()&&!complete.match(text).hasMatch())
+ // (a question is answered, not completed)
+ if(!trimmed.endsWith(u'?')&&!asking.match(text).hasMatch()&&dangling.match(text).hasMatch()&&!complete.match(text).hasMatch())
     return QStringLiteral("It sounds unfinished. Say the whole request.");
  // The object is only a pointer ("that one", "the speed one") and nothing was shown to point at.
  // The whole request is a verb and "that one" / "the <word> one" ("draw that one", "use the speed one"); "this one"
  // is the current tab or result, and "..., that one" after a request only restates it.
- static const QRegularExpression pointer(R"(^(?:[a-z]+ ){1,2}(?:that|the other|the (?!first|second|third|fourth|fifth|last|next|previous|same\b)[a-z]+) (?:one|1)$)");
+ static const QRegularExpression pointer(R"(^(?:[a-z]+ ){1,2}(?:that|the other|the (?!(?:first|second|third|fourth|fifth|last|next|previous|same|best|worst|current|selected|new|old|latest|top|fastest|slowest|final)\b)[a-z]+) (?:one|1)$)");
  if(pointer.match(text).hasMatch())return QStringLiteral("Which one do you mean?");
  return {};
 }
