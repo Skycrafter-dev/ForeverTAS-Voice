@@ -199,7 +199,7 @@ bool ProgramChanges(const LocalProgram &p)
 QString WithoutFrame(const QString &text)
 {
     static const QRegularExpression lead(QStringLiteral(
-        R"(^\W*(?:(?:teammate|coach|operator|mate)[\s,]+)*(?:in\s+(?:the\s+)?(?:passes|search|history|inputs|tabs|setups|viewer|map|results|replay)(?:\s+(?:panel|tab|bar|list|view))?[\s,]+)?)"),
+        R"(^\W*(?:(?:mate)[\s,]+)*(?:in\s+(?:the\s+)?(?:passes|search|history|inputs|tabs|setups|viewer|map|results|replay)(?:\s+(?:panel|tab|bar|list|view))?[\s,]+)?)"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression purpose(QStringLiteral(
         R"([\s,;]+(?:so\s+(?:that\s+)?(?:i|we)\s+(?:can|could|may|might)\s+\w+.*|for\s+(?:my\s+|the\s+|a\s+|an\s+|our\s+|some\s+)?(?:review|reviewing|notes|debugging|planning|route planning|documentation|analysis|audit|reference|records?|later|checking|learning|understanding)\b.*|to\s+(?:study|learn|understand|plan|document)\b.*)$)"),
@@ -300,6 +300,20 @@ bool IsNarration(const QString &text)
     const QString t = language::StripDiscourse(text);
     return narration.match(t).hasMatch() && !asking.match(t).hasMatch();
 }
+// Said to another person ("teammate, pause the replay", "hey guys, play it", "coach, go to checkpoint 3"): not a request
+// to the app. Casual words for the listener ("mate", "dude") are not another person.
+bool ToSomeoneElse(const QString &text)
+{
+    static const QRegularExpression addressed(QStringLiteral(
+        R"(^\W*(?:(?:hey|ok|okay|alright|right|so)\s+)?(?:teammate|teammates|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls)\b\s*[,:!]?\s*\S)"),
+        QRegularExpression::CaseInsensitiveOption);
+    return addressed.match(text).hasMatch();
+}
+QJsonObject addressedElsewhere()
+{
+    return QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
+                       {"reason", QStringLiteral("That sounds meant for someone else. Nothing changed.")}};
+}
 QJsonObject narrated()
 {
     return QJsonObject{{"kind", "refuse"}, {"status_hint", "invalid"},
@@ -310,6 +324,7 @@ QJsonObject narrated()
 QJsonObject decideTyped(const QString &text)
 {
     if (IsNarration(text)) return narrated();
+    if (ToSomeoneElse(text)) return addressedElsewhere();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -349,6 +364,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
     const QString &text = in.text;
     if (IsNarration(text)) return narrated();
+    if (ToSomeoneElse(text)) return addressedElsewhere();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);

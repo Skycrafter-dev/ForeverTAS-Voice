@@ -2559,12 +2559,21 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     }
     if(intent && intent->action==LocalAction::SelectRun && intent->argument.trimmed().toLower()==QLatin1String("comparison car"))
         intent->argument=QStringLiteral("comparison");
+    // An input time is written as the app's own frames write it: seconds with two decimals ("1.2" -> "1.20").
     if(intent && intent->action==LocalAction::AddInput) {
-        static const QRegularExpression time(R"(^(\d+)\.(\d*?)0+(?=\s))");
+        static const QRegularExpression time(R"(^(\d+)(?:\.(\d{1,3}))?(?=\s))");
         QString a=intent->argument;
-        if(const auto m=time.match(a);m.hasMatch())
-            a=m.captured(1)+(m.captured(2).isEmpty()?QString():QStringLiteral(".")+m.captured(2))+a.mid(m.capturedEnd());
+        if(const auto m=time.match(a);m.hasMatch()) {
+            const QString frac=m.captured(2).leftJustified(3,u'0');
+            const QString shown=frac.endsWith(u'0')?frac.left(2):frac;
+            a=m.captured(1)+QStringLiteral(".")+shown+a.mid(m.capturedEnd());
+        }
         intent->argument=a;
+    }
+    // A run is named by its name: "the car state of the base run" names a view of a run, not a run.
+    if(intent && intent->action==LocalAction::SelectRun) {
+        static const QRegularExpression described(R"(\b(?:of|for|with|and|state|stats|trajectory|speed|camera|inputs?|ghost)\b)",QRegularExpression::CaseInsensitiveOption);
+        if(described.match(intent->argument).hasMatch()){problem=QStringLiteral("Which run? Say base, current or comparison. Nothing changed.");return {};}
     }
     // A free-text value keeps only what names it: a topic loses leading filler ("about, wait, tabs") and a trailing
     // "for me, slowly"; a name said twice is one name ("rename this tab to final run, yeah, final run"). Names keep
