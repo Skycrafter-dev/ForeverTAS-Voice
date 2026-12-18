@@ -2349,6 +2349,16 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression every(R"(\b(?:every|each|periodically|regularly|interval)\b)",QRegularExpression::CaseInsensitiveOption);
         if(!every.match(raw).hasMatch()) {problem=QStringLiteral("Restart every so often, or after some time without improvement? Nothing changed.");return {};}
     }
+    // Values no run or machine can have: refuse rather than pass them on.
+    if(intent) {
+        static const QRegularExpression plainSeconds(R"(^\s*([0-9]+(?:\.[0-9]+)?)\s*$)");
+        const auto secs=plainSeconds.match(intent->argument);
+        const bool tooFar=(intent->action==LocalAction::Seek && !intent->replayEvent && secs.hasMatch() && secs.captured(1).toDouble()>7200.) ||
+                          (intent->action==LocalAction::Rewind && intent->integer>7200000);
+        if(tooFar){problem=QStringLiteral("A run is not that long. Nothing changed.");return {};}
+        if(intent->action==LocalAction::CpuWorkers && intent->integer>256){problem=QStringLiteral("That many CPU workers is not possible. Nothing changed.");return {};}
+        if(intent->action==LocalAction::AttemptAlert && intent->integer>1000000000){problem=QStringLiteral("That attempt count is out of range. Nothing changed.");return {};}
+    }
     // A checkpoint number no map has, or a run named by a number ("show split number zero from the run").
     if(intent && intent->replayEvent && intent->replayEvent->number>999) {problem=QStringLiteral("There is no such checkpoint. Nothing changed.");return {};}
     if(intent && intent->action==LocalAction::SelectRun) {
