@@ -202,7 +202,7 @@ QString WithoutFrame(const QString &text)
         R"(^\W*(?:(?:teammate|coach|operator|mate)[\s,]+)*(?:in\s+(?:the\s+)?(?:passes|search|history|inputs|tabs|setups|viewer|map|results|replay)(?:\s+(?:panel|tab|bar|list|view))?[\s,]+)?)"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression purpose(QStringLiteral(
-        R"([\s,;]+(?:so\s+(?:that\s+)?(?:i|we)\s+(?:can|could|may|might)\s+\w+.*|for\s+(?:my\s+|the\s+|a\s+|an\s+|our\s+|some\s+)?(?:review|reviewing|notes|debugging|planning|route planning|documentation|analysis|audit|reference|records?|later|checking|learning|understanding)\b.*|to\s+(?:study|learn|understand|plan|document)\b.*)$)"),
+        R"([\s,;]+(?:so\s+(?:that\s+)?(?:i|we)\s+(?:(?:can|could|may|might)\s+)?(?:understand|learn|know|see|check|review|study|find|remember|follow)\b.*|for\s+(?:my\s+|the\s+|a\s+|an\s+|our\s+|some\s+)?(?:review|reviewing|notes|debugging|planning|route planning|documentation|analysis|audit|reference|records?|later|checking|learning|understanding)\b.*|to\s+(?:study|learn|understand|plan|document)\b.*)$)"),
         QRegularExpression::CaseInsensitiveOption);
     QString t = text;
     t.remove(lead);
@@ -271,6 +271,20 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
                 const LocalEffect e = LocalActionEffect(framed->action);
                 if (e == LocalEffect::Read || e == LocalEffect::View) { problem.clear(); intent = framed; }
             }
+        }
+    }
+    // Example phrases about a topic: "pass command examples", "what phrases work for the Passes topic".
+    if (!intent) {
+        static const QRegularExpression examples(QStringLiteral(
+            R"(^\W*(?:what\s+|which\s+|give\s+me\s+|show\s+me\s+|list\s+)?(?:(?:the|some)\s+)?(?:(?:example\s+)?(?:phrases?|commands?|examples?)\s+(?:work\s+|can\s+i\s+(?:say|use)\s+)?(?:for|about|on|with)\s+(?:the\s+)?([a-z ]{3,30}?)(?:\s+topic)?|([a-z]{3,20})\s+(?:command|phrase|voice)\s+examples?)\W*$)"),
+            QRegularExpression::CaseInsensitiveOption);
+        const QString bare = WithoutFrame(text);
+        if (const auto m = examples.match(bare.isEmpty() ? text : bare); m.hasMatch()) {
+            QString topic = (m.captured(1).isEmpty() ? m.captured(2) : m.captured(1)).trimmed().toLower();
+            if (topic == QLatin1String("pass")) topic = QStringLiteral("passes");
+            QString why;
+            if (auto read = ParseLocalIntent(QStringLiteral("what can i say about ") + topic, why);
+                read && read->action == LocalAction::ExamplesAbout) { problem.clear(); intent = read; }
         }
     }
     if (!intent) {
