@@ -46,8 +46,12 @@ FV_EXPORT(fv_alloc) std::uint32_t fv_alloc(std::uint32_t size) { return std::uin
 FV_EXPORT(fv_free) void fv_free(std::uint32_t ptr, std::uint32_t) { std::free(reinterpret_cast<void *>(std::uintptr_t(ptr))); }
 // The grammar builds its tables (compiled patterns) on first use; build them here, inside the
 // initialisation budget, so a request pays only for its own work. Answers do not depend on this.
+// Patterns compile on first use; a few representative requests at load move that one-time cost out of the first
+// real requests (a compound setup, a rewritten setup request, a relative seek, an explanation, a refusal).
 void WarmUp() {
-    static const char *const texts[] = {"zz"};
+    static const char *const texts[] = {"zz", "set a box target 5 m ahead, size 4 by 2, from 3 to 4 seconds, only if the car is falling",
+                                        "change all input mutations to stop from 8 seconds", "go forward 3 seconds",
+                                        "explain eco mode", "is pass 3 enabled"};
     for (const char *t : texts) fvoice::Understand(std::string("{\"transcript\":\"") + t + "\"}");
 }
 FV_EXPORT(fv_init) std::uint64_t fv_init(std::uint32_t ptr, std::uint32_t len) {
