@@ -309,7 +309,12 @@ bool ToSomeoneElse(const QString &text)
     static const QRegularExpression addressed(QStringLiteral(
         R"(^\W*(?:(?:hey|hi|ok|okay|alright|right|so|yo)\s+)?(?:teammates?|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls|mate|dude|bro|buddy|pal|man|fellas|people|gang|friends?|sir|madam|babe)\b\s*[,!]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
-    if (addressed.match(text).hasMatch()) return true;
+    return addressed.match(text).hasMatch();
+}
+// Said to a person by name ("Alex, pause the replay"): a capitalised word before a comma that no command uses and that is
+// no word of talk.
+bool ToSomeoneByName(const QString &text)
+{
     static const QRegularExpression named(QStringLiteral(R"(^\W*(?:(?:hey|hi|ok|okay|yo)\s+)?([A-Z][a-z]+)\s*,\s*\S)"));
     const auto m = named.match(text);
     if (!m.hasMatch()) return false;
@@ -348,7 +353,7 @@ QJsonObject narrated()
 QJsonObject decideTyped(const QString &text)
 {
     if (IsNarration(text)) return narrated();
-    if (ToSomeoneElse(text)) return addressedElsewhere();
+    if (ToSomeoneElse(text) || ToSomeoneByName(text)) return addressedElsewhere();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -388,7 +393,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
     const QString &text = in.text;
     if (IsNarration(text)) return narrated();
-    if (ToSomeoneElse(text)) return addressedElsewhere();
+    if (ToSomeoneElse(text) || ToSomeoneByName(text)) return addressedElsewhere();
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
