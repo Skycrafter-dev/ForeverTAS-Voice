@@ -6,7 +6,7 @@ A single is exact when the module's program equals its answer to the canonical t
 answer with a program, else wrong. A refuse/clarify row is wrong when the module answers with a program.
 A compound row's expectation is built from its program (setup steps in the codec's form, commands from canonicals);
 rows with steps given only in an older form are counted as skipped. MODE: typed (default) or speech (final, stable)."""
-import json, sys, os, glob, subprocess, collections
+import re, json, sys, os, glob, subprocess, collections
 mod, caps, hdir = sys.argv[1:4]; mode = sys.argv[4] if len(sys.argv) > 4 else "typed"
 runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run-module.js")
 rows = [json.loads(l) for f in sorted(glob.glob(os.path.join(hdir, "*.jsonl"))) for l in open(f) if l.strip()]

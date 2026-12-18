@@ -305,7 +305,7 @@ bool IsNarration(const QString &text)
 bool ToSomeoneElse(const QString &text)
 {
     static const QRegularExpression addressed(QStringLiteral(
-        R"(^\W*(?:(?:hey|ok|okay|alright|right|so)\s+)?(?:teammate|teammates|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls)\b\s*[,:!]?\s*\S)"),
+        R"(^\W*(?:(?:hey|ok|okay|alright|right|so)\s+)?(?:teammate|teammates|coach|operator|guys|you guys|team|chat|everyone|everybody|folks|y'all|lads|boys|girls)\b\s*[,!]\s*\S)"),
         QRegularExpression::CaseInsensitiveOption);
     return addressed.match(text).hasMatch();
 }

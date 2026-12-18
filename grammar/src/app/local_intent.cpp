@@ -1318,6 +1318,9 @@ QString LocalViewerCanonical(const QString &raw) {
     // Whose car: "for the base and comparison car side by side" is not this car's state (checked before a purpose goes).
     static const QRegularExpression runs(R"(\b(?:base|best|comparison|both|side by side)\b.*\bcar\b|\bcar\b.*\b(?:base|best|comparison|both|side by side)\b)");
     const bool otherCars = runs.match(t).hasMatch();
+    // The car state of another run ("the car state of the base run") is not something the viewer shows: no reading.
+    static const QRegularExpression carWords(R"(\b(?:state|stats|status|data|readout|telemetry|condition)\b)");
+    if (otherCars && carWords.match(t).hasMatch()) return {};
     // A "purpose" naming runs says whose ("trajectory on for the base run and comparison car"): not a purpose.
     static const QRegularExpression namesRuns(R"(\b(?:base|best|comparison|both|together|each)\b)");
     for (const auto *purpose : {&purposeBefore, &purposeAfter})
