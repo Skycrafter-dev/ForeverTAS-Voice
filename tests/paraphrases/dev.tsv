@@ -1,0 +1,133 @@
+app.status	what’s happening in my session
+viewer.clock	where’s the playhead right now
+viewer.seek	take me to the checkpoint pickup
+viewer.speed	play this run at half speed
+passes.disable	switch off every pass that writes brake input
+passes.list	which passes look at steering
+passes.enable	switch on every pass that writes throttle
+passes.set_window	only let passes edit inputs from half a second until the next checkpoint pickup
+passes.undo	take back the last pass change
+app.explain	what does adaptive escalation mean
+tas.inputs	show me the inputs for this run
+search.status	how is the search doing
+search.strategy_settings	what settings is my strategy using
+search.current_best	what’s the best result so far
+history.open_copy	open that selected history run in its own tab
+guide.open_first	take me through the guided first run
+search.set_build_on_best	build on each new best from now on
+history.compare_first_pickup	compare the highlighted history result to the comparison car at checkpoint one
+viewer.telemetry	what’s the car doing right now
+map.checkpoints	what checkpoints are on this track
+app.available	what can I ask you to do here
+search.base_score	what did the base score
+search.set_strategy	use tree search as the strategy
+search.set_target	make velocity the search target
+search.use_cpu	only use the CPU to search
+tas.keep_best	use the best so far as my base
+tas.undo_base	restore my previous base
+search.evaluate_base	score my base run
+tas.delete_inputs_after	remove every input past five seconds
+history.list	what results have I saved
+passes.set_one	turn the second pass off
+passes.add	put in a random steering pass
+passes.remove	drop the second pass
+passes.move	put the second pass in the first slot
+settings.cpu_workers	give the CPU four worker threads
+viewer.select_run	switch the viewer to the base run
+results.copy_best	copy the best run’s inputs
+search.restart_every	start over every five minutes
+search.restarts_off	don’t restart automatically anymore
+search.cancel_evaluation	stop evaluating the base
+tas.delete_inputs_between	wipe inputs from one second through two seconds
+search.set_option	switch off build on each new best in the strategy options
+viewer.camera	use the far camera
+replay.open_picker	let me pick a map or replay
+analysis.preview_attempts	enable live attempt previews
+analysis.attempt_preview	show my attempt preview
+setups.list	which setups are saved
+setups.use	load the setup called speed
+setups.save	save this setup under my speed setup
+replay.compare_picker	let me choose a replay to compare against
+replay.remove_comparison	clear the comparison ghost
+settings.packs_picker	let me pick the packs directory
+history.use_setup	load the setup from the highlighted history result
+viewer.drive_start	let me drive the car
+viewer.drive_stop	finish manual driving
+settings.improvement_sound	chime for each improvement
+tas.shift_inputs_after	push everything after two seconds later by one tenth of a second
+analysis.debug_start	open the simulation debugger
+analysis.debug_stop	stop the simulation debugger
+tabs.new	give me a fresh tab
+tabs.duplicate	make a copy of this tab
+tabs.close	shut this tab
+results.copy_run_code	put the run code on the clipboard
+setups.copy_code	put the settings code on the clipboard
+search.condition	what does my current condition say
+search.clear_condition	remove the current condition
+search.randomize_seeds	use fresh seeds when the search starts
+search.set_backend	use the optimized CPU backend
+tas.branch_here	make a new TAS branch from here
+tas.new_from_start	create a TAS from the beginning
+tabs.rename	call this tab speed test
+tas.save_setup	store these settings in the TAS
+history.keep_selected	make the highlighted result my base
+history.share_run	share the run that I selected in history
+history.copy_inputs	copy the inputs from the selected history run
+app.show_panel	bring up the history panel
+app.hide_panel	hide the history panel
+app.hide_all_panels	close every panel
+app.reset_layout	restore the default layout
+tas.list	which TASes do I have
+tas.open	bring up TAS number two
+tas.inputs_between	what inputs are there from five to six seconds
+results.video_export	render a video of the run
+settings.cue_mode	show still highlights for commands
+history.select	highlight the first history result
+search.restart_after_attempts	start over once a thousand attempts have run
+search.restart_on_stall	restart if there’s no improvement for two minutes
+passes.set_range	switch off the second through third passes
+app.undo_voice_edit	take back what I just asked you to do
+app.redo_voice_edit	do my last voice edit again
+tas.delete_inputs_at	erase inputs at one point two seconds
+tas.change_input	set steering at one point two seconds to twenty thousand
+settings.time_unit	display times in seconds
+settings.toggle	switch eco mode on
+map.nearest_checkpoint	how far away is the closest checkpoint
+app.examples_about	what pass commands can I use
+search.setup_summary	give me a summary of these search settings
+passes.describe	what does the first pass do
+tas.rename	call this TAS speed test
+map.whiteboard	let me draw on the map
+map.drawings_visible	don’t show the drawings
+viewer.trajectory	show the trajectory
+passes.list_all	what passes do I have
+search.list_options	which search strategies can I use
+passes.duplicate	make a copy of the first pass
+passes.reset	restore the first pass to defaults
+tabs.focus_name	go to the tab called speed test
+viewer.input_jump	take me to the next input event
+results.folder	where do my results go
+search.restart_on_goal	restart once the best hits twelve point five
+viewer.back	take me back to my previous time
+viewer.rewind	go back two seconds
+settings.results_picker	let me choose where results are stored
+results.export	save the best inputs as finish run
+results.undo_export	take back the most recent export
+notifications.existing_job	let me know at five thousand attempts
+notifications.cancel_existing	cancel my attempt notification
+map.inspect_layout	how is this map laid out
+analysis.compare_lines	compare every split against the comparison car
+tabs.list	what tabs are open
+tabs.focus	take me to tab number two
+tabs.next	switch over to the next tab
+tabs.previous	take me to the previous tab
+viewer.play	play the replay
+viewer.pause	pause playback
+viewer.faster	speed up playback
+viewer.slower	slow playback down
+viewer.step	go back by three game ticks
+search.horizon	stop simulating at twelve point five seconds
+tas.add_input	press left at one point two seconds
+search.start	start the search now
+search.stop	stop the active search
+app.help	help me with commands
