@@ -234,10 +234,15 @@ bool IsStatement(const QString &c) {
 
 // Stage 2: clauses. Joiners split, except "and" between two numbers
 // ("between 6.3 and 7 seconds") and a pause inside a size ("5 m , by 2").
-QList<QStringList> Clauses(const QStringList &t) {
-    QList<QStringList> out;
+struct ProgramClause {QStringList words;bool joinedByAnd;};
+QList<ProgramClause> Clauses(const QStringList &t) {
+    QList<ProgramClause> out;
     QStringList cur;
-    const auto flush = [&] { if (!cur.isEmpty()) out << cur; cur.clear(); };
+    bool joined=false;
+    const auto flush = [&](bool soft=false) {
+        if (!cur.isEmpty()) {out.append(ProgramClause{cur,joined});cur.clear();joined=soft;}
+        else if(!soft)joined=false; // a comma before "and" remains a hard boundary
+    };
     for (int i = 0; i < t.size(); ++i) {
         const auto &w = t[i];
         const bool numberBefore = i > 0 && (IsNumber(t[i - 1]) || IsUnit(t[i - 1]));
@@ -245,8 +250,9 @@ QList<QStringList> Clauses(const QStringList &t) {
         if (IsPunct(w)) { flush(); continue; }
         if (w == u"and" && numberBefore && numberAfter) { cur << w; continue; }  // "6.3 and 7 seconds"
         if (w == u"and") {
-            flush();
-            if (i + 1 < t.size() && t[i + 1] == u"then") ++i;
+            const bool then=i+1<t.size() && t[i+1]==u"then";
+            flush(!then);
+            if(then)++i;
             continue;
         }
         // "after that", "afterwards", "next", "finally", "once that is done", "followed by".
@@ -894,7 +900,10 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         if (sides.contains(toks[i]) && toks[i + 1] == u"the" && i + 2 < toks.size() && toks[i + 2] == u"car") toks.insert(i + 1, QStringLiteral("of"));
     static const QSet<QString> carryVerbs{"show", "hide", "open", "close", "list", "enable", "disable", "start", "stop",
                                           "remove", "delete", "select", "duplicate", "describe", "reset"};
-    for (const auto &clause : Clauses(toks)) {
+    QList<int> conditionBreaks;
+    for (const auto &part : Clauses(toks)) {
+        const auto &clause=part.words;
+        if(!part.joinedByAnd)conditionBreaks.append(int(parsed.steps.size()));
         // "show telemetry and then the splits panel": a clause without its verb
         // takes the previous command's verb, only if it then parses whole.
         if (!clause.isEmpty() && !lastVerb.isEmpty() && !carryVerbs.contains(clause.first())) {
@@ -952,20 +961,24 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         return {};
     }
     if (parsed.steps.isEmpty()) { problem = QStringLiteral("Nothing to do."); return {}; }
-    if(parsed.steps.size()>1 && spoken.contains(QRegularExpression(QStringLiteral(R"(\band\b)"),QRegularExpression::CaseInsensitiveOption))
-       && !spoken.contains(QRegularExpression(QStringLiteral(R"([,;():]|\b(?:then|next|also|either|both)\b)"),QRegularExpression::CaseInsensitiveOption))) {
-        bool onlyConditions=true,hasOr=false;
-        QStringList atoms;
-        for(const auto &s:parsed.steps) {
-            if(s.kind!="condition"){onlyConditions=false;break;}
-            auto e=s.fields.value(QStringLiteral("expr")).toString();
-            hasOr=hasOr || e.contains(QStringLiteral(" or "));
-            atoms << e;
+    // A contiguous chain of condition atoms joined by spoken AND must keep
+    // normal Boolean precedence regardless of unrelated surrounding actions.
+    // A sequencing marker (comma/then) instead starts an independent rule.
+    static const auto explicitGroup=Rx(R"(\b(?:either|both)\b|[()])");
+    if(parsed.steps.size()>1 && !explicitGroup.match(spoken.toLower()).hasMatch()){
+        QList<LocalProgramStep> rebuilt;
+        for(int i=0;i<parsed.steps.size();){
+            if(parsed.steps[i].kind!=u"condition"){rebuilt.append(parsed.steps[i++]);continue;}
+            int j=i;bool hasOr=false;QStringList atoms;
+            do {
+                const auto expr=parsed.steps[j].fields.value(QStringLiteral("expr")).toString();
+                hasOr=hasOr || expr.contains(QStringLiteral(" or "));atoms.append(expr);++j;
+            } while(j<parsed.steps.size() && parsed.steps[j].kind==u"condition" && !conditionBreaks.contains(j));
+            if(hasOr && j>i+1)rebuilt.append({QStringLiteral("condition"),{{QStringLiteral("expr"),atoms.join(QStringLiteral(" and "))}},{}});
+            else for(int k=i;k<j;++k)rebuilt.append(parsed.steps[k]);
+            i=j;
         }
-        if(onlyConditions && hasOr) {
-            parsed.steps.clear();
-            parsed.steps.append({QStringLiteral("condition"),QJsonObject{{"expr",atoms.join(QStringLiteral(" and "))}},{}});
-        }
+        parsed.steps=std::move(rebuilt);
     }
     // A run starts at 0: an input window cannot start before it (the app takes no negative time).
     for (const auto &st : parsed.steps)
