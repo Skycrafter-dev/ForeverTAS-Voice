@@ -37,6 +37,11 @@ QString ClarifyStructure(const QString &raw) {
  static const QRegularExpression punctuation(R"([\s,.;:!-]+$)");
  text.remove(punctuation);
  text=text.trimmed();
+ // Choosing camera mode does not move a camera relative to an object.
+ static const QRegularExpression cameraRelative(R"(\b(?:move|shift|nudge|place|bring|push|pull|position)\s+(?:the |my )?camera\b.*\b(?:closer|further|farther|nearer)\b)");
+ if(cameraRelative.match(text).hasMatch())return QStringLiteral("Moving the camera relative to an object isn't supported. Nothing changed.");
+ static const QRegularExpression repeat(R"(^(?:do|apply|repeat) (?:the |my )?last voice (?:edit|change) again$)");
+ if(repeat.match(text).hasMatch())return QStringLiteral("Redo an undone edit, or repeat the previous command?");
  // Cut off where a value must follow: a preposition, a conjunction or a slot name as the last word.
  // Not: a question without its mark ("what is pass four set to"), or "compare with/to" (complete as it is).
  static const QRegularExpression asking(R"(^(?:uh+ |um+ )?(?:what|which|where|when|how|who|why)\b)");

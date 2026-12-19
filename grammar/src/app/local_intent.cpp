@@ -2390,6 +2390,16 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(pointer.match(raw).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name.");return {};}
     static const QRegularExpression politeStart(R"(^(?:would you|could you|can you|please |(?:okay|ok|well|um|uh)[, ]|i(?:'d| would) like (?:you )?to |i (?:need|want) (?:you )?to |let's ))",QRegularExpression::CaseInsensitiveOption);
     const auto spoken=language::NormalizeSpoken(raw);
+    // Explicit, polarity-bearing domain frames must precede unrestricted
+    // option/locator slots. Match the whole observation, not a bag of words:
+    // "where are results stored?" is not permission to change the folder.
+    static const QRegularExpression onBest(R"(^(?:build on (?:each|every) (?:new )?best)(?: (?:from now on|from here on))?$)");
+    static const QRegularExpression pickFolder(R"(^(?:let me (?:choose|pick)|choose|pick) where (?:my |the )?results (?:are|should be|will be) (?:stored|saved)$)");
+    static const QRegularExpression saveUnder(R"(^save (?:this|the|my) setup under (?:the name )?([a-z0-9][a-z0-9 -]{0,40})$)");
+    if(onBest.match(spoken).hasMatch()) return ParseLegacyIntent(QStringLiteral("turn on build on best"),problem);
+    if(pickFolder.match(spoken).hasMatch()) return ParseLegacyIntent(QStringLiteral("choose the results folder"),problem);
+    if(const auto m=saveUnder.match(raw.trimmed().toLower());m.hasMatch() && !m.captured(1).contains(QRegularExpression(QStringLiteral(R"(\b(?:if|unless|but|and|then|except|instead)\b)"))))
+        return ParseLegacyIntent(QStringLiteral("save this setup as ")+m.captured(1),problem);
     auto existing = ParseLegacyIntent(politeStart.match(raw.trimmed()).hasMatch()?spoken:raw,problem);
     // Recognizers punctuate pauses ("the completed history, result"): when
     // the raw words match nothing, the same words without a comma between two

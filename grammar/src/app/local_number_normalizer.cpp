@@ -103,6 +103,7 @@ QString NormalizeSpoken(const QString& input){
     phrase(s,R"(\b(?:half (?:of )?(?:a |one )?)minutes?\b)","0.5 minutes");
     phrase(s,R"(\bhalf (?:speed|as fast)\b)","0.5x speed");
     phrase(s,R"(\b(?:a|an) (millisecond|second|minute|hour|tick)\b)","1 \\1");
+    phrase(s,R"(\b(?:a|one) thousand(?=\s+(?:attempts|iterations|trials)\b))","1000");
     // A compact hundredths reading is a time ONLY in a whole timeline seek.
     static const QRegularExpression centis(R"(^(go to|go at|jump to|seek to|skip to) ([a-z -]+?) (twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: (one|two|three|four|five|six|seven|eight|nine))?(?: seconds?)?$)");
     // Not after "hundred" / "thousand": "go to one hundred fifty" is 150 seconds, not 100.50.

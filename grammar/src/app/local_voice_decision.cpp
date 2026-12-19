@@ -408,10 +408,24 @@ QJsonObject narrated()
                        {"reason", QStringLiteral("That sounds like a report of what happened, not a request. Nothing changed.")}};
 }
 
+// Bind only complete setting/state idioms. Never strip a generic negative:
+ // "don't start the search" is not "stop the search". The normal command
+ // path still checks the engine confidence, question scope, and host binding.
+QString ExactDomainSurface(const QString &source) {
+    if(source.contains(u'?') || source.size()>190) return source;
+    const auto t=language::NormalizeSpoken(source);
+    static const QRegularExpression noRestarts(R"(^(?:don't|do not) (?:automatically restart|restart automatically)(?: (?:anymore|from now on|again))?$)");
+    static const QRegularExpression noDrawings(R"(^(?:don't|do not) (?:show|display) (?:the |my )?(?:map )?drawings(?: (?:anymore|again))?$)");
+    static const QRegularExpression evaluate(R"(^(?:score|evaluate|assess) (?:my|the|our) (?:base|baseline) run(?: again)?$)");
+    if(noRestarts.match(t).hasMatch()) return "turn off automatic restarts";
+    if(noDrawings.match(t).hasMatch()) return "hide the drawings";
+    if(evaluate.match(t).hasMatch()) return "evaluate the base";
+    return source;
+}
 // The command field (LocalControl::submit, unchanged order).
 QJsonObject decideTyped(const QString &said)
 {
-    const QString text = WithoutAudience(said);
+    const QString text = ExactDomainSurface(WithoutAudience(said));
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
@@ -452,7 +466,7 @@ QJsonObject decideTyped(const QString &said)
 // only proposed follows the engine's evidence and the action's safety class, as before.
 QJsonObject decideSpeech(const LocalVoiceInput &in)
 {
-    const QString text = WithoutAudience(in.text);
+    const QString text = ExactDomainSurface(WithoutAudience(in.text));
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);

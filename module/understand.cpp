@@ -63,6 +63,6 @@ std::string Understand(const std::string &request) {
 
 std::string Info() {
     return Dump({{"name", "forevertas-voice"}, {"version", QString::fromLatin1(kModuleVersion)}, {"interface", kInterface},
-                 {"requires", QJsonArray{"setup.point_place_v1","setup.target_translate_v1","setup.target_resize_v1"}}, {"changelog", "Preview: the understanding of ForeverTAS 0.5.0 as a module."}});
+                 {"requires", QJsonArray{"setup.point_place_v1","setup.target_translate_v1","setup.target_resize_v1","setup.target_radial_v1"}}, {"changelog", "Preview: the understanding of ForeverTAS 0.5.0 as a module."}});
 }
 }  // namespace fvoice

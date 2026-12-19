@@ -122,6 +122,27 @@ const QList<Frame>& programs(){
   f("(?:open|give) (?:the |my )?(selected history result|history result (?:i have )?selected) (?:in (?:its own|a separate|a new) tab|its own tab)","open the selected history result in a new tab");
   f("(?:copy|grab|put) (?:the |my )?(?:run|replay) (?:share |sharing )?code(?: (?:on|to|into) (?:the |my )?clipboard)?","copy the run code");
   f("(?:copy|grab|put) (?:the |my )?(?:setup|settings) (?:share |sharing )?code(?: (?:on|to|into) (?:the |my )?clipboard)?","copy the settings code");
+  // Session, results, replay and search operators. Full anchors keep a
+  // request to inspect a setting distinct from a request to change it.
+  f("what(?: is|'s) (?:happening|going on) (?:in|with) (?:this|my|the) session","status");
+  f("(?:show|list) (?:the |my )?inputs (?:of|for|in) (?:this |my |the )?base (?:run|replay|tas)","show inputs");
+  f("what can i (?:ask|tell) you to do(?: here| in (?:this app|forevertas))?","what can i do here");
+  f("what (?:runs|results|attempts) (?:have i saved|are saved|are in (?:my |the )?history)","list saved results");
+  f("(?:give|assign) (?:the |my )?(?:cpu|search|optimizer) ([0-9]+) (?:cpu )?workers","use %1 cpu workers");
+  f("(?:enable|show) (?:the )?(?:live )?attempt previews?","turn on attempt preview");
+  f("(?:use|pick|choose) (?:fresh|new|random) seeds (?:when (?:the |my )?search starts|on (?:search )?start)","randomize seeds on start");
+  f("(?:use|show) (?:still|static) highlights(?: for (?:my |voice )?commands)?","use still highlights");
+  f("(?:highlight|select|choose) (?:the )?(?:first|1st) history result","select history result 1");
+  f("(?:highlight|select|choose) history result (?:number )?([0-9]+)","select history result %1");
+  f("(?:restart|start over)(?: (?:the |my )?search)? (?:once|after) ([0-9]+) attempts(?: have run| finish| complete| have finished)?","restart the search after %1 attempts");
+  f("(?:restart|start over)(?: (?:the |my )?search)? (?:once|when) (?:the |my )?best (?:hits|reaches|collect) ([0-9]+(?:\\.[0-9]+)?)","restart when the best reaches %1");
+  f("(?:take back|undo) (?:what i (?:just |last )?asked you to do|my last voice (?:change|edit))","undo that");
+  f("(?:redo|reapply) (?:the |my )?last undone voice (?:change|edit)","redo that");
+  f("(?:give me |show )?(?:a )?summary of (?:this|these|my|the) (?:search )?settings","summarize the setup");
+  f("go back to (?:my |the )?previous (?:time|position|timestamp)","go back in time");
+  f("(?:what|which) tabs are (?:currently )?open","list tabs");
+  f("(?:stop|end) (?:simulating|evaluation|simulation) at ([0-9]+(?:\\.[0-9]+)?) ?s","set search end to %1s");
+  f("(?:push|shift|move) (?:everything|all inputs|the inputs) after ([0-9]+(?:\\.[0-9]+)?) ?s (?:forward|later) by ([0-9]+(?:\\.[0-9]+)?) ?s","shift inputs after %1 seconds by %2 seconds");
   return v;
  }();return frames;
 }
