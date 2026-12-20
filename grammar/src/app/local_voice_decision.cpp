@@ -547,17 +547,26 @@ QJsonObject decideTyped(const QString &said)
 
 // A spoken final (LocalControl::speech, unchanged order). Whether the text is applied, offered or
 // only proposed follows the engine's evidence and the action's safety class, as before.
-QJsonObject decideSpeech(const LocalVoiceInput &in)
+QJsonObject decideSpeech(const LocalVoiceInput &in, const LocalSearchPlan *confirmedPlan=nullptr)
 {
     const QString text = ExactDomainSurface(WithoutAudience(in.text));
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
-    QString problem;
-    const auto intent = parseCommand(text, problem);
     const double confidence = in.confidence;
     const bool calibrated = std::isfinite(confidence) && confidence >= .92 && confidence <= 1.;
+    if (confirmedPlan) {
+        // Already parsed completely and compared against the in-margin
+        // acoustic readings. Keep the final evidence gate, but don't
+        // reinterpret the whole plan as a possible standalone command.
+        if (calibrated || (in.nativeFinal && in.stable)) return planAnswer(*confirmedPlan);
+        auto r=refuse(kNoPlan,"blocked");
+        r.insert("restore_preview",true);
+        return r;
+    }
+    QString problem;
+    const auto intent = parseCommand(text, problem);
     const bool pureView = intent && (LocalActionEffect(intent->action) == LocalEffect::Read ||
                                      LocalActionEffect(intent->action) == LocalEffect::View);
     // A native final of the engine is accepted: what it heard is checked against its own N-best readings before
@@ -741,8 +750,9 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
     // Check plausible acoustic competitors before falling back to the
     // stable primary final. Never let a disagreeing number or device
     // sneak through that single-command fallback.
-    if (in.text.size() >= 90 && in.text.contains(QLatin1String("checkpoint"),Qt::CaseInsensitive) &&
-        ParseLocalSearchPlan(in.text).plan) {
+    const auto primary = in.text.size() >= 90 && in.text.contains(QLatin1String("checkpoint"),Qt::CaseInsensitive)
+        ? ParseLocalSearchPlan(in.text).plan : std::optional<LocalSearchPlan>{};
+    if (primary) {
         const auto hypotheses=request.value("alternatives").toArray();
         const auto conflict=[] {
             return QJsonObject{{"kind","refuse"},{"status_hint","disagree"},
@@ -757,14 +767,25 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
             if (!score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString()) return conflict();
             best=std::max(best,score.toDouble());
         }
+        int repairedReadings=0;
         for (const auto &row : hypotheses) {
             const auto o=row.toObject();
             if (o.value("logprob").toDouble()<best-3.) continue;
             const auto witness=o.value("text").toString();
-            if (witness.trimmed().isEmpty() ||
-                (witness!=in.text && !ConfirmLocalSearchSpeech(in.text,witness))) return conflict();
+            if (witness.trimmed().isEmpty()) return conflict();
+            if (witness==in.text) continue;
+            // Each complete plan already named the only supported strategy
+            // and execution device. Compare the typed fields directly; the
+            // independent repair path is for incomplete readings only.
+            if (const auto other=ParseLocalSearchPlan(witness).plan) {
+                if (primary->checkpoint!=other->checkpoint ||
+                    primary->modificationStartMs!=other->modificationStartMs ||
+                    primary->minimumWorldY!=other->minimumWorldY ||
+                    std::abs(primary->improvementKph-other->improvementKph)>1e-10 ||
+                    primary->attemptsLimit!=other->attemptsLimit) return conflict();
+            } else if (++repairedReadings>3 || !ConfirmLocalSearchSpeech(in.text,witness)) return conflict();
         }
-        return decideSpeech(in);
+        return decideSpeech(in,&*primary);
     }
     QJsonObject readings{{"transcript", in.text}, {"alternatives", request.value(QLatin1String("alternatives"))},
                          {"bindings", request.value(QLatin1String("bindings"))}, {"permit_navigation", true},
