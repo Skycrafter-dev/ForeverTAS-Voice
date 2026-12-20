@@ -737,6 +737,35 @@ QJsonObject decideReadings(const QJsonObject &request)
 // readings within the margin are one command), else it is decided as before. Bind rounds as for "readings".
 QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput &in)
 {
+    // A long composed plan is not a single 256-character hypothesis.
+    // Check plausible acoustic competitors before falling back to the
+    // stable primary final. Never let a disagreeing number or device
+    // sneak through that single-command fallback.
+    if (in.text.size() >= 90 && in.text.contains(QLatin1String("checkpoint"),Qt::CaseInsensitive) &&
+        ParseLocalSearchPlan(in.text).plan) {
+        const auto hypotheses=request.value("alternatives").toArray();
+        const auto conflict=[] {
+            return QJsonObject{{"kind","refuse"},{"status_hint","disagree"},
+                {"reason",QStringLiteral("The readings disagree about this search plan. Nothing ran.")},
+                {"restore_preview",true}};
+        };
+        if (hypotheses.size()>12) return conflict();
+        double best=-std::numeric_limits<double>::infinity();
+        for (const auto &row : hypotheses) {
+            const auto o=row.toObject();
+            const auto score=o.value("logprob");
+            if (!score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString()) return conflict();
+            best=std::max(best,score.toDouble());
+        }
+        for (const auto &row : hypotheses) {
+            const auto o=row.toObject();
+            if (o.value("logprob").toDouble()<best-3.) continue;
+            const auto witness=o.value("text").toString();
+            if (witness.trimmed().isEmpty() ||
+                (witness!=in.text && !ConfirmLocalSearchSpeech(in.text,witness))) return conflict();
+        }
+        return decideSpeech(in);
+    }
     QJsonObject readings{{"transcript", in.text}, {"alternatives", request.value(QLatin1String("alternatives"))},
                          {"bindings", request.value(QLatin1String("bindings"))}, {"permit_navigation", true},
                          {"rank_only", false}};
@@ -866,7 +895,7 @@ RequestShape classifyQuestion(const QString &source) {
         if(indirect.match(bare).hasMatch() || query.match(bare).hasMatch()) return RequestShape::Question;
         return RequestShape::Direct;
     }
-    static const QRegularExpression causative(QStringLiteral(R"(^have (?:my|the|our) (?:input )?passes (?:go|run|change inputs|cover)\b)"));
+    static const QRegularExpression causative(QStringLiteral(R"(^have (?:my|the|our) (?:input )?passes (?:go|run|work|change inputs|cover)\b)"));
     if(causative.match(t).hasMatch() && !t.endsWith(u'?'))return RequestShape::Direct;
     if(query.match(t).hasMatch() || query.match(bare).hasMatch() ||
        indirect.match(t).hasMatch() || IsQuestion(t)) return RequestShape::Question;

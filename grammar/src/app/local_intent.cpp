@@ -2393,6 +2393,44 @@ bool IsKnownSearchName(bool strategy, const QString &label) {
     return false;
 }
 
+// The action names the input-edit window, not search horizon or playback.
+// Build the existing typed pass-window plan with an explicit kind for each
+// endpoint. Do not equate numbered checkpoints with ordinal pickups.
+static std::optional<LocalIntent> ConversationalPassWindow(const QString &text, QString &problem) {
+    if ((!text.contains(QLatin1String("checkpoint")) && !text.contains(QLatin1String("pickup")) &&
+         !text.contains(QLatin1String(" cp")) && !text.contains(QLatin1String("finish"))) ||
+        (!text.contains(QLatin1String("input")) && !text.contains(QLatin1String("pass")) &&
+         !text.contains(QLatin1String("modification window")))) return {};
+    static const QRegularExpression direct(R"(^(?:only (?:change|modify) (?:the |my )?inputs|i only want (?:the |my )?input modifications|(?:set|change) (?:the |my )?(?:input )?modification window|have (?:the |my )?(?:input )?passes (?:work|modify inputs)|(?:the |my )?pass window\s*:?) (?:from |between )?(.{1,62}?) (?:up to|until|till|through|to|and) (.{1,60})$)");
+    static const QRegularExpression rangeFirst(R"(^from (.{1,62}?) (?:up to|until|till|through|to) (.{1,60}?)\s*,? (?:allow (?:the |my )?(?:input )?passes to (?:change|modify) inputs|that'?s where (?:the |my )?passes may edit)$)");
+    static const QRegularExpression endpoints(R"(^(?:begin (?:the |my )?input (?:changes|modifications) at (.{1,62}?) and (?:finish|end) them at|start (?:the |my )?(?:input )?passes at (.{1,62}?) and let them run (?:up to|until|to)) (.{1,60})$)");
+    QString from,to;
+    for (const auto *form : {&direct,&rangeFirst,&endpoints})
+        if (const auto m=form->match(text);m.hasMatch()) {
+            from=m.captured(1).isEmpty()?m.captured(2):m.captured(1);to=m.captured(form==&endpoints?3:2);
+            break;
+        }
+    if (from.isEmpty() || to.isEmpty()) return {};
+    static const QRegularExpression bareClock(R"(^(?:\d{1,7}(?:\.\d{1,3})?|\.\d{1,3})$)");
+    static const QRegularExpression marker(R"(^(?:the )?(?:(?:((?:next|previous|last|first|1st|current)) )?(?:checkpoint|cp|pick ?up)(?: (?:number )?([1-9][0-9]{0,2}))?(?: (?:hit|pick ?up|(?:pick ?up )?time))?|((?:finish(?: line| time)?|i finish the run|we finish the run)))$)");
+    const auto event=[&](const QString &field) -> QString {
+        const auto m=marker.match(field.trimmed());
+        if (!m.hasMatch()) return {};
+        if (!m.captured(3).isEmpty()) return QStringLiteral("finish");
+        const auto ordinal=m.captured(1),number=m.captured(2);
+        if (!ordinal.isEmpty() && !number.isEmpty()) return {};
+        if (!number.isEmpty()) return QStringLiteral("checkpoint ")+number;
+        if (!ordinal.isEmpty()) return (ordinal=="1st"?QStringLiteral("first"):ordinal)+" checkpoint";
+        return QStringLiteral("checkpoint");
+    };
+    if (bareClock.match(from).hasMatch()) from+=" seconds";
+    if (const auto bound=event(from);!bound.isEmpty()) from=bound;
+    else if (!PassWindowStart(from)) return {};
+    if (const auto bound=event(to);!bound.isEmpty()) to=bound;
+    else return {};
+    return PassWindowIntent(QStringLiteral("set the pass window from ")+from+" to "+to,problem);
+}
+
 // These are whole timeline requests, not partial matches. Keep the clock,
 // input-event selector and replay marker distinct; the native viewer
 // resolves them against the active run.
@@ -2472,6 +2510,10 @@ static std::optional<LocalIntent> ConversationalTimeline(const QString &text, QS
 }
 
 static std::optional<LocalIntent> ConversationalSearch(const QString &text, QString &problem) {
+    if (text.startsWith(QLatin1String("put ")) && text.contains(QLatin1String("target on "))) {
+        static const QRegularExpression target(R"(^(?:put) (?:my |the )?(?:search )?target (?:back )?on (velocity|speed)(?: instead| again)?$)");
+        if (target.match(text).hasMatch()) return LocalIntent{A::SetTarget,QStringLiteral("velocity")};
+    }
     if (text.contains(QLatin1String("base")) || text.contains(QLatin1String("unchanged")) ||
         text.contains(QLatin1String("unmodified"))) {
         static const QRegularExpression evaluate(R"(^(?:(?:evaluate|rescore|score) (?:just )?(?:the |my |our |this )?(?:base(?: run| inputs)?|unchanged (?:run|input script|inputs)|unmodified (?:run|input script|inputs))(?: again)?|measure (?:the )?(?:current )?base inputs|run (?:a )?base evaluation before we search|do another base only evaluation|test (?:the |my |our )?base against (?:the )?current target)$)");
@@ -2543,6 +2585,7 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(pickFolder.match(spoken).hasMatch()) return ParseLegacyIntent(QStringLiteral("choose the results folder"),problem);
     if(const auto m=saveUnder.match(raw.trimmed().toLower());m.hasMatch() && !m.captured(1).contains(QRegularExpression(QStringLiteral(R"(\b(?:if|unless|but|and|then|except|instead)\b)"))))
         return ParseLegacyIntent(QStringLiteral("save this setup as ")+m.captured(1),problem);
+    if (auto window=ConversationalPassWindow(spoken,problem)) return window;
     if (auto timeline=ConversationalTimeline(spoken,problem)) return timeline;
     if (auto search=ConversationalSearch(spoken,problem)) return search;
     auto existing = ParseLegacyIntent(politeStart.match(raw.trimmed()).hasMatch()?spoken:raw,problem);

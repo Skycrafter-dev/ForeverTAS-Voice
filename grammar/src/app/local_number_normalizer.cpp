@@ -133,7 +133,10 @@ static QString NormalizeSpokenUncached(const QString& input){
         if (w[i]=="point" && i>0 && i+1<w.size()) {
             const auto prior=w[i-1];
             const bool named=prior=="the" || prior=="a" || prior=="my" || prior=="our" ||
-                             prior=="selected" || prior=="current";
+                             prior=="selected" || prior=="current" ||
+                             ((prior=="that" || prior=="this") &&
+                              (s.startsWith("change to point") || s.startsWith("switch to point") ||
+                               s.startsWith("change to the point") || s.startsWith("switch to the point")));
             const bool placement=w.contains("put") || w.contains("place") || w.contains("position") || w.contains("move") ||
                                  w.contains("shift") || w.contains("nudge") || w.contains("set");
             const bool spatial=w.contains("car") || w.contains("ahead") || w.contains("behind") || w.contains("meters") ||

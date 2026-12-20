@@ -1,4 +1,5 @@
 #include "app/local_program.h"
+#include "app/local_number_normalizer.h"
 #include "app/local_frames.h"
 
 #include <QHash>
@@ -483,9 +484,71 @@ bool SameCommand(const LocalIntent &a, const LocalIntent &b) {
            a.replayFollowup == b.replayFollowup;
 }
 
+// Converse about dimensions without conflating them with position, and
+// about a named Point without treating its measured placement as a nudge.
+// These rewrites are complete clauses. They feed the existing validated
+// geometry and selection paths rather than creating new host operations.
+QString GroundGeometryWording(const QString &c) {
+    if (c.size()>192) return {};
+    const auto amount=[](const QString &value) {
+        return value.isEmpty()||value=="a"?QStringLiteral("1"):
+               value.startsWith("half")?QStringLiteral("0.5"):value;
+    };
+    if (c.contains(QLatin1String("box"))) {
+        static const auto addDimension=Rx(R"(^(?:add|subtract) (\d+(?:\.\d+)?|half(?: a)?|a)\s*(?:m|metres?|meters?) (to|from) (?:the |my )?(?:(width|length|height) of (?:the |my )?(?:selected |current )?(?:target )?box|(?:selected |current )?(?:target )?box (width|length|height))$)");
+        if (const auto m=addDimension.match(c);m.hasMatch()) {
+            const bool add=c.startsWith("add ");
+            if (add!=(m.captured(2)=="to")) return {};
+            return (add?QStringLiteral("increase"):QStringLiteral("reduce"))+" the box "+
+                (m.captured(3).isEmpty()?m.captured(4):m.captured(3))+" by "+
+                amount(m.captured(1))+" m";
+        }
+        static const auto changeBy=Rx(R"(^(?:(widen|narrow|lengthen|shorten) (?:the |my )?(?:selected |current )?(?:target )?box by (?:another )?(\d+(?:\.\d+)?|half(?: a)?|a)(?: more)?\s*(?:m|metres?|meters?)|(raise|lower|increase|reduce|decrease) (?:only )?(?:the |my )?(?:selected |current )?(?:target )?box (width|length|height) by (\d+(?:\.\d+)?|half(?: a)?|a)\s*(?:m|metres?|meters?)(?: without moving it)?)$)");
+        if (const auto m=changeBy.match(c);m.hasMatch()) {
+            const auto v=m.captured(1).isEmpty()?m.captured(3):m.captured(1);
+            const auto dim=m.captured(1).isEmpty()?m.captured(4):(v=="widen"||v=="narrow"?"width":"length");
+            if ((v=="raise" || v=="lower") && dim!="height") return {};
+            const auto n=m.captured(2).isEmpty()?m.captured(5):m.captured(2);
+            return (v=="narrow"||v=="shorten"||v=="lower"||v=="reduce"||v=="decrease"?QStringLiteral("reduce"):QStringLiteral("increase"))+
+                " the box "+dim+" by "+amount(n)+" m";
+        }
+        static const auto extra=Rx(R"(^give (?:the |my )?(?:selected |current )?(?:target )?box (?:an extra (\d+(?:\.\d+)?|half(?: a)?|a)?\s*(?:m|metres?|meters?) of |(\d+(?:\.\d+)?|half(?: a)?|a) more\s*(?:m|metres?|meters?) on (?:the )?)(width|length|height)$)");
+        if (const auto m=extra.match(c);m.hasMatch()) {
+            const auto n=m.captured(1).isEmpty()?m.captured(2):m.captured(1);
+            return "increase the box "+m.captured(3)+" by "+amount(n)+" m";
+        }
+        static const auto comparative=Rx(R"(^(?:(?:the |my )?box (?:should|must) be (\d+(?:\.\d+)?|half(?: a)?|a)\s*(?:m|metres?|meters?) (wider|narrower|longer|shorter|taller)|make (?:the |my )?box (wider|narrower|longer|shorter|taller) by (?:another )?(\d+(?:\.\d+)?|half(?: a)?|a)(?: more)?\s*(?:m|metres?|meters?)|change it to be (\d+(?:\.\d+)?|half(?: a)?|a)\s*(?:m|metres?|meters?) (wider|narrower|longer|shorter|taller) than (?:the |my )?box is(?: now)?)$)");
+        if (const auto m=comparative.match(c);m.hasMatch()) {
+            const auto n=!m.captured(1).isEmpty()?m.captured(1):!m.captured(4).isEmpty()?m.captured(4):m.captured(5);
+            const auto dim=!m.captured(2).isEmpty()?m.captured(2):!m.captured(3).isEmpty()?m.captured(3):m.captured(6);
+            return QStringLiteral("make the box ")+amount(n)+" m "+dim;
+        }
+        if (c.contains(QLatin1String(" by ")) || c.contains(QLatin1String(" long ")) || c.contains(QLatin1String(" wide "))) {
+            static const auto footprint=Rx(R"(^(?:give (?:the |my )?box (?:a )?|(?:i want )?(?:the |my )?box (?:to be |(?:should|must) be )?|make it )(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (?:by|x) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?(?: footprint| again for (?:the |my )?target box|\s*,?\s*(?:same height as before|with the same height|keeping (?:the )?height the same))$)");
+            if (const auto m=footprint.match(c);m.hasMatch())
+                return "resize the box to "+m.captured(1)+" by "+m.captured(2);
+            static const auto orthogonal=Rx(R"(^(?:(?:i want )?(?:the |my )?box(?: to be| should be| must be)?|make (?:the |my )?box) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (long|wide) (?:and|by) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (long|wide)(?:\s*,?\s+(?:keeping|with) (?:the )?same height)?$)");
+            if (const auto m=orthogonal.match(c);m.hasMatch() && m.captured(2)!=m.captured(4)) {
+                if (m.captured(2)=="long") return "resize the box to "+m.captured(1)+" by "+m.captured(3);
+                return "resize the box to "+m.captured(3)+" by "+m.captured(1);
+            }
+        }
+    }
+    if (c.contains(QLatin1String("point"))) {
+        static const auto carForward=Rx(R"(^(?:(?:i want|make|drop|put|place|position) (?:a |the |my )?(?:target point|point target|point)(?: that is| to be| back to)?|(?:change|switch) to (?:the )?point\s*,? and (?:put|place) that point) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?) (?:in front of (?:the |my )?car|ahead of (?:the |my )?car|ahead of me|forward from where (?:the |my )?car is|down (?:the |my )?car heading)$)");
+        static const auto directionFirst=Rx(R"(^(?:put|place|position) (?:a |the |my )?(?:target point|point target|point) in front of (?:the |my )?car by (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)$)");
+        for (const auto *form : {&carForward,&directionFirst})
+            if (const auto m=form->match(c);m.hasMatch())
+                return "place a point "+m.captured(1)+" m ahead of the car";
+    }
+    return {};
+}
+
 // Anchored, unit-bearing geometry requests. A bare pronoun edits the active
 // object; unlike box_place/box_size this must NEVER allocate a new box.
-bool CoreGeometry(const QString &c, Parsed &out) {
+bool CoreGeometry(const QString &source, Parsed &out) {
+    const auto grounded=GroundGeometryWording(source);
+    const auto &c=grounded.isEmpty()?source:grounded;
     // Signed displacement along the actual car↔target ray is a distinct
     // host capability; it is not car-forward/backward translation.
     static const auto radial = Rx(R"(^(?:(?:move|shift|nudge|bring|push|pull) (?:it|(?:the |my )?(?:current |selected )?target) )?(?:(?:a (?:little|bit)|slightly|a little bit) )?(closer|nearer|further|farther)(?: (?:to|from|away from) (?:the |my )?car| away)?(?: (?:by |like |about |another )?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?))?$)");
@@ -657,8 +720,66 @@ std::optional<std::pair<double,double>> ConversationalWindow(const QString &c) {
     const auto hi=m.captured(5).toDouble()*scale(m.captured(6).isEmpty()?m.captured(3):m.captured(6));
     return std::pair{lo,hi};
 }
+QString GroundCoordinateWording(const QString &source) {
+    QString c=source;
+    if (c.size()>160 || (!c.contains(" x ") && !c.contains(" y ") && !c.contains(" z ") &&
+                        !c.startsWith("x ") && !c.startsWith("y ") && !c.startsWith("z ") &&
+                        !c.endsWith(" x") && !c.endsWith(" y") && !c.endsWith(" z"))) return {};
+    if (c.contains(QLatin1String(" a hundred "))) {
+        // PrepareSpoken may already have converted the trailing value to
+        // digits while leaving the article scale in words.
+        static const auto articleScale=Rx(R"(\ba hundred and ([1-9][0-9]?)\b(?!\.))");
+        if (const auto m=articleScale.match(c);m.hasMatch())
+            c.replace(m.capturedStart(),m.capturedLength(),QString::number(100+m.captured(1).toInt()));
+        else {
+            c.replace(QLatin1String(" a hundred "),QStringLiteral(" one hundred "));
+            c=language::NormalizeSpoken(c);
+        }
+    }
+    static const QString op=QStringLiteral(R"((at least|at most|greater than or equal to|less than or equal to|greater than|less than|above|below|over|under))");
+    static const QString n=QStringLiteral(R"((-?\d+(?:\.\d+)?))");
+    static const auto direct=Rx(QStringLiteral(R"(^(?:(?:the |my )?car (?:must|should|needs to) have |only accept (?:the |my )?car |i (?:want|need) |(?:(?:the|my) )?(?:condition|rule) should be |(?:the |my )?(?=[xyz] cutoff is ))([xyz])(?: coordinate| values of| cutoff is)? )")+op+
+                                 " "+n+QStringLiteral(R"((?: for (?:the |my )?car)?$)"));
+    static const auto height=Rx(QStringLiteral(R"(^(?:set|change) (?:the |my )?(?:car )?(?:height|coordinate) (?:condition|rule) to )")+
+                                op+QStringLiteral(R"( ([xyz]) )")+n+QStringLiteral("$"));
+    static const auto onAxis=Rx(QStringLiteral(R"(^(?:set|change) (?:the |my )?(?:condition|rule) to (?:be )?that (?:the |my )?car is )")+
+                                op+" "+n+QStringLiteral(R"( on ([xyz])$)"));
+    const auto asCondition=[](const QString &axis,const QString &cmp,const QString &value) {
+        bool ok=false;
+        const auto sign=Operator(cmp,&ok);
+        return ok?QStringLiteral("car.position.")+axis+u' '+sign+u' '+value:QString{};
+    };
+    if (const auto m=direct.match(c);m.hasMatch()) return asCondition(m.captured(1),m.captured(2),m.captured(3));
+    if (const auto m=height.match(c);m.hasMatch()) return asCondition(m.captured(2),m.captured(1),m.captured(3));
+    if (const auto m=onAxis.match(c);m.hasMatch()) return asCondition(m.captured(3),m.captured(1),m.captured(2));
+    static const auto compareEcho=Rx(QStringLiteral(R"(^(?:i (?:want|need) |(?:the |my )?condition should be |(?:the |my )?car (?:must|should) have )?(?:the |my )?([xyz])(?: coordinate)? (?:must be |should be )?)")+
+        op+" "+n+QStringLiteral(R"(\s*,\s*(strictly (?:over|above|under|below)|including (-?\d+(?:\.\d+)?)|not equal)$)"));
+    if (const auto m=compareEcho.match(c);m.hasMatch()) {
+        bool ok=false;
+        const auto sign=Operator(m.captured(2),&ok);
+        const auto echo=m.captured(4);
+        const bool compatible=(sign==">" && (echo=="strictly over" || echo=="strictly above" || echo=="not equal")) ||
+                              (sign=="<" && (echo=="strictly under" || echo=="strictly below" || echo=="not equal")) ||
+             ((sign==">=" || sign=="<=") && echo.startsWith("including ") && m.captured(3).toDouble()==m.captured(5).toDouble());
+        if (ok && compatible) return asCondition(m.captured(1),m.captured(2),m.captured(3));
+    }
+    static const auto counted=Rx(R"(^for the condition\s*,\s*let (-?\d+(?:\.\d+)?) count as well\s*,\s*so ([xyz]) (-?\d+(?:\.\d+)?) or (higher|lower)$)");
+    if (const auto m=counted.match(c);m.hasMatch() && m.captured(1).toDouble()==m.captured(3).toDouble())
+        return asCondition(m.captured(2),m.captured(4)=="higher"?"at least":"at most",m.captured(3));
+    return {};
+}
 std::optional<LocalIntent> ConversationalTarget(const QString &c) {
     if(c.size()>128)return {};
+    // Objectives are explicit; "speed" with no target/objective wording
+    // remains a playback fragment or a query, not a setting change.
+    if (c.contains("finish")) {
+        static const auto finish=Rx(R"(^(?:optimi[sz]e for finish time(?: instead)?|i want (?:the )?quickest finish\s*,? not top speed|(?:can we )?score by finish time(?: now)?|switch (?:that|the|my) objective back to finish time|make finish time (?:the|my) objective\s*,? not velocity|i need it to search for finish time\s*,? which i had before|(?:the |my )?target (?:should|must) be the finish time(?: again)?)$)");
+        if (finish.match(c).hasMatch()) return LocalIntent{LocalAction::SetTarget,QStringLiteral("finish time")};
+    }
+    if (c.startsWith("for the target")) {
+        static const auto speed=Rx(R"(^for the target\s*,? i want it to be speed(?: again)?$)");
+        if (speed.match(c).hasMatch()) return LocalIntent{LocalAction::SetTarget,QStringLiteral("velocity")};
+    }
     static const QString label=QStringLiteral(R"((finish time|velocity|speed))");
     static const auto frame=Rx(QStringLiteral(R"(^(?:(?:set|put|change|switch) (?:the |my )?(?:search )?target (?:back )?(?:to |on )|(?:the |my )?(?:search )?target (?:should be |must be |is )?|(?:use |i want |switch to )?)")+
         label+QStringLiteral(R"((?: (?:as|for) (?:the |my )?(?:search )?target)?(?: again| instead)?$)"));
@@ -716,6 +837,10 @@ bool Clause(const QString &clause, Parsed &out) {
     }
     if(const auto target=ConversationalTarget(c)) {
         out.steps.append({"command",{},*target});return true;
+    }
+    if (const auto expr=GroundCoordinateWording(c);!expr.isEmpty()) {
+        out.steps.append({"condition",{{"expr",expr}},{}});
+        return true;
     }
     static const auto declaredBoxPlacement = Rx(
         R"(^(?:put|place|position) (?:it|the (?:target )?box(?: centre| center)?|its (?:centre|center)) (?:(?:about|roughly|approximately) |(?:ahead|behind|left|right|up|down|above|below) (?:by )?)?\d)");
@@ -1083,6 +1208,18 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
     bool retracted = false;
     auto normalized=language::PrepareSpoken(spoken, true);
+    // Bind closely joined geometry clauses, rather than losing a size axis
+    // at a comma/AND or treating explicit Point placement as two edits.
+    if (normalized.contains(u',') || normalized.contains(QLatin1String(" and ")))
+        if (const auto shape=GroundGeometryWording(normalized);!shape.isEmpty()) normalized=shape;
+    if (normalized.contains(u','))
+        if (const auto expr=GroundCoordinateWording(normalized);!expr.isEmpty())
+            return LocalProgram{{LocalProgramStep{"condition",{{"expr",expr}}, {}}}};
+    if (const auto target=ConversationalTarget(normalized);target && single) {
+        *single=target;
+        problem=QStringLiteral("A single command.");
+        return {};
+    }
     // A named window followed by its numeric range, or both endpoints
     // spoken as independent settings, is still one pass-window command.
     static const auto windowPause=Rx(R"(^(?:the |my )?(?:pass|input(?: change)?) window\s*,\s*(\d.*)$)");

@@ -41,7 +41,7 @@ QRegularExpressionMatch Take(QString &source, const QRegularExpression &pattern)
 
 const QRegularExpression &Checkpoint() {
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(?:please )?(?:(?:put|move|set) (?:the )?(?:race|replay|playhead) (?:at|to)|(?:go|jump|seek) to) (?:the )?(?:(next) |(first|second|third|fourth) )?checkpoint(?: (?:number )?(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten))?(?: (?:pickup )?time)?(?:\b|$))"));
+        R"(^(?:please )?(?:(?:put|move|set) (?:(?:the )?(?:race|replay|playhead)|me) (?:at|to)|(?:go|jump|seek) to) (?:the )?(?:(next) |(first|second|third|fourth) )?checkpoint(?: (?:number )?(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten))?(?: (?:pickup )?time)?(?:\b|$))"));
     return pattern;
 }
 
@@ -68,7 +68,7 @@ std::optional<PlanCheckpoint> CheckpointValue(const QRegularExpressionMatch &m) 
 
 const QRegularExpression &WindowStart() {
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(?:(?:and|then|and then) )?(?:make|set|limit|restrict|keep) (?:the )?(?:(?:input )?(?:modifications|mutations)|(?:mutation|modification|input modification) window) (?:from|to|between)(?: |$))"));
+        R"(^(?:(?:and|then|and then) )?(?:(?:make|set|limit|restrict|keep) (?:the )?(?:(?:input )?(?:modifications|mutations)|(?:mutation|modification|input modification) window)|(?:modify|change) (?:the |my )?inputs|let (?:the |my )?(?:input )?passes (?:change|modify) inputs|use (?:an? |the |my )?(?:input |pass )window) (?:from|to|between)(?: |$))"));
     return pattern;
 }
 
@@ -88,7 +88,9 @@ std::optional<int> SmallNumber(QStringView v) {
 }
 
 std::optional<double> Number(QStringView field) {
-    const auto text = field.toString().simplified();
+    auto text = field.toString().simplified();
+    static const QRegularExpression spokenHyphen(QStringLiteral(R"((?<=[a-z])-(?=[a-z]))"));
+    if (text.contains(u'-')) text.replace(spokenHyphen, QStringLiteral(" "));
     if (text.contains(u',')) return std::nullopt;
     bool okay = false;
     const double numeric = text.toDouble(&okay);
@@ -140,7 +142,7 @@ std::optional<double> Number(QStringView field) {
 
 const QRegularExpression &WindowRange() {
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(.{1,40}?) (milliseconds?|ms|seconds?|secs?|s) (?:to|and|until|through) (?:the )?checkpoint(?: pickup)?(?: time)?(?:\b|$))"));
+        R"(^(.{1,40}?) (milliseconds?|ms|seconds?|secs?|s) (?:to|and|until|through|up to) (?:(?:the |that )?checkpoint(?: pickup)?(?: time)?|(?:the |that )pickup(?: time)?)(?:\b|$))"));
     return pattern;
 }
 
@@ -152,19 +154,19 @@ const QRegularExpression &MaximumSpeed() {
 
 const QRegularExpression &MinimumWorldY() {
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(?:(?:though|and|but|then|with) )?(?:(?:add|set|require) (?:a |the )?)?(?:world )?(?:y|why) (?:condition )?(?:to be )?(?:at least|>=) (.{1,36}?)(?: (?:metres?|meters?|m))?(?= (?:and |then )?(?:start|launch) |$))"));
+        R"(^(?:(?:though|and|but|then|with) )?(?:(?:add|set|require) (?:a |the )?)?(?:world |(?:the )?car )?(?:y|why) (?:condition )?(?:to be )?(?:at least|>=) (.{1,36}?)(?: (?:metres?|meters?|m))?(?= (?:and then |and |then )?(?:start|launch|run) |$))"));
     return pattern;
 }
 
 const QRegularExpression &WorldYClause() {
     static const QRegularExpression pattern(QStringLiteral(
-            R"(^(?:(?:though|and|but|then|with) )?(?:(?:add|set|require) (?:a |the )?)?(?:world )?(?:y|why)\b)"));
+            R"(^(?:(?:though|and|but|then|with) )?(?:(?:add|set|require) (?:a |the )?)?(?:world |(?:the )?car )?(?:y|why)\b)"));
     return pattern;
 }
 
 const QRegularExpression &OptimizedStart() {
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(?:(?:and|then|and then) )?(?:start|launch) (?:the )?(?:search|bruteforce) (?:on|using|with) (?:the )?(?:optimized (?:local )?cpu|local optimized cpu|(?:local )?cpu optimized)(?:\b|$))"));
+        R"(^(?:(?:and|then|and then) )?(?:start|launch|run) (?:(?:the )?(?:search|bruteforce) )?(?:on|using|with) (?:the )?(?:optimi[sz]ed (?:local )?cpu|local optimi[sz]ed cpu|(?:local )?cpu optimi[sz]ed)(?: (?:backend|engine))?(?:\b|$))"));
     return pattern;
 }
 
@@ -242,6 +244,16 @@ bool ExplicitWitnessConflict(const LocalSearchPlan &selected, const QString &hea
             speed && std::abs(*speed - selected.improvementKph) > 1e-10) return true;
     }
 
+    // A gain before its reference is the same quantity; preserve its
+    // acoustic disagreement check even when another clause was garbled.
+    static const QRegularExpression gainBeforeBase(QStringLiteral(
+        R"(\b(?:if|when|at) (?:it (?:gets|reaches|finds) )?(.{1,30}?) (?:kph|kmh) (?:above|over) (?:the )?base(?:line)?\b)"));
+    for (auto matches = gainBeforeBase.globalMatch(watch); matches.hasNext();) {
+        const auto clause = matches.next();
+        if (const auto speed = Number(clause.captured(1));
+            speed && std::abs(*speed - selected.improvementKph) > 1e-10) return true;
+    }
+
     static const QRegularExpression counted(QStringLiteral(R"(\b(?:iterations?|attempts?)\b)"));
     static const QRegularExpression after(QStringLiteral(R"(\bor after\b)"));
     const auto differs = [&](const std::optional<double> &value) {
@@ -296,7 +308,7 @@ bool ConfirmLocalSearchSpeech(QStringView constrained, QStringView independent) 
     static const QRegularExpression incompatible(QStringLiteral(
         R"(\b(?:gpu|g p (?:u|you)|gp (?:u|you)|gee (?:p|pee) (?:u|you)|graphics(?: card)?|video card|cuda|hip|reference|remote|other computers|miles per hour|mph|meters per second|metres per second|feet|export|upload|delete|less than|at most|above only|minutes?|minimum speed|tree search|adaptive escalation|and after|or before|minus|wait|hold on|scratch that|changed my mind)\b)"));
     static const QRegularExpression engine(QStringLiteral(
-        R"(\b(?:start|launch) (?:the )?(?:search|bruteforce) (?:on|using|with) (?:the )?(?:local )?optimi[sz]ed (?:local )?cpu\b)"));
+        R"(\b(?:start|launch|run) (?:(?:the )?(?:search|bruteforce) )?(?:on|using|with) (?:the )?(?:local )?optimi[sz]ed (?:local )?cpu(?: (?:backend|engine))?\b)"));
     const auto namedDevice = engine.match(heard);
     if (UnsafeOrUnknown(heard) || incompatible.match(heard).hasMatch() || !namedDevice.hasMatch()) return false;
     const auto independentPlan = ParseLocalSearchPlan(heard);
@@ -368,7 +380,7 @@ std::optional<LocalSearchPrefix> ClosedLocalSearchPrefix(QStringView text) {
     if (!result.modificationStartMs || !Take(rest, MaximumSpeed()).hasMatch()) return result;
 
     static const QRegularExpression startIntro(QStringLiteral(
-        R"(^(?:(?:and|then|and then) )?(?:start|launch) (?:the )?(?:search|bruteforce)(?:\b|$))"));
+        R"(^(?:(?:and|then|and then) )?(?:start|launch|run) (?:the )?(?:search|bruteforce|on|using|with)(?:\b|$))"));
     static const QRegularExpression pingIntro(QStringLiteral(
         R"(^(?:(?:and|then|and then) )?(?:notify me|ping me|alert me)(?:\b|$))"));
     if (!WorldYClause().match(rest).hasMatch() && !startIntro.match(rest).hasMatch()) return result;
@@ -394,7 +406,11 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
     if (!remaining.contains(QStringLiteral("checkpoint")) ||
         (!remaining.contains(QStringLiteral("mutations")) &&
          !remaining.contains(QStringLiteral("modifications")) &&
-         !remaining.contains(QStringLiteral(" window")))) return {};
+         !remaining.contains(QStringLiteral(" window")) &&
+         // Avoid treating an ordinary checkpoint-bound pass edit as a plan.
+         !(remaining.contains(QStringLiteral("bruteforce")) &&
+           (remaining.contains(QStringLiteral("modify inputs")) ||
+            remaining.contains(QStringLiteral("change inputs")))))) return {};
     // A box target is a setup program ("..., window 1.6 to 9.3, before checkpoint 4" is its condition), never a plan.
     static const QRegularExpression box(QStringLiteral(R"(\bbox(?:es)?\b)"));
     if (box.match(remaining).hasMatch()) return {};
@@ -431,8 +447,11 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
         return Bad(QStringLiteral("Name the local optimized CPU as the search device."), PlanParseState::Incomplete);
 
     static const QRegularExpression ping(QStringLiteral(
-        R"(^(?:(?:and|then|and then) )?(?:notify(?: me)?(?: with a ping)?|ping(?: me)?|alert me) (?:if|when) (?:it (?:gets|reaches|finds|beats) )?(?:the )?base(?:line)? (?:by |plus )?(.{1,30}?) (?:kph|kmh)(?: speed)? or (?:after |at |when it (?:reaches|completes) )?(.{1,36}?) (?:iterations?|attempts?)$)"));
-    const auto alert = Take(remaining, ping);
+        R"(^(?:(?:and|then|and then) )?(?:notify(?: me)?(?: with a ping)?|ping(?: me)?|alert me) (?:if|when|at) (?:it (?:gets|reaches|finds|beats) )?(?:the )?base(?:line)? (?:by |plus )?(.{1,30}?) (?:kph|kmh)(?: speed)? or (?:after |at |when it (?:reaches|completes) )?(.{1,36}?) (?:iterations?|attempts?)$)"));
+    static const QRegularExpression gainFirst(QStringLiteral(
+        R"(^(?:(?:and|then|and then) )?(?:notify(?: me)?(?: with a ping)?|ping(?: me)?|alert me) (?:if|when|at) (?:it (?:gets|reaches|finds) )?(.{1,30}?) (?:kph|kmh) (?:above|over) (?:the )?base(?:line)? or (?:after |at |when it (?:reaches|completes) )?(.{1,36}?) (?:iterations?|attempts?)$)"));
+    auto alert = Take(remaining, ping);
+    if (!alert.hasMatch()) alert = Take(remaining, gainFirst);
     if (!alert.hasMatch() || !remaining.isEmpty())
         return Bad(QStringLiteral("Give both ping thresholds: gain over base in km/h or completed attempts."),
                    PlanParseState::Incomplete);
