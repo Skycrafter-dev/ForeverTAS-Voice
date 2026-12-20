@@ -17,6 +17,12 @@ QRegularExpression Rx(const char *pattern) {
     return rx;
 }
 
+QRegularExpression Rx(const QString &pattern) {
+    QRegularExpression rx(pattern,QRegularExpression::CaseInsensitiveOption);
+    rx.optimize();
+    return rx;
+}
+
 bool IsNumber(const QString &t) {
     static const auto rx = Rx(R"(^-?\d+(?:\.\d+)?(?:st|nd|rd|th|s|m|ms|x)?$)");
     return rx.match(t).hasMatch();
@@ -305,7 +311,7 @@ QString Condition(QString c, bool negated) {
     c.replace(negativeWord, QStringLiteral("-"));
     auto posture=c;
     if(posture.startsWith("be "))posture=posture.mid(3);
-    if(posture=="upside down" || posture=="inverted" || posture=="upright" || posture=="right side up") {
+    if(posture=="upside down" || posture=="inverted" || posture=="belly up" || posture=="on its roof" || posture=="upright" || posture=="right side up") {
         // The published Euler roll is atan2(rollNumerator, Ryy).
         // Away from pitch gimbal lock, Ryy = cos(pitch) * cos(roll).
         // Strictly horizontal is not upside down.
@@ -313,14 +319,19 @@ QString Condition(QString c, bool negated) {
         return upright?QStringLiteral("(abs(deg(car.roll)) <= 90 or abs(deg(car.pitch)) >= 90)")
                       :QStringLiteral("(abs(deg(car.roll)) > 90 and abs(deg(car.pitch)) < 90)");
     }
-    static const auto attitude=Rx(R"(^(?:(?:the |my )?car(?:'s)? )?(roll|pitch|yaw)(?: (?:of (?:the |my )?car|angle))? (?:(?:should|must|has to) be |(?:is|stays|remains) )?(strictly above|strictly below|above|below|over|under|greater than|less than|smaller than|at least|at most|equal to|not equal to|equals|[<>]=?|!?=) (-?\d+(?:\.\d+)?)(?: (degrees?|deg|radians?|rad))?$)");
+    static const auto attitude=Rx(R"(^(?:(?:the |my )?car(?:'s)? )?(roll|pitch|yaw)(?: (?:of (?:(?:the|my|our) )?car|angle(?: of (?:(?:the|my|our) )?car)?))? (?:(?:should|must|has to|needs to) be |(?:is|stays|sits|remains) )?(strictly above|strictly below|above|below|over|under|greater than|higher than|less than|smaller than|lower than|at least|at most|no more than|no less than|exceeds?|equal to|not equal to|equals|[<>]=?|!?=) (-?\d+(?:\.\d+)?)(?: (degrees?|deg|radians?|rad))?$)");
+    static const auto signedAttitude=Rx(R"(^(?:(?:the |my )?car(?:'s)? )?(roll|pitch|yaw)(?: angle)? (?:(?:should|must) be |(?:is|stays) )?(positive|negative)$)");
+    if(const auto m=signedAttitude.match(c);m.hasMatch()) {
+        const auto op=m.captured(2)=="positive"?QStringLiteral(">"):QStringLiteral("<");
+        return QStringLiteral("car.")+m.captured(1)+" "+(negated?Flip(op):op)+" 0";
+    }
     if(const auto m=attitude.match(c);m.hasMatch()){
         const auto op=m.captured(2),n=m.captured(3),unit=m.captured(4);
         const auto axis=QStringLiteral("car.")+m.captured(1);
         static const QHash<QString, QString> comparisons{
             {"strictly above",">"},{"strictly below","<"},{"above",">"},{"over",">"},
-            {"greater than",">"},{"below","<"},{"under","<"},{"less than","<"},{"smaller than","<"},
-            {"at least",">="},{"at most","<="},{"equals","="},{"equal to","="},{"not equal to","!="}};
+            {"greater than",">"},{"higher than",">"},{"exceed",">"},{"exceeds",">"},{"below","<"},{"under","<"},{"less than","<"},{"smaller than","<"},{"lower than","<"},
+            {"at least",">="},{"at most","<="},{"no more than","<="},{"no less than",">="},{"equals","="},{"equal to","="},{"not equal to","!="}};
         const auto cmp=comparisons.value(op,op);
         return (unit.startsWith("rad") || (unit.isEmpty() && n.toDouble()==0.)?axis:"deg("+axis+")")+
                 " "+(negated?Flip(cmp):cmp)+" "+n;
@@ -583,6 +594,42 @@ bool CoreGeometry(const QString &c, Parsed &out) {
     out.steps.append({QStringLiteral("target_resize_v1"),args,{}});return true;
 }
 
+// One independent interval with a named input-change subject; never
+// interpret a readback, camera time, or search evaluation range as pass edits.
+std::optional<std::pair<double,double>> ConversationalWindow(const QString &c) {
+    if(c.size()>192)return {};
+    static const QString object=QStringLiteral(
+        R"((?:(?:the|my|our) )?(?:(?:input pass |input |pass )?(?:time ?frame|time window|window|time range)|(?:input )?(?:passes|modifications|changes)|modification time|input(?:s| (?:modification )?time)|(?:the )?time frame of (?:my |the )?input changes))");
+    static const QString quantity=QStringLiteral(R"((?:the )?(-?\d+(?:\.\d{1,6})?)\s*(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?)?(?: mark)?)");
+    static const QString join=QStringLiteral(R"((to|through|up until|until|till|and))");
+    static const QString interval=QStringLiteral(R"((?:(between|from) )?)")+quantity+" "+join+" "+quantity;
+    static const auto bySubject=Rx(QStringLiteral(
+        R"(^(?:(?:set|shift|change|adjust|make|put|use|have|limit|want|i want|do) )?)")+object+
+        QStringLiteral(R"((?:(?: should| must| needs to)? (?:be|go|run|cover|touch(?:ing)? (?:the )?run|change inputs|modified)| (?:back )?to(?: be(?:ing)?| cover)?| from)? (?:only )?)")+interval+QStringLiteral("$"));
+    static const auto byVerb=Rx(QStringLiteral(
+        R"(^(?:it should |i want to )?(?:only )?(?:touch|change|modify|alter) (?:my |the )?inputs? )")+interval+QStringLiteral("$"));
+    static const auto byRange=Rx(QStringLiteral(R"(^(?:use |set )?)")+interval+
+        QStringLiteral(R"( (?:(?:as|for|on)(?: the| my)? (?:input changes|input modifications|pass window|passes)|(?:only )?(?:modify|change) (?:my |the )?inputs)$)"));
+    QRegularExpressionMatch m;
+    for(const auto &pattern:{bySubject,byVerb,byRange}){m=pattern.match(c);if(m.hasMatch())break;}
+    if(!m.hasMatch())return {};
+    const auto separator=m.captured(4),intro=m.captured(1);
+    if((intro=="between")!=(separator=="and"))return {};
+    const auto scale=[](const QString &unit){return unit=="ms"||unit.startsWith("millis")||unit.startsWith("msec")?.001:unit.startsWith("min")?60.:1.;};
+    const auto lo=m.captured(2).toDouble()*scale(m.captured(3).isEmpty()?m.captured(6):m.captured(3));
+    const auto hi=m.captured(5).toDouble()*scale(m.captured(6).isEmpty()?m.captured(3):m.captured(6));
+    return std::pair{lo,hi};
+}
+std::optional<LocalIntent> ConversationalTarget(const QString &c) {
+    if(c.size()>128)return {};
+    static const QString label=QStringLiteral(R"((finish time|velocity|speed))");
+    static const auto frame=Rx(QStringLiteral(R"(^(?:(?:set|put|change|switch) (?:the |my )?(?:search )?target (?:back )?(?:to |on )|(?:the |my )?(?:search )?target (?:should be |must be |is )?|(?:use |i want |switch to )?)")+
+        label+QStringLiteral(R"((?: (?:as|for) (?:the |my )?(?:search )?target)?(?: again| instead)?$)"));
+    const auto m=frame.match(c);
+    // Bare "speed" is a viewer command fragment, not consent to edit a setup.
+    if(!m.hasMatch() || (!c.contains("target") && !c.startsWith("switch to ")))return {};
+    return LocalIntent{LocalAction::SetTarget,m.captured(1)=="speed"?QStringLiteral("velocity"):m.captured(1)};
+}
 // Stage 3: one clause.
 bool Clause(const QString &clause, Parsed &out) {
     QString c = clause.simplified();
@@ -603,6 +650,33 @@ bool Clause(const QString &clause, Parsed &out) {
     c = c.simplified();
     static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go|first|1st|at first|to start|to begin)$)");
     c.remove(tail);
+    static const auto ownCarBox=Rx(R"(^(?:put|place|add|make|create) (?:a |the )?(?:target )?box(?: target)? (.+) (?:my|our) car$)");
+    if(const auto m=ownCarBox.match(c);m.hasMatch())c="put a box "+m.captured(1)+" the car";
+    static const auto onAxis=Rx(R"(^with (?:the |my )?car (higher than|lower than|above|below) (-?\d+(?:\.\d+)?) on ([xyz])$)");
+    if(const auto m=onAxis.match(c);m.hasMatch()){
+        const auto op=m.captured(1)=="higher than"?QStringLiteral("above"):m.captured(1)=="lower than"?QStringLiteral("below"):m.captured(1);
+        c="the car must be "+op+" "+m.captured(3)+" "+m.captured(2);
+    }
+    // A couple of clauses can be joined without an explicit sequencing word:
+    // "use Finish time as my target with input changes between ...".
+    if(const auto i=c.indexOf(" with ");i>0) {
+        const auto left=ConversationalTarget(c.left(i));
+        const auto right=ConversationalWindow(c.mid(i+6));
+        if(left&&right) {
+            if(right->first<0 || right->second<=right->first)return false;
+            out.steps.append({"command",{},*left});
+            out.steps.append({"window",{{"from_s",right->first},{"to_s",right->second}},{}});
+            return true;
+        }
+    }
+    if(const auto window=ConversationalWindow(c)) {
+        if(window->first<0 || !(window->second>window->first))return false;
+        out.steps.append({"window",{{"from_s",window->first},{"to_s",window->second}},{}});
+        return true;
+    }
+    if(const auto target=ConversationalTarget(c)) {
+        out.steps.append({"command",{},*target});return true;
+    }
     if (CoreGeometry(c, out)) return true;
     static const auto existingGeometry=Rx(R"(^(?:put (?:my |the (?:selected |current )?)(?:box|point|target) (?:up|down|left|right|back|forward)\b|(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be .*where (?:it|(?:my |the )?(?:target|box|point)) is\b))");
     if(existingGeometry.match(c).hasMatch()) {out.unknown=c;return false;}
@@ -808,6 +882,27 @@ bool Clause(const QString &clause, Parsed &out) {
     // Only where the clause says so (condition words, the car as subject) or
     // other setup steps came first: "slow down" is a playback command.
     if (c.isEmpty()) return matched;
+    // Strip only a complete restriction lead (nothing after the comparison
+    // may be dropped), then preserve its exact inclusive/strict operator.
+    static const auto acceptance=Rx(R"(^(?:only (?:accept|take|count)(?: it)? (?:if|when)|count it only (?:if|when)) )");
+    if(const auto m=acceptance.match(c);m.hasMatch())
+        c=c.mid(m.capturedLength());
+    static const auto minimumY=Rx(R"(^(?:make|set) (?:my |the )?(minimum|maximum) (?:allowed )?([xyz]) (?:to |be )?(-?\d+(?:\.\d+)?)$)");
+    static const auto dimensionRule=Rx(R"(^(?:set|change) (?:my |the )?([xyz]) (?:condition|rule) (?:to |to be )?(strictly under|strictly over|at least|at most|above|below|under|over) (-?\d+(?:\.\d+)?)$)");
+    static const auto includedLimit=Rx(R"(^(?:now )?(?:the |my )?car(?:'s)? ([xyz])(?: coordinate)? (?:should be|must be|has to be|is) (-?\d+(?:\.\d+)?) or (above|higher|below|lower)$)");
+    if(const auto m=minimumY.match(c);m.hasMatch())
+        c=QStringLiteral("the car must be ")+(m.captured(1)=="minimum"?"at least ":"at most ")+m.captured(2)+" "+m.captured(3);
+    else if(const auto m=dimensionRule.match(c);m.hasMatch()) {
+        const auto op=m.captured(2)=="strictly under"?"under":m.captured(2)=="strictly over"?"over":m.captured(2);
+        c=QStringLiteral("the car must be ")+op+" "+m.captured(1)+" "+m.captured(3);
+    } else if(const auto m=includedLimit.match(c);m.hasMatch())
+        c=QStringLiteral("the car must be ")+(m.captured(3)=="above"||m.captured(3)=="higher"?"at least ":"at most ")+m.captured(1)+" "+m.captured(2);
+    static const auto guardedCoordinate=Rx(R"(^(?:now )?(?:(?:set|change|make) (?:my |the )?(?:condition|conditions|rule) (?:to be |to )?|make |i (?:want|need) )?(?:(?:the |my )?car(?:'s)? (?:position )?)?([xyz])(?: coordinate| position)? (?:(?:should|must|has to|needs to) be |(?:to be|is|stays) )?(?:strictly )?(higher than|lower than|greater than|less than|above|below|over|under|at least|at most|no lower than|no higher than) (-?\d+(?:\.\d+)?)(?: (?:as a condition|for the condition))?$)");
+    if(const auto m=guardedCoordinate.match(c);m.hasMatch()){
+        const auto op=m.captured(2)=="higher than"?QStringLiteral("above"):m.captured(2)=="lower than"?QStringLiteral("below"):m.captured(2)=="no lower than"?QStringLiteral("at least"):m.captured(2)=="no higher than"?QStringLiteral("at most"):m.captured(2);
+        // Keep the existing condition combiner rather than adding a second Boolean grammar.
+        c=QStringLiteral("the car must be ")+op+" "+m.captured(1)+" "+m.captured(3);
+    }
     static const auto condLead = Rx(
         R"(^(?:(?:with|having|add|set|put|use|make sure|ensure|enforce|make|require|requires|required|conditioned on|conditional on|on condition that)\s+)?(?:a\s+|the\s+)?(?:(?:condition|conditions|constraint|requirement)\b)?\s*(?:(?:that|where|of|for|so that)\b|:)?\s*(?:the\s+)?(?:(?:car|it)\b)?\s*(?:(?:must|should|has to|needs to|need to|have to|to be|is|be|are|stays?|keeps?|remains?)\b)?\s*(?:(?:be|being|keep|stay)\b)?\s*)");
     static const auto conditionWords = Rx(R"(\b(?:condition|conditions|constraint|must|should|has to|needs to|while|only when|only if|the car is|the car must|car must|car should|ensure|enforce|make sure|require|requires|required|requirement|need|needs)\b|^(?:car\s+)?(?:x|y|z|speed|velocity|height|roll|pitch|yaw)\b|[<>=]|^(?:after|past|before)\s+(?:the\s+)?(?:checkpoint|cp|\d))");
@@ -931,7 +1026,16 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     static const auto hypothetical = Rx(R"(\b(?:hypothetically|hypothetical|if it were|if it was|if the car were|imagine|pretend|in theory|theoretically)\b)");
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
     bool retracted = false;
-    const auto tokens = Repair(language::PrepareSpoken(spoken, true).split(u' ', Qt::SkipEmptyParts), &retracted);
+    auto normalized=language::PrepareSpoken(spoken, true);
+    // A named window followed by its numeric range, or both endpoints
+    // spoken as independent settings, is still one pass-window command.
+    static const auto windowPause=Rx(R"(^(?:the |my )?(?:pass|input(?: change)?) window\s*,\s*(\d.*)$)");
+    if(const auto m=windowPause.match(normalized);m.hasMatch())normalized="the pass window "+m.captured(1);
+    static const auto endPoints=Rx(R"(^(?:start modifying|start (?:the |my )?(?:input |pass )?window|(?:my |the )?input changes should start) at (\d+(?:\.\d+)?\s*(?:ms|seconds?|s)?) and (?:cut (?:that|it) off|end (?:the |my )?(?:input |pass )?window|finish) at (\d+(?:\.\d+)?\s*(?:ms|seconds?|s)?)$)");
+    if(const auto m=endPoints.match(normalized);m.hasMatch())normalized="the pass window from "+m.captured(1)+" to "+m.captured(2);
+    static const auto afterRange=Rx(R"(^(from \d+(?:\.\d+)?\s*(?:seconds?|s)? (?:to|until|till|through) \d+(?:\.\d+)?\s*(?:seconds?|s)?)\s*,\s*(?:modify|change) (?:my |the )?inputs$)");
+    if(const auto m=afterRange.match(normalized);m.hasMatch())normalized="the pass window "+m.captured(1);
+    const auto tokens = Repair(normalized.split(u' ', Qt::SkipEmptyParts), &retracted);
     if (retracted) { problem = QStringLiteral("Cancelled. Nothing changed."); return {}; }
     Parsed parsed;
     QString lastVerb, pendingRange, pendingPart;
@@ -1049,7 +1153,7 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     // A target change followed by a guard is already in execution order.
     // Moving the change behind the guard may install the guard on the old target.
     const bool targetThenGuard=steps.size()==2 && steps[0].command &&
-        steps[0].command->action==LocalAction::SetTarget && steps[1].kind==u"condition";
+        steps[0].command->action==LocalAction::SetTarget && (steps[1].kind==u"condition" || steps[1].kind==u"window");
     if(!targetThenGuard) std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) {
         return Rank(a.kind) < Rank(b.kind);
     });
@@ -1069,7 +1173,7 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         // A target change followed by a guard is already in execution order.
     // Moving the change behind the guard may install the guard on the old target.
     const bool targetThenGuard=steps.size()==2 && steps[0].command &&
-        steps[0].command->action==LocalAction::SetTarget && steps[1].kind==u"condition";
+        steps[0].command->action==LocalAction::SetTarget && (steps[1].kind==u"condition" || steps[1].kind==u"window");
     if(!targetThenGuard) std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) { return Rank(a.kind) < Rank(b.kind); });
     }
     // An explanation inside a compound request is about something ForeverTAS has: it shares a word with the command

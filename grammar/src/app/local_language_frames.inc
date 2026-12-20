@@ -1,3 +1,6 @@
+// Conversational target changes stay anchored and name the target role.
+{R"((?:(?:my|the|our) (?:search )?target (?:should|must) be|set (?:my |the )?target back to|put (?:my |the )?target on) (finish time|velocity|speed)(?: again| instead)?)","set the target to %1"},
+{R"((?:set|put) it (?:back )?to (finish time|velocity|speed) for (?:the|my) target)","set the target to %1"},
 // Anchored replay/session paraphrases. These do not infer a new action from
 // general status talk; the object and the motion/rate are always named.
 {R"((?:let'?s see it run|roll (?:the |my )?replay from here))","play"},

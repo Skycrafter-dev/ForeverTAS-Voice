@@ -810,6 +810,8 @@ RequestShape classifyQuestion(const QString &source) {
         if(indirect.match(bare).hasMatch() || query.match(bare).hasMatch()) return RequestShape::Question;
         return RequestShape::Direct;
     }
+    static const QRegularExpression causative(QStringLiteral(R"(^have (?:my|the|our) (?:input )?passes (?:go|run|change inputs|cover)\b)"));
+    if(causative.match(t).hasMatch() && !t.endsWith(u'?'))return RequestShape::Direct;
     if(query.match(t).hasMatch() || query.match(bare).hasMatch() ||
        indirect.match(t).hasMatch() || IsQuestion(t)) return RequestShape::Question;
     return t.endsWith(u'?')?RequestShape::Tentative:RequestShape::Direct;
@@ -840,6 +842,15 @@ QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
     if(!req.value("final").toBool(true) && !r.value("prefix").isNull())
         return QJsonObject{{"kind","none"},{"prefix",QJsonValue()}};
     if(kind=="program" && !readSteps(steps)) {
+        // The extra versioned step stages one condition for the host's
+        // normal Review/Apply path; the first utterance makes no edits.
+        if(shape==RequestShape::Tentative && steps.size()==1 && !r.value("uncertain").toBool()) {
+            const auto one=steps.first().toObject();
+            const auto expr=one.value("args").toObject().value("expr").toString();
+            if(one.value("capability").toString()=="setup.condition" && !expr.isEmpty())
+                return program(QJsonArray{QJsonObject{{"capability","setup.review_condition_v1"},{"args",QJsonObject{{"expr",expr}}}}});
+        }
+
         static const QRegularExpression setter(QStringLiteral(
             R"(^(?:use|set|switch|change|turn|enable|disable|select|choose|pick|apply|resize|lower|raise|move|shrink)\b)"),
             QRegularExpression::CaseInsensitiveOption);
