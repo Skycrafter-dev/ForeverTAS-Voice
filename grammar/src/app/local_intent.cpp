@@ -2393,6 +2393,98 @@ bool IsKnownSearchName(bool strategy, const QString &label) {
     return false;
 }
 
+// These are whole timeline requests, not partial matches. Keep the clock,
+// input-event selector and replay marker distinct; the native viewer
+// resolves them against the active run.
+static std::optional<LocalIntent> ConversationalTimeline(const QString &text, QString &problem) {
+    if (text.contains(QLatin1String("input"))) {
+        static const QRegularExpression prevBeyond(R"(^(?:go|jump|seek|skip|move|take me|put me) (?:to|at) (?:the )?(?:last|previous) (?:recorded )?input(?: change| event)? (?:immediately )?before (?:the )?(?:playhead|time cursor|current time)$)");
+        static const QRegularExpression oneBack(R"(^(?:back|go back|jump back|step back) 1 input(?: change| event)?$)");
+        if (prevBeyond.match(text).hasMatch() || oneBack.match(text).hasMatch())
+            return LocalIntent{A::InputJump, {}, -1};
+        static const QRegularExpression event(R"(^(?:go (?:back )?to|go to where|jump (?:me )?(?:straight )?to|seek to|skip to|move to|find|take me (?:to|straight to)|put me (?:at|on)|put (?:the )?(?:playhead|time cursor) (?:at|on)|can i see|(?:my|the) (?:race|replay) should be at) (?:the )?(?:very )?(next|previous|last|final|first|1st) (?:(?:recorded )?input(?: change| event)?|event in (?:the |my )?input script)(?: on (?:the )?timeline| (?:of|in) (?:the |my |this )?(?:entire |whole )?(?:replay|race|run|script)| happens| again| overall(?:,? not the one before me)?)?$)");
+        if (const auto m=event.match(text);m.hasMatch()) {
+            const auto which=m.captured(1);
+            return LocalIntent{A::InputJump, {}, which=="next"?1:which=="previous"?-1:
+                                               which=="last"||which=="final"?2:0};
+        }
+    }
+    if (text.contains(QLatin1String("checkpoint")) || text.contains(QLatin1String("pickup")) ||
+        text.contains(QLatin1String("cp"))) {
+        // Explicit timeline subject, or an imperative to move there.
+        static const QRegularExpression toMark(R"(^(?:put (?:it|me|the replay|my replay) (?:at|on)|(?:(?:i want |i need )?(?:the |my )(?:race|replay) to be at|(?:the |my )?(?:race|replay) should be at)|change my time to where) (?:the )?(next|previous|last|current) (?:checkpoint|cp)(?: time| (?:pick ?up|is picked up)(?: time)?| my car will get| the car actually reaches)?$)");
+        if (const auto m=toMark.match(text);m.hasMatch())
+            return ReplayEventIntent(QStringLiteral("go to the ")+m.captured(1)+" checkpoint");
+        static const QRegularExpression prior(R"(^(?:go|jump|seek|skip|move|take me) (?:to|at) (?:the )?last (?:checkpoint|cp) (?:i|we) passed before(?: now)?$)");
+        if (prior.match(text).hasMatch()) return ReplayEventIntent(QStringLiteral("go to the previous checkpoint"));
+        static const QRegularExpression numbered(R"(^(?:go|jump|seek|skip|move|take me) (?:to|at) the (?:time|moment|tick) (?:we|i|the car) (?:cross|crosses|reach|reaches|pick up|picks up) (?:the )?(?:checkpoint|cp) ?(?:number )?([1-9][0-9]{0,4})$)");
+        static const QRegularExpression pickupFor(R"(^(?:put me at|take me to|go to|seek to) (?:the )?pick ?up for (?:the )?(?:checkpoint|cp) ?(?:number )?([1-9][0-9]{0,4})$)");
+        for (const auto *form : {&numbered, &pickupFor})
+            if (const auto m=form->match(text);m.hasMatch())
+                return ReplayEventIntent(QStringLiteral("go to checkpoint ")+m.captured(1));
+        static const QRegularExpression markDelta(R"(^(?:go to|jump to|seek to|take me to) (?:the )?(next|previous|last|first|1st) (?:checkpoint|pick ?up|cp)\s*,?\s*([+-])\s*(\d{1,5}(?:\.\d{1,3})?)\s*(s|secs?|seconds?|ms|milliseconds?|ticks?)$)");
+        if (const auto m=markDelta.match(text);m.hasMatch())
+            return ReplayEventIntent(QStringLiteral("go to ")+m.captured(3)+u' '+m.captured(4)+
+                (m.captured(2)=="-"?" before ":" after ")+(m.captured(1)=="1st"?"first":m.captured(1))+" checkpoint");
+        static const QRegularExpression stopAt(R"(^(?:stop|pause) (?:the |my )?(?:replay|playback) (\d{1,3}(?:\.\d{1,3})?)\s*(ticks?|seconds?|ms|milliseconds?) before (?:the )?(?:final|last) (?:pick ?up|checkpoint)$)");
+        if (const auto m=stopAt.match(text);m.hasMatch())
+            // The native event-seek action pauses before moving, and the
+            // typed Last marker excludes the finish line.
+            return ReplayEventIntent(QStringLiteral("go to ")+m.captured(1)+u' '+m.captured(2)+" before the last checkpoint");
+        static const QRegularExpression fraction(R"(^(?:take me|put me|go) (?:a |1 )?(quarter|fifth|tenth|4th|5th|10th) of 1 second (before|after|past) (?:the )?(first|1st|last|next|previous) (?:checkpoint|pick ?up)$)");
+        if (const auto m=fraction.match(text);m.hasMatch()) {
+            const auto part=m.captured(1);
+            const int ms=(part=="quarter" || part=="4th")?250:(part=="fifth" || part=="5th")?200:100;
+            return ReplayEventIntent(QStringLiteral("go to ")+QString::number(ms)+" ms "+
+                (m.captured(2)=="before"?"before ":"after ")+(m.captured(3)=="1st"?"first":m.captured(3))+" checkpoint");
+        }
+        static const QRegularExpression justBefore(R"(^(?:put|take) me just before (?:our|my|the) last checkpoint\s*,? not the finish$)");
+        if (justBefore.match(text).hasMatch())
+            return ReplayEventIntent(QStringLiteral("go to just before the last checkpoint"));
+        static const QRegularExpression beforeNext(R"(^(?:see|show me) (\d{1,3}(?:\.\d{1,3})?) seconds? leading up to (?:the|my) next pick ?up$)");
+        if (const auto m=beforeNext.match(text);m.hasMatch())
+            return ReplayEventIntent(QStringLiteral("go to ")+m.captured(1)+" seconds before the next checkpoint");
+    }
+    if (text.contains(QLatin1String("clock")) || text.contains(QLatin1String("replay")) ||
+        text.contains(QLatin1String("race")) || text.contains(QLatin1String("time")) || text.startsWith("at ")) {
+        static const QRegularExpression clock(R"(^(?:(?:can i see it )?at |(?:jump|go|seek|skip|take me) to |put (?:me|it) (?:back )?at |(?:(?:i want |i need )?(?:the |my )(?:race|replay|playback time) to be at|(?:the |my )?(?:race|replay) should be at) (?:the time )?|(?:set|change) (?:the |my )?(?:replay|playback) time to (?:be )?)((?:\d{1,7}(?:\.\d{1,3})?|\.\d{1,3}))(?: ?(s|secs?|seconds?))?(?: (on (?:the )?race(?: clock)?|again))?$)");
+        if (const auto m=clock.match(text);m.hasMatch() &&
+            (!text.startsWith("at ") || !m.captured(2).isEmpty() || m.captured(3).startsWith("on ")))
+            return ParseLegacyIntent(QStringLiteral("go to ")+m.captured(1)+" seconds",problem);
+    }
+    if (text.contains(QLatin1String("more")) || text.contains(QLatin1String("another")) ||
+        text.contains(QLatin1String("earlier"))) {
+        // A bare singular unit with "another" / "one more" is one unit,
+        // not an omitted number to guess in unrelated requests.
+        static const QRegularExpression oneMore(R"(^(?:(?:rewind|go back|jump back|put (?:the |my )?replay back) (?:(?:by|for) |in (?:the |my )?run )?(?:another|1 more) (millisecond|second)|(?:(?:put (?:the |my )?replay|have it) )?(?:another|1 more) (millisecond|second) (?:back(?:wards?)?|earlier)(?: than now)?)$)");
+        if (const auto m=oneMore.match(text);m.hasMatch()) {
+            const auto unit=m.captured(1).isEmpty()?m.captured(2):m.captured(1);
+            return ParseLegacyIntent(QStringLiteral("rewind 1 ")+unit,problem);
+        }
+        static const QRegularExpression back(R"(^(?:(?:rewind|go back|jump back|put (?:the |my )?replay back) (?:(?:by|for) |in (?:the |my )?run )?(?:another |1 more )(\d{1,3}(?:\.\d{1,3})?)\s*(ms|milliseconds?|s|secs?|seconds?)|(?:(?:put (?:the |my )?replay|have it) )?(?:(?:another|1 more) )?(\d{1,3}(?:\.\d{1,3})?)\s*(ms|milliseconds?|s|secs?|seconds?) (?:back(?:wards?)?|earlier)(?: than now)?)$)");
+        if (const auto m=back.match(text);m.hasMatch()) {
+            const auto value=m.captured(1).isEmpty()?m.captured(3):m.captured(1);
+            const auto unit=m.captured(2).isEmpty()?m.captured(4):m.captured(2);
+            return ParseLegacyIntent(QStringLiteral("rewind ")+value+(unit.startsWith(u'm')?" ms":" seconds"),problem);
+        }
+    }
+    return {};
+}
+
+static std::optional<LocalIntent> ConversationalSearch(const QString &text, QString &problem) {
+    if (text.contains(QLatin1String("base")) || text.contains(QLatin1String("unchanged")) ||
+        text.contains(QLatin1String("unmodified"))) {
+        static const QRegularExpression evaluate(R"(^(?:(?:evaluate|rescore|score) (?:just )?(?:the |my |our |this )?(?:base(?: run| inputs)?|unchanged (?:run|input script|inputs)|unmodified (?:run|input script|inputs))(?: again)?|measure (?:the )?(?:current )?base inputs|run (?:a )?base evaluation before we search|do another base only evaluation|test (?:the |my |our )?base against (?:the )?current target)$)");
+        if (evaluate.match(text).hasMatch()) return LocalIntent{A::EvaluateBase};
+    }
+    if (text.contains(QLatin1String("cpu"))) {
+        static const QRegularExpression backend(R"(^(?:switch (?:the |my )?(?:sim(?:ulation)? |search )?backend to (?:the )?optimi[sz]ed cpu|use (?:the )?fast cpu engine rather than (?:the )?reference cpu(?: engine)?|give me (?:the )?optimi[sz]ed cpu (?:backend|engine)|(?:my|the) (?:search )?backend should be optimi[sz]ed cpu(?: again)?|put (?:the |my )?search back on optimi[sz]ed cpu(?:,? not (?:the )?reference(?: cpu)?)?)$)");
+        if (backend.match(text).hasMatch())
+            return ParseLegacyIntent(QStringLiteral("use the optimized cpu simulation"),problem);
+    }
+    return {};
+}
+
 static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QString &problem) {
     if(raw.size()>256||raw.contains(u'\n')||raw.contains(u'\r')||raw.contains(QChar::Null)||
        raw.contains(QChar::LineSeparator)||raw.contains(QChar::ParagraphSeparator))
@@ -2451,6 +2543,8 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(pickFolder.match(spoken).hasMatch()) return ParseLegacyIntent(QStringLiteral("choose the results folder"),problem);
     if(const auto m=saveUnder.match(raw.trimmed().toLower());m.hasMatch() && !m.captured(1).contains(QRegularExpression(QStringLiteral(R"(\b(?:if|unless|but|and|then|except|instead)\b)"))))
         return ParseLegacyIntent(QStringLiteral("save this setup as ")+m.captured(1),problem);
+    if (auto timeline=ConversationalTimeline(spoken,problem)) return timeline;
+    if (auto search=ConversationalSearch(spoken,problem)) return search;
     auto existing = ParseLegacyIntent(politeStart.match(raw.trimmed()).hasMatch()?spoken:raw,problem);
     // Recognizers punctuate pauses ("the completed history, result"): when
     // the raw words match nothing, the same words without a comma between two
@@ -2841,7 +2935,9 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression numberWithout(R"(\b(?:checkpoint|cp)\s+number\b(?!\s*\d))",QRegularExpression::CaseInsensitiveOption);
         static const QRegularExpression otherThing(R"(\bthe other (?:replay|map|result|setup|checkpoint|split|attempt)s?\b)",QRegularExpression::CaseInsensitiveOption);
         const bool aboutCheckpoint=intent->replayEvent || intent->action==LocalAction::Checkpoints || intent->action==LocalAction::NearestCheckpoint;
-        if(aboutCheckpoint && (thatCheckpoint.match(raw).hasMatch() || numberWithout.match(raw).hasMatch())) {problem=QStringLiteral("Which checkpoint? Say its number, or first, next or last. Nothing changed.");return {};}
+        const bool boundNumber=intent->replayEvent && intent->replayEvent->kind==ReplayEventKind::Number &&
+                               intent->replayEvent->number>0;
+        if(aboutCheckpoint && (thatCheckpoint.match(raw).hasMatch() || (!boundNumber && numberWithout.match(raw).hasMatch()))) {problem=QStringLiteral("Which checkpoint? Say its number, or first, next or last. Nothing changed.");return {};}
         if(otherThing.match(raw).hasMatch()) {problem=QStringLiteral("Which one? Say it with its number or name. Nothing changed.");return {};}
     }
     // A checkpoint number no map has, or a run named by a number ("show split number zero from the run").
@@ -2877,7 +2973,8 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         if(id.startsWith(QLatin1String("passes.")) && (intent->integer>99 || bigNumber.match(intent->argument).hasMatch()))
             {problem=QStringLiteral("There is no such pass. Nothing changed.");return {};}
         static const QRegularExpression negative(R"((?:^|\s)(?:-|minus\s+|negative\s+)\d)");
-        if((intent->action==LocalAction::Seek||intent->action==LocalAction::Horizon) && negative.match(raw.toLower()).hasMatch())
+        if(((intent->action==LocalAction::Seek && !intent->replayEvent)||intent->action==LocalAction::Horizon) &&
+           negative.match(raw.toLower()).hasMatch())
             {problem=QStringLiteral("Times start at 0. Nothing changed.");return {};}
         static const QRegularExpression hugeTime(R"((?<![\d.])(\d{6,})(?:\.\d+)?\s*(?:s|sec|secs|seconds?)?\b)");
         if(intent->action==LocalAction::Horizon && hugeTime.match(raw).hasMatch())

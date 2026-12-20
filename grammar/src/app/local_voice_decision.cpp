@@ -886,6 +886,21 @@ bool readSteps(const QJsonArray &steps) {
 QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
     const auto text=req.value("transcript").toString();
     auto shape=classifyQuestion(text);
+    const auto kind=r.value("kind").toString();
+    const auto steps=r.value("steps").toArray();
+    if (shape==RequestShape::Question && kind=="program" && steps.size()==1 &&
+        text.trimmed().startsWith(QLatin1String("can i see "),Qt::CaseInsensitive)) {
+        // This pair of fully grounded view requests asks to *show* a
+        // location, not whether an action is allowed. No other question,
+        // other view toggle, setter, or compound gets this exception.
+        const auto cap=steps.first().toObject().value("capability").toString();
+        const auto surface=language::NormalizeSpoken(text);
+        static const QRegularExpression atClock(R"(^(?:can i see it at) (?:\d{1,7}(?:\.\d{1,3})?|\.\d{1,3})(?: ?(?:s|secs?|seconds?))? on (?:the )?race clock$)");
+        static const QRegularExpression inputOnTimeline(R"(^can i see (?:the )?(?:very )?(?:first|1st|next|previous|last|final) input(?: event| change)? on (?:the )?timeline$)");
+        if ((cap=="viewer.seek" && atClock.match(surface).hasMatch()) ||
+            (cap=="viewer.input_jump" && inputOnTimeline.match(surface).hasMatch()))
+            shape=RequestShape::Direct;
+    }
     // If any acoustic interpretation is a genuine state question we must not
     // allow an alternative missing the initial "is" to turn a setter on.
     for(const auto &row:req.value("alternatives").toArray()) {
@@ -893,7 +908,6 @@ QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
         if(a==RequestShape::Question || (shape==RequestShape::Direct && a==RequestShape::Tentative))shape=a;
     }
     if(shape==RequestShape::Direct)return r;
-    const auto kind=r.value("kind").toString();const auto steps=r.value("steps").toArray();
     // A streaming prefix can contain a writing plan; never stage it for questions.
     if(!req.value("final").toBool(true) && !r.value("prefix").isNull())
         return QJsonObject{{"kind","none"},{"prefix",QJsonValue()}};
