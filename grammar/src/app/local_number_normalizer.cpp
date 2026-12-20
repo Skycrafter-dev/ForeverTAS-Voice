@@ -142,6 +142,21 @@ QString NormalizeSpoken(const QString& input){
     phrase(s,R"(\b([0-9]+(?:\.[0-9]+)?) times (?:the )?(?:normal )?speed\b)","\\1x speed");
     phrase(s,R"(\bplus ([0-9]))","+\\1");
     phrase(s,R"(^(?:go (?:to|at)|take me to|jump to|seek(?: to)?|skip to|back to) (?:the )?(?:start|beginning|zero|0)(?: (?:of (?:the )?(?:race|replay|run)|seconds?))?$)","go to 0 seconds");
+    // Conversational slots are grounded only when their object and operation
+    // are explicit. In particular "time frame" means the input-change window
+    // here, never the finish-time target, and "one more" is relative navigation.
+    if(s.contains("between")){
+        phrase(s,R"(^(?:and )?(?:(?:set|change|adjust|limit) )?(?:(?:the|my|our) )?(?:input (?:modifications|passes|changes)|pass window|time ?frame) (?:(?:to|should|must) be |to )?between (\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)? and (\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)?$)","set the pass window from \\1 seconds to \\2 seconds");
+    }
+    if(s.contains("condition") || s.contains("constraint")){
+        phrase(s,R"(^(?:set|change|adjust) (?:(?:the|my) )?(?:conditions?|constraints?) to (?:(?:the|my) )?car (?:to be |being )?(above|below|over|under|at least|at most) ([xyz]) (-?\d+(?:\.\d+)?)$)","the car must be \\1 \\2 \\3");
+    }
+    if(s.contains("target back to"))
+        phrase(s,R"(^(change|set|switch) ((?:the |my )?target) back to )","\\1 \\2 to ");
+    if(s.contains("coordinate"))
+        phrase(s,R"((^| and )(?:the |my )?car's ([xyz]) coordinate (?:must|should|has to) be (above|below|over|under|at least|at most) (-?\d+(?:\.\d+)?)$)","\\1set a condition that \\2 is \\3 \\4");
+    if(s.contains(" more ") && (s.startsWith("go ")||s.startsWith("skip ")))
+        phrase(s,R"(^(go|skip) (back|forward) (\d+(?:\.\d+)?) more (milliseconds?|seconds?|minutes?)$)","\\1 \\2 \\3 \\4");
     return s;
 }
 }

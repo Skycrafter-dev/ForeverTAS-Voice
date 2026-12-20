@@ -482,12 +482,23 @@ bool CoreGeometry(const QString &c, Parsed &out) {
     static const auto worldTriplet = Rx(R"(^(?:world (?:coordinates|position)|coordinates) ?(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$)");
     static const auto delta = Rx(R"(^make (?:it|(?:the |my )?(?:selected |current )?(?:target|box)) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (wider|narrower|longer|shorter|taller|lower)$)");
     static const auto dimension = Rx(R"(^(set|increase|reduce|decrease) (?:its|(?:the |my )?(?:current |selected )?(?:target|box)'?s?) (width|length|height) (by|to) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?$)");
-    static const auto absolute = Rx(R"(^(?:resize|size|set (?:the )?size of) (?:it|(?:the |my )?(?:current |selected )?(?:target|box)) to (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s+(?:by|x)\s+(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?(?:\s+(?:by|x)\s+(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?)?$)");
-    const auto p=point.match(c), t=move.match(c);
+    static const auto absolute = Rx(R"(^(?:resize|size|shrink|grow|enlarge|set (?:the )?size of) (?:it|(?:the |my )?(?:current |selected )?(?:target|box)) to (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s+(?:by|x)\s+(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?(?:\s+(?:by|x)\s+(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?)?$)");
+    // A named selected object, a signed translation, and an optional
+    // magnitude. Keep this distinct from setting the object's dimensions.
+    static const auto heightVerb=Rx(R"(^(lower|raise|lift) (it|(?:the |my )?(?:selected |current )?(?:box|point|target))(?: (?:by )?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?))?$)");
+    static const auto heightAdjective=Rx(R"(^make (it|(?:the |my )?(?:selected |current )?(?:box|point|target)) (lower|higher)$)");
+    auto motion=c;
+    if(const auto m=heightVerb.match(c);m.hasMatch())
+        motion="move "+m.captured(2)+" "+(m.captured(1)=="lower"?"down":"up")+" "+(m.captured(3).isEmpty()?QStringLiteral("1"):m.captured(3))+" m";
+    else if(const auto m=heightAdjective.match(c);m.hasMatch())
+        motion="move "+m.captured(1)+" "+(m.captured(2)=="lower"?"down":"up")+" 1 m";
+    const auto p=point.match(c), t=move.match(motion);
     const bool continuation=!out.steps.isEmpty() && (out.steps.last().kind==u"point_place_v1" || out.steps.last().kind==u"target_translate_v1") &&
         out.steps.last().fields.value("frame").toString()=="car" && (relative.match(c).hasMatch() || directionFirst.match(c).hasMatch());
     if(p.hasMatch() || t.hasMatch() || continuation) {
         auto body=continuation?c:(p.hasMatch()?p.captured(1):t.captured(2)).simplified();
+        static const auto singleDirection=Rx(R"(^(ahead|forward|back|backward|left|right|up|down)$)");
+        if(t.hasMatch() && singleDirection.match(body).hasMatch()) body+=" 1 m";
         const auto labelled=xyz.match(body);
         const auto w=labelled.hasMatch() ? labelled : worldTriplet.match(body);
         const auto d=relative.match(body), d2=directionFirst.match(body);
@@ -1004,7 +1015,11 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const LocalProgramStep &o) { return o.kind == s.kind; }), steps.end());
         steps.append(s);
     }
-    std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) {
+    // A target change followed by a guard is already in execution order.
+    // Moving the change behind the guard may install the guard on the old target.
+    const bool targetThenGuard=steps.size()==2 && steps[0].command &&
+        steps[0].command->action==LocalAction::SetTarget && steps[1].kind==u"condition";
+    if(!targetThenGuard) std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) {
         return Rank(a.kind) < Rank(b.kind);
     });
     // A size said one dimension at a time needs its length and width.
@@ -1020,7 +1035,11 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     const bool targetStep = std::any_of(steps.begin(), steps.end(), [](const LocalProgramStep &st) { return st.kind == u"target"; });
     if (boxStep && !targetStep && boxWord.match(spoken.toLower()).hasMatch()) {
         steps.prepend({QStringLiteral("target"), QJsonObject{{"kind", "box"}}, {}});
-        std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) { return Rank(a.kind) < Rank(b.kind); });
+        // A target change followed by a guard is already in execution order.
+    // Moving the change behind the guard may install the guard on the old target.
+    const bool targetThenGuard=steps.size()==2 && steps[0].command &&
+        steps[0].command->action==LocalAction::SetTarget && steps[1].kind==u"condition";
+    if(!targetThenGuard) std::stable_sort(steps.begin(), steps.end(), [](const LocalProgramStep &a, const LocalProgramStep &b) { return Rank(a.kind) < Rank(b.kind); });
     }
     // An explanation inside a compound request is about something ForeverTAS has: it shares a word with the command
     // catalog ("compare the splits and explain why I lose time in the corners" is not a feature question).
