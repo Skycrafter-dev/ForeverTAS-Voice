@@ -2548,6 +2548,10 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     static const QRegularExpression scoped(R"(\b(?:just|only)\s+for\s+(?:the\s+)?(?:current|this|next|one|a)\s+(?:run|attempt|attempts|search|tab|time|minute|while)\b|\btemporarily\b|\bfor\s+(?:the\s+)?next\s+\d+\s+(?:runs?|attempts?|minutes?|seconds?)\b)",QRegularExpression::CaseInsensitiveOption);
     if(scoped.match(spokenRaw).hasMatch()){problem=QStringLiteral("ForeverTAS cannot limit that to a time or a run. Nothing changed.");return {};}
     QString raw=TrimSpokenPadding(language::StripDiscourse(spokenRaw));
+    // Explicit absolute input navigation wins over the broad "last" frame
+    // (also used for "previous"). The shared normalizer grounds the whole
+    // noun phrase, including "very last input change" and "latest input event".
+    if(language::NormalizeSpoken(raw)==QLatin1String("go to the last input"))return LocalIntent{A::InputJump,{},2};
     // Going to the history ("open / pull up / bring up / go to / switch to the history") is its panel; "show me / list
     // the history" lists the saved results.
     static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);

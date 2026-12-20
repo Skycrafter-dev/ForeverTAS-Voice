@@ -87,9 +87,6 @@ QString NormalizeSpoken(const QString& input){
     s=s.simplified();
     phrase(s,R"(\b(?:c p u|c pu)\b)","cpu");phrase(s,R"(\bg p u\b)","gpu");
     phrase(s,R"(\bcheck[ -]point\b)","checkpoint");
-    phrase(s,R"(\b(?:a|one) (second|minute) and a half\b)","1.5 \\1s");
-    // "two and a half seconds": the whole number and a half (before "half a second" can take the half).
-    phrase(s,R"(\b([0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty) and a half\b)","\\1 point 5");
     // "a tenth of a second" ("two tenths" waits: the shift frame does not read "back" yet).
     phrase(s,R"(\b(?:a|one) tenth of (?:a|one) second\b)","0.1 seconds");
     // Playback rates said in words.
@@ -97,10 +94,6 @@ QString NormalizeSpoken(const QString& input){
     phrase(s,R"(\b(?:at )?twice as fast\b)","at 2x speed");
     phrase(s,R"(\b(?:a )?quarter speed\b)","0.25x speed");
     phrase(s,R"(\b(?:a )?single (tick|frame|second)\b)","1 \\1");
-    phrase(s,R"(\b(?:three quarters of (?:a |one )?|three quarter )seconds?\b)","0.75 seconds");
-    phrase(s,R"(\b(?:a quarter of (?:a |one )?|quarter (?:of a |a )?)seconds?\b)","0.25 seconds");
-    phrase(s,R"(\b(?:half (?:of )?(?:a |one )?)seconds?\b)","0.5 seconds");
-    phrase(s,R"(\b(?:half (?:of )?(?:a |one )?)minutes?\b)","0.5 minutes");
     phrase(s,R"(\bhalf (?:speed|as fast)\b)","0.5x speed");
     phrase(s,R"(\b(?:a|an) (millisecond|second|minute|hour|tick)\b)","1 \\1");
     phrase(s,R"(\b(?:a|one) thousand(?=\s+(?:attempts|iterations|trials)\b))","1000");
@@ -114,6 +107,9 @@ QString NormalizeSpoken(const QString& input){
     }
     // A hyphen between English number words is not a minus sign.
     static const QRegularExpression wordHyphen(R"((?<=\p{L})-(?=\p{L}))");s.replace(wordHyphen," ");
+    // A named target is an object before its distance is a number. Keep
+    // "point point three" = a Point at 0.3 m, not a Box at 0.3 m.
+    phrase(s,R"(^(?:make (?:it|this|that)|(?:set|change) (?:it|the target|my target) to) (?:a |the )?(?:target )?point (?=\S))","place a point ");
     QStringList w=s.split(' ',Qt::SkipEmptyParts),out;
     for(int i=0;i<w.size();){
         // The named geometry ("the target point five metres ahead") is not
@@ -138,6 +134,34 @@ QString NormalizeSpoken(const QString& input){
         out<<w[i++];
     }
     s=out.join(' ');
+    if(s.contains("input"))
+        phrase(s,R"(^(?:go|jump|skip|seek|scrub|navigate|take me) (?:to |at )?(?:the )?(?:very last|final|very final|latest|last) (?:input|control) (?:change|event)$|^(?:go|jump|skip|seek|scrub|navigate|take me) (?:to |at )?(?:the )?(?:very last|final|very final|latest) input$)","go to the last input");
+    // Compose the whole quantity before frame/intent grammars split an AND.
+    // Includes both placements of the unit and mixed numbers in window endpoints.
+    if(s.contains("half") || s.contains("quarter") || s.contains("tenth")){
+        static const QRegularExpression mixed(R"(\b(\d+(?:\.\d+)?)\s+(?:(milliseconds?|seconds?|minutes?|hours?|msecs?|secs?|mins?|ms|s) )?and (?:a |1 )?(half|quarter|3 quarters|[1-9] tenths?)\b)");
+        for(int i=0;i<16;++i){
+            const auto m=mixed.match(s); if(!m.hasMatch())break;
+            const auto f=m.captured(3);const double part=f=="half"?.5:f=="quarter"?.25:f=="3 quarters"?.75:f.left(1).toInt()/10.;
+            auto value=QString::number(m.captured(1).toDouble()+part,'g',12);
+            if(!m.captured(2).isEmpty())value+=" "+m.captured(2);
+            s.replace(m.capturedStart(),m.capturedLength(),value);
+        }
+        phrase(s,R"(\b3 quarters(?: of)? (?:1 )?(milliseconds?|seconds?|minutes?|hours?)\b)","0.75 \\1");
+        phrase(s,R"(\b(?:a |1 )?quarter(?: of)? (?:1 )?(milliseconds?|seconds?|minutes?|hours?)\b)","0.25 \\1");
+        phrase(s,R"(\b(?:a |1 )?half(?: of)? (?:1 )?(milliseconds?|seconds?|minutes?|hours?)\b)","0.5 \\1");
+    }
+    // Native restart periods are whole seconds. A decimal minute/hour can
+    // be represented exactly; never silently truncate a fractional second.
+    if(s.contains("restart")){
+        static const QRegularExpression period(R"(^(restart (?:the search )?(?:every|each)|(?:set |enable )?(?:auto|automatic) restarts? (?:every|after)) (\d{1,5}\.\d{1,6}) (seconds?|minutes?|hours?)$)");
+        if(const auto m=period.match(s);m.hasMatch()){
+            const auto v=m.captured(2),u=m.captured(3);const auto parts=v.split('.');
+            qint64 den=1;for(int j=0;j<parts[1].size();++j)den*=10;
+            const qint64 num=(parts[0].toLongLong()*den+parts[1].toLongLong())*(u.startsWith('h')?3600:u.startsWith('m')?60:1);
+            if(num%den==0 && num/den>=10 && num/den<360000)s="restart the search every "+QString::number(num/den)+" seconds";
+        }
+    }
     phrase(s,R"(\bminus ([0-9]))","-\\1");
     phrase(s,R"(\b([0-9]+(?:\.[0-9]+)?) times (?:the )?(?:normal )?speed\b)","\\1x speed");
     phrase(s,R"(\bplus ([0-9]))","+\\1");

@@ -265,6 +265,12 @@ QString ReadObjectCanonical(const QString &raw)
 
 std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
 {
+    // A question about the live preview must use the read route, not the
+    // presentation setter. Negating "on" doesn't alter which state to read.
+    static const QRegularExpression previewState(QStringLiteral(
+        R"(^(?:(?:is|was|are|were) (?:the |my )?(?:live )?attempt[ -]previews? (?:currently |still )?(?:switched |turned )?(?:on|off|enabled|disabled|active)(?: for (?:this|the) search| right now)?|(?:do i have|is there) (?:a |the )?(?:live )?attempt preview (?:on|off|enabled|disabled|showing)|(?:tell me whether|check if|check whether) (?:the )?attempt preview is (?:on|off|enabled|disabled)|(?:what is|what's) (?:the )?(?:current )?(?:attempt[ -]preview (?:state|status|setting)|state of (?:the )?attempt preview)|what does (?:the )?(?:current )?attempt preview show)$)"));
+    if(previewState.match(language::NormalizeSpoken(text)).hasMatch())
+        return LocalIntent{A::AttemptPreviewRead};
     auto intent = ParseLocalIntent(text, problem);
     if (!intent) {
         QString programProblem;
@@ -760,12 +766,89 @@ QJsonObject DecideLocalVoicePrefix(const QString &partial)
     return QJsonObject{{"kind", "none"}, {"prefix", prefix ? QJsonValue(EncodeLocalSearchPrefix(*prefix)) : QJsonValue()}};
 }
 
+namespace {
+enum class RequestShape { Direct, Question, Tentative };
+RequestShape classifyQuestion(const QString &source) {
+    auto t=source.toLower().simplified(); t.replace(QChar(0x2019),u'\'');
+    if(t.isEmpty() || t.size()>1200) return RequestShape::Direct;
+    static const QRegularExpression attention(QStringLiteral(R"(^(?:(?:chat|assistant|forevertas|computer|hey|well|right|ok|okay|um|uh)[,:! ]+)+)"));
+    t.remove(attention);
+    const auto bare=language::StripDiscourse(t).simplified().toLower();
+    static const QRegularExpression polite(QStringLiteral(R"(^(?:(?:can|could|would|will) (?:you|we)\b|would it be possible (?:to|for you to)\b|please\b))"));
+    static const QRegularExpression query(QStringLiteral(
+        R"(^(?:(?:is|are|was|were|am|does|did|has|had|shall|should|may|might|what|what's|whats|which|who|whose|whom|why|where)\b|(?:can|could|would|will) (?:i|it|that|this|the|my|a)\b|(?:do|have) (?:i|you|we|they|these|those|any|all|both|my|the)\b|how (?!about\b)|when (?:is|will|can|does|do|did|was|would|should)\b))"));
+    static const QRegularExpression indirect(QStringLiteral(
+        R"(^(?:(?:please|kindly|just) )*(?:(?:tell|show) me|check|confirm|find out|explain) (?:if|whether|how|what|which|why|where|when (?:is|does|did|was|will))\b)"));
+    static const QRegularExpression tag(QStringLiteral(
+        R"((?:(?:,|;)\s*(?:right|correct|yes|no|yeah|true|isn't it|aren't they|is it|are they)\b|(?:^| )(?:(?:is|are|was|were|should|do|does|did|has|have)(?:n't| not) (?:it|they|that|this|we|i)|or not))\s*[?.!]*$)"));
+    if(tag.match(t).hasMatch()) return RequestShape::Question;
+    if(polite.match(t).hasMatch()) {
+        // "Can you tell me whether ...?" is a query; "Can you turn ... on?"
+        // is the same instruction as the unpunctuated second-person imperative.
+        if(indirect.match(bare).hasMatch() || query.match(bare).hasMatch()) return RequestShape::Question;
+        return RequestShape::Direct;
+    }
+    if(query.match(t).hasMatch() || query.match(bare).hasMatch() ||
+       indirect.match(t).hasMatch() || IsQuestion(t)) return RequestShape::Question;
+    return t.endsWith(u'?')?RequestShape::Tentative:RequestShape::Direct;
+}
+bool readSteps(const QJsonArray &steps) {
+    if(steps.isEmpty())return false;
+    for(const auto &item:steps) {
+        const auto cap=item.toObject().value("capability").toString();
+        const auto a=VoiceCapabilityAction(cap);
+        // View includes setters, seeks, panel changes and preview toggling.
+        // Unknown/compound setup capabilities are not provably read-only.
+        if(!a || LocalActionEffect(*a)!=LocalEffect::Read)return false;
+    }
+    return true;
+}
+QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
+    const auto text=req.value("transcript").toString();
+    auto shape=classifyQuestion(text);
+    // If any acoustic interpretation is a genuine state question we must not
+    // allow an alternative missing the initial "is" to turn a setter on.
+    for(const auto &row:req.value("alternatives").toArray()) {
+        const auto a=classifyQuestion(row.toObject().value("text").toString());
+        if(a==RequestShape::Question || (shape==RequestShape::Direct && a==RequestShape::Tentative))shape=a;
+    }
+    if(shape==RequestShape::Direct)return r;
+    const auto kind=r.value("kind").toString();const auto steps=r.value("steps").toArray();
+    // A streaming prefix can contain a writing plan; never stage it for questions.
+    if(!req.value("final").toBool(true) && !r.value("prefix").isNull())
+        return QJsonObject{{"kind","none"},{"prefix",QJsonValue()}};
+    if(kind=="program" && !readSteps(steps)) {
+        static const QRegularExpression setter(QStringLiteral(
+            R"(^(?:use|set|switch|change|turn|enable|disable|select|choose|pick|apply|resize|lower|raise|move|shrink)\b)"),
+            QRegularExpression::CaseInsensitiveOption);
+        if(shape==RequestShape::Tentative && steps.size()==1 && req.value("alternatives").toArray().isEmpty()
+            && setter.match(text.trimmed()).hasMatch() && !r.value("uncertain").toBool()) {
+            const auto one=steps.first().toObject();const auto args=one.value("args").toObject();
+            // The one-option host contract binds catalog intents only.
+            if(VoiceCapabilityAction(one.value("capability").toString()) && DecodeLocalIntent(args,nullptr)) {
+                auto label=text.trimmed();while(!label.isEmpty()&&QStringLiteral(".!?").contains(label.back()))label.chop(1);
+                label=label.left(1).toUpper()+label.mid(1);
+                return QJsonObject{{"kind","clarify"},{"question",label+"? Say yes to apply."},
+                    {"status_hint","choices"},{"allow_default",true},{"unavailable",0},
+                    {"options",QJsonArray{QJsonObject{{"label",label},{"steps",steps},{"bound",args},{"numbers",QJsonArray{}}}}}};
+            }
+        }
+        return asked();
+    }
+    for(const auto &opt:r.value("options").toArray())
+        if(!readSteps(opt.toObject().value("steps").toArray()))return asked();
+    // Bind/agree/navigate can re-enter host dispatch with new text; if its
+    // full read program isn't known here, refuse rather than risk a write.
+    if(kind=="bind" || r.contains("chosen_text"))return asked();
+    return r;
+}
+}
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
     ProgramMemo().clear();
     const QString transcript = request.value(QLatin1String("transcript")).toString();
     if (request.value(QLatin1String("mode")).toString() == QLatin1String("readings")) {
-        QJsonObject r = decideReadings(request);
+        QJsonObject r = enforceQuestion(request,decideReadings(request));
         r.insert(QStringLiteral("interface"), 1);
         r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
         if (request.contains(QLatin1String("context_revision")))
@@ -840,6 +923,7 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
             r = clarify(reason);
         }
     }
+    r = enforceQuestion(request,r);
     r.insert(QStringLiteral("interface"), 1);
     r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
     if (request.contains(QLatin1String("context_revision")))

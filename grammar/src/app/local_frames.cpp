@@ -173,7 +173,6 @@ QString Prepare(const QString &raw, bool keepPunctuation = false) {
     Replace(s, R"(\b(?:a|one) quarter of (?:a |one )?second\b)", "0.25 seconds");
     Replace(s, R"(\bhalf (?:a|one) second\b)", "0.5 seconds");
     Replace(s, R"(\bhalf (?:a|one) minute\b)", "30 seconds");
-    Replace(s, R"(\b(\w+) and a half\b)", "\\1 point five");
     Replace(s, R"(\b(?:a|one) thousand\b)", "1000");
     // Not before a number word: "one hundred fifty" is read whole by the number normalizer (150, not "100 50").
     Replace(s, R"(\b(?:a|one) hundred\b(?!\s+(?:and\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b))", "100");
