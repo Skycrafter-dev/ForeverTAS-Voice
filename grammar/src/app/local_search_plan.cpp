@@ -385,7 +385,11 @@ std::optional<LocalSearchPrefix> ClosedLocalSearchPrefix(QStringView text) {
 }
 
 PlanParseResult ParseLocalSearchPlan(QStringView text) {
-    auto remaining = Normalize(text);
+    // Normalization does not manufacture "checkpoint". Avoid the plan
+    // normalizer entirely on ordinary unrelated commands.
+    const auto raw = text.toString();
+    if (!raw.contains(QLatin1String("checkpoint"), Qt::CaseInsensitive)) return {};
+    auto remaining = Normalize(raw);
     // Keep ordinary short checkpoint queries on their existing narrow paths.
     if (!remaining.contains(QStringLiteral("checkpoint")) ||
         (!remaining.contains(QStringLiteral("mutations")) &&

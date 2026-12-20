@@ -263,19 +263,39 @@ QString ReadObjectCanonical(const QString &raw)
     return found;
 }
 
+std::optional<LocalIntent> ReadSearchMetric(const QString &surface) {
+    // These ask for stored numeric answers, not a change of shown run
+    // and not another evaluation. Match the complete question/request;
+    // qualifiers such as "after rerunning" are not silently discarded.
+    if (surface.contains(QLatin1String("best")) || surface.contains(QLatin1String("winner")) ||
+        surface.contains(QLatin1String("winning")) || surface.contains(QLatin1String("top attempt"))) {
+        static const QRegularExpression currentBest(QStringLiteral(
+            R"(^(?:(?:what is|what's) (?:my|our|the) (?:current )?best(?: result| score)? (?:for this search(?: right now)?|(?:from|in) (?:this|the current) search|this search has found|so far)|(?:read back|tell me|report) (?:my|our|the) (?:current )?best(?: result| score)? (?:from|for|in) (?:this|the current) search|how good is (?:our|my|the) winner so far|which result is winning this search(?: so far)?|(?:show me what (?:the )?top attempt got|tell me what (?:the )?(?:current )?winner scored|what did (?:the )?best attempt (?:get|score))|show (?:me )?(?:the )?(?:current )?winner's score without changing the base)[?.!]*$)"));
+        if (currentBest.match(surface).hasMatch()) return LocalIntent{A::CurrentBest};
+    }
+    if (surface.contains(QLatin1String("base")) || surface.contains(QLatin1String("unmodified"))) {
+        static const QRegularExpression baseScore(QStringLiteral(
+            R"(^(?:(?:what score|how(?: well)?) did (?:my |our |the )?(?:unmodified )?base(?: run)? (?:get|score)(?: last time)?|show(?: me)? the (?:last|current) score for the unmodified run|(?:can you )?read off (?:the )?(?:current )?base score|tell me (?:the |my )?base result we already have|report (?:the |my )?base score from this setup|remind me of (?:the |my )?base score without rerunning it)[?.!]*$)"));
+        if (baseScore.match(surface).hasMatch()) return LocalIntent{A::BaseScore};
+    }
+    return {};
+}
+
 std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
 {
+    const auto surface = language::NormalizeSpoken(text);
+    if (const auto score = ReadSearchMetric(surface)) return score;
     // A question about the live preview must use the read route, not the
     // presentation setter. Negating "on" doesn't alter which state to read.
     static const QRegularExpression previewState(QStringLiteral(
         R"(^(?:(?:is|was|are|were) (?:the |my )?(?:live )?attempt[ -]previews? (?:currently |still )?(?:switched |turned )?(?:on|off|enabled|disabled|active)(?: for (?:this|the) search| right now)?|(?:do i have|is there) (?:a |the )?(?:live )?attempt preview (?:on|off|enabled|disabled|showing)|(?:tell me whether|check if|check whether) (?:the )?attempt preview is (?:on|off|enabled|disabled)|(?:what is|what's) (?:the )?(?:current )?(?:attempt[ -]preview (?:state|status|setting)|state of (?:the )?attempt preview)|what does (?:the )?(?:current )?attempt preview show)$)"));
-    if(previewState.match(language::NormalizeSpoken(text)).hasMatch())
+    if(previewState.match(surface).hasMatch())
         return LocalIntent{A::AttemptPreviewRead};
     // Asking to pick a destination opens the chooser. Asking where
     // results already are stays a read (never opens the chooser).
     static const QRegularExpression resultsDestination(QStringLiteral(
         R"(^(?:let me )?(?:pick|choose|select) where (?:my |the |our )?(?:search )?results (?:go|get saved|are saved|should go|should be saved)$)"));
-    if(resultsDestination.match(language::NormalizeSpoken(text)).hasMatch())
+    if(resultsDestination.match(surface).hasMatch())
         return LocalIntent{A::ResultsPicker};
     // A complete box setup isn't a single catalog action. Resolve a
     // compound with the ordinary program parser first; do not guess from

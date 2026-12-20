@@ -469,6 +469,7 @@ QString Condition(QString c, bool negated) {
 struct Parsed {
     QList<LocalProgramStep> steps;
     QString unknown;
+    bool declaresBox = false;  // an explicit declaration in this same program
     int dropped = 0;  // statement clauses left out
 };
 
@@ -508,9 +509,9 @@ bool CoreGeometry(const QString &c, Parsed &out) {
         return true;
     }
     static const auto point = Rx(R"(^(?:put|place|set|position) (?:a |the |my )?(?:target point|point target|point)(?: at)? (.+)$)");
-    static const auto move = Rx(R"(^(?:move|shift|translate|nudge) (it|(?:the |my )?(?:current |selected )?(?:target point|point target|target|box|point)) (.+)$)");
-    static const auto relative = Rx(R"(^(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s*(?:to (?:the )?)?(in front(?: of)?|ahead(?: of)?|forward(?: of)?|behind|back(?:wards)?|left(?: of)?|right(?: of)?|up|above|down|below)(?: (?:the |my )?(?:car|vehicle))?$)");
-    static const auto directionFirst = Rx(R"(^(ahead|forward|back|backward|left|right|up|down) (?:by )?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?$)");
+    static const auto move = Rx(R"(^(?:move|shift|translate|nudge|push|pull) (it|(?:the |my |that )?(?:current |selected )?(?:target point|point target|target box|target|box|point)) (.+)$)");
+    static const auto relative = Rx(R"(^(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s*(?:to (?:the )?)?(in front(?: of)?|ahead(?: of)?|forward(?:s| of)?|behind|back(?:ward(?:s)?)?|left(?: of)?|right(?: of)?|up(?:wards?)?|above|higher|down(?:wards?)?|below|lower)(?: (?:the |my )?(?:car|vehicle))?$)");
+    static const auto directionFirst = Rx(R"(^(ahead|forward(?:s)?|back(?:ward(?:s)?)?|left|right|up(?:wards?)?|down(?:wards?)?) (?:by )?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?$)");
     static const auto xyz = Rx(R"(^(?:x\s*)(-?\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s+(?:y\s*)(-?\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s+(?:z\s*)(-?\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?$)");
     static const auto worldTriplet = Rx(R"(^(?:world (?:coordinates|position)|coordinates) ?(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$)");
     static const auto delta = Rx(R"(^make (?:it|(?:the |my )?(?:selected |current )?(?:target|box)) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (wider|narrower|longer|shorter|taller|lower)$)");
@@ -523,6 +524,15 @@ bool CoreGeometry(const QString &c, Parsed &out) {
     static const auto putDelta=Rx(R"(^put (my (?:box|point|target)|the (?:selected |current )?(?:box|point|target)|it) (up|down|left|right|back|forward) (?:by )?(\d+(?:\.\d+)?)\s*(m|metres?|meters?)(?: again)?$)");
     static const auto putDeltaReversed=Rx(R"(^(?:put|place) (my (?:box|point|target)|the (?:selected |current )?(?:box|point|target)|it) (\d+(?:\.\d+)?)\s*(m|metres?|meters?) (up|down|left|right|back|backward|backwards|forward|forwards)(?: again)?$)");
     static const auto relativeToCurrent=Rx(R"(^(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?) (above|below|ahead|behind|left of|right of) where (it|(?:my |the )?(?:target|box|point)) is(?: now)?$)");
+    // Existing-object aliases always use a measured delta and the same
+    // selected-object capability; they never fall back to box allocation.
+    static const auto heldHeight = Rx(R"(^(?:i want )?(it|(?:the |my |that )?(?:box|point|target)) (?:should be|must be|needs to be|to be) (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?) (lower|higher|(?:more )?backwards?|further forward than it is)$)");
+    static const auto dropBy = Rx(R"(^(drop|back) ((?:the |my |that )?(?:box|point|target))(?: (?:up|by))? (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?)$)");
+    static const auto takeSide = Rx(R"(^take ((?:the |my |that )?(?:box|point|target)) (?:over )?to the (left|right) by (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)$)");
+    static const auto offsetCurrent = Rx(R"(^(?:put|shift|move) ((?:the |my |that )?(?:target box|box|point|target)) (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?) (?:(behind|above|below) its current spot|(?:farther|further) (left|right) than it is)$)");
+    const auto unitAmount = [](const QString &quantity) {
+        return quantity == u"a" ? QStringLiteral("1") : quantity;
+    };
     auto motion=c;
     if(const auto m=heightVerb.match(c);m.hasMatch())
         motion="move "+m.captured(2)+" "+(m.captured(1)=="lower"?"down":"up")+" "+(m.captured(3).isEmpty()?QStringLiteral("1"):m.captured(3))+" m";
@@ -538,13 +548,32 @@ bool CoreGeometry(const QString &c, Parsed &out) {
     }
     else if(const auto m=relativeToCurrent.match(c);m.hasMatch())
         motion="move "+m.captured(3)+" "+m.captured(1)+" m "+m.captured(2);
+    else if(const auto m=heldHeight.match(c);m.hasMatch()) {
+        const auto d=m.captured(3);
+        motion="move "+m.captured(1)+" "+(d==u"lower"?"down":d==u"higher"?"up":d.contains("back")?"back":"forward")+" "+unitAmount(m.captured(2))+" m";
+    }
+    else if(const auto m=dropBy.match(c);m.hasMatch())
+        motion="move "+m.captured(2)+" "+(m.captured(1)==u"drop"?"down":"back")+" "+unitAmount(m.captured(3))+" m";
+    else if(const auto m=takeSide.match(c);m.hasMatch())
+        motion="move "+m.captured(1)+" "+m.captured(2)+" "+m.captured(3)+" m";
+    else if(const auto m=offsetCurrent.match(c);m.hasMatch())
+        motion="move "+m.captured(1)+" "+unitAmount(m.captured(2))+" m "+
+            (m.captured(3).isEmpty()?m.captured(4):m.captured(3));
     const auto p=motion==c?point.match(c):QRegularExpressionMatch(), t=move.match(motion);
     const bool continuation=!out.steps.isEmpty() && (out.steps.last().kind==u"point_place_v1" || out.steps.last().kind==u"target_translate_v1") &&
         out.steps.last().fields.value("frame").toString()=="car" && (relative.match(c).hasMatch() || directionFirst.match(c).hasMatch());
     if(p.hasMatch() || t.hasMatch() || continuation) {
         auto body=continuation?c:(p.hasMatch()?p.captured(1):t.captured(2)).simplified();
-        static const auto singleDirection=Rx(R"(^(ahead|forward|back|backward|left|right|up|down)$)");
-        if(t.hasMatch() && singleDirection.match(body).hasMatch()) body+=" 1 m";
+        if (t.hasMatch()) {
+            static const auto retainSize = Rx(R"( (?:without resizing it|without stretching it|with the same dimensions)$)");
+            static const auto oneMore = Rx(R"((\d+(?:\.\d+)?) more (m|meters?|metres?)\b)");
+            if (body.contains(QLatin1String("without")) || body.contains(QLatin1String("same dimensions")))
+                body.remove(retainSize);
+            if (body.contains(QLatin1String(" more ")))
+                body.replace(oneMore, QStringLiteral("\\1 \\2"));
+            static const auto singleDirection=Rx(R"(^(ahead|forward(?:s)?|back(?:ward(?:s)?)?|left|right|up(?:wards?)?|down(?:wards?)?)$)");
+            if(singleDirection.match(body).hasMatch()) body+=" 1 m";
+        }
         const auto labelled=xyz.match(body);
         const auto w=labelled.hasMatch() ? labelled : worldTriplet.match(body);
         const auto d=relative.match(body), d2=directionFirst.match(body);
@@ -558,9 +587,10 @@ bool CoreGeometry(const QString &c, Parsed &out) {
             const auto dir=d.hasMatch()?d.captured(2):d2.captured(1);
             const auto n=(d.hasMatch()?d.captured(1):d2.captured(2)).toDouble();
             if(n>2000) return false;
+            const bool down=dir.startsWith("down")||dir==u"below"||dir==u"lower";
             const auto axis=dir.startsWith("left")||dir.startsWith("right")?"left_m":
-                dir=="up"||dir=="above"||dir=="down"||dir=="below"?"up_m":"ahead_m";
-            const bool negative=dir.startsWith("right")||dir.startsWith("back")||dir=="behind"||dir=="down"||dir=="below";
+                dir.startsWith("up")||dir==u"above"||dir==u"higher"||down?"up_m":"ahead_m";
+            const bool negative=dir.startsWith("right")||dir.startsWith("back")||dir==u"behind"||down;
             args=QJsonObject{{"frame","car"},{axis,negative?-n:n}};
         } else return false;
         if(continuation) {
@@ -642,6 +672,9 @@ bool Clause(const QString &clause, Parsed &out) {
     QString c = clause.simplified();
     static const auto courtesy = Rx(R"(^(?:please|thanks|thank you|cheers|ok|okay|right|alright|so|well|now|yeah|yes)$|^(?:(?:ok|okay|alright|right|so|hey|yo|hi)\s+)?(?:yo|hey|chat|stream|streamer|viewers|everyone|everybody|folks)$|^for (?:the )?(?:stream|chat|viewers)$|^(?:late night|real quick|quick one|one sec)$|^of (?:the car|it)$|^set (?:it|this|things) up$)");
     if (c.isEmpty() || courtesy.match(c).hasMatch()) return true;
+    if (!out.steps.isEmpty() && out.steps.last().kind == u"target_translate_v1" &&
+        (c == u"same size" || c == u"same dimensions" || c == u"do not stretch it"))
+        return true;  // A constraint the preceding translation already satisfies.
     static const auto lead = Rx(R"(^(?:and\s+|also\s+|then\s+|oh\s+|plus\s+|please\s+|can you\s+|could you\s+|set (?:this|it|things) up(?: so(?: that)?)?\s+(?=(?:only|when|whenever|while|if|that|the|a|with|then|and)\b)|i want(?: you)? to\s+|i need(?: you)? to\s+|i would like(?: you)? to\s+|let us\s+|go ahead and\s+|(?:the\s+)?command\s+(?=[a-z]))+)");
     c.remove(lead);
     static const auto colon = Rx(R"(:\s+)");
@@ -657,7 +690,7 @@ bool Clause(const QString &clause, Parsed &out) {
     c = c.simplified();
     static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go|first|1st|at first|to start|to begin)$)");
     c.remove(tail);
-    static const auto ownCarBox=Rx(R"(^(?:put|place|add|make|create) (?:a )?(?:target )?box(?: target)? (.+) (?:my|our) car$)");
+    static const auto ownCarBox=Rx(R"(^(?:(?:put|place|add) (?:a )?|(?:make|create) (?:a |the )?)(?:target )?box(?: target)? (.+) (?:my|our) car$)");
     if(const auto m=ownCarBox.match(c);m.hasMatch())c="put a box "+m.captured(1)+" the car";
     static const auto onAxis=Rx(R"(^with (?:the |my )?car (higher than|lower than|above|below) (-?\d+(?:\.\d+)?) on ([xyz])$)");
     if(const auto m=onAxis.match(c);m.hasMatch()){
@@ -684,32 +717,24 @@ bool Clause(const QString &clause, Parsed &out) {
     if(const auto target=ConversationalTarget(c)) {
         out.steps.append({"command",{},*target});return true;
     }
-    if (CoreGeometry(c, out)) return true;
+    static const auto declaredBoxPlacement = Rx(
+        R"(^(?:put|place|position) (?:it|the (?:target )?box(?: centre| center)?|its (?:centre|center)) (?:(?:about|roughly|approximately) |(?:ahead|behind|left|right|up|down|above|below) (?:by )?)?\d)");
+    static const auto explicitNudge = Rx(R"(\b(?:farther|further|again|current spot|where it is|where the box is|than it is)\b)");
+    // The box named by another clause in this program has a car-relative
+    // placement, not a displacement from its previous position. In an
+    // isolated command the same pronoun still edits the selected object.
+    const bool placeDeclaredBox = out.declaresBox && declaredBoxPlacement.match(c).hasMatch() &&
+                                   !explicitNudge.match(c).hasMatch();
+    if (!placeDeclaredBox && CoreGeometry(c, out)) return true;
     // A reference to an existing target is never permission to allocate a
     // new box. Unsupported absolute or incomplete requests stay uncommitted.
     static const auto existingGeometry=Rx(R"(^(?:(?:put|place|position) (?:(?:my |the (?:selected |current )?)(?:box|point|target)|it) (?:.*\b(?:up|down|left|right|back|forward|behind|ahead|above|below|front|where)\b)|(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be .*where (?:it|(?:my |the )?(?:target|box|point)) is\b))");
     // Keep the established car-relative "put the box N metres ahead"
     // placement, including when a spoken self-correction changes N.
     static const auto plainAhead=Rx(R"(^(?:put|place|position) the box \d+(?:\.\d+)?\s*(?:m|meters?|metres?) ahead$)");
-    if(existingGeometry.match(c).hasMatch() && !plainAhead.match(c).hasMatch()) {
-        // A center for the box explicitly created earlier in this same
-        // program is not an edit of an unknown existing object. Keep the
-        // exception narrow: the full clause names the box and car reference.
-        bool createsBox = false;
-        for (auto it = out.steps.end(); it != out.steps.begin();) {
-            --it;
-            if (it->kind == u"target") {
-                createsBox = it->fields.value(QStringLiteral("kind")).toString() == u"box";
-                break;
-            }
-            if (it->command && it->command->action == LocalAction::SetTarget)
-                break;
-        }
-        static const auto declaredBoxCentre = Rx(R"(^(?:put|place|position) (?:the|its) box (?:centre |center )?\d+(?:\.\d+)?\s*(?:m|meters?|metres?)\s+(?:in front of|ahead of|forward of|behind|left of|right of|above|below) the car$)");
-        if (!createsBox || !declaredBoxCentre.match(c).hasMatch()) {
-            out.unknown = c;
-            return false;
-        }
+    if (!placeDeclaredBox && existingGeometry.match(c).hasMatch() && !plainAhead.match(c).hasMatch()) {
+        out.unknown = c;
+        return false;
     }
 
     // An unsupported point placement isn't a box placement missing its
@@ -1077,8 +1102,22 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         if (sides.contains(toks[i]) && toks[i + 1] == u"the" && i + 2 < toks.size() && toks[i + 2] == u"car") toks.insert(i + 1, QStringLiteral("of"));
     static const QSet<QString> carryVerbs{"show", "hide", "open", "close", "list", "enable", "disable", "start", "stop",
                                           "remove", "delete", "select", "duplicate", "describe", "reset"};
+    const auto clauses = Clauses(toks);
+    // Allow a defined box to be referred to before or after the declaration,
+    // just as window and condition clauses can precede their target.
+    // An isolated "my/the box" placement is not a declaration.
+    static const auto boxDeclaration = Rx(
+        R"(^(?:(?:please|could you|can you|set this up so) )*(?:(?:set |make |use |create |add )?(?:(?:the|this) )?target (?:to |as |is )?(?:a |an )?(?:new )?(?:box|cube|cuboid)|(?:set |make |use |create |add )?(?:(?:a|an|the|this) )?(?:new )?(?:box|cube|cuboid) (?:target|size|window)|(?:set |make |use |create |add )?target (?:box|cube|cuboid))\b)");
+    if (clauses.size() > 1) {
+        for (const auto &part : clauses) {
+            if (boxDeclaration.match(part.words.join(u' ')).hasMatch()) {
+                parsed.declaresBox = true;
+                break;
+            }
+        }
+    }
     QList<int> conditionBreaks;
-    for (const auto &part : Clauses(toks)) {
+    for (const auto &part : clauses) {
         const auto &clause=part.words;
         if(!part.joinedByAnd)conditionBreaks.append(int(parsed.steps.size()));
         // "show telemetry and then the splits panel": a clause without its verb

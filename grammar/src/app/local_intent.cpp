@@ -355,12 +355,15 @@ QString Normalize(QString text) {
 
 
 std::optional<LocalIntent> ReplayEventIntent(QString text) {
+    if (!text.contains(QLatin1String("checkpoint")) && !text.contains(QLatin1String("check point")) &&
+        !text.contains(QLatin1String("cp")) && !text.contains(QLatin1String("pickup")) &&
+        !text.contains(QLatin1String("finish"))) return {};
     // Movement verbs are independent of the reference. Never interpret a
     // question about a checkpoint's timing as permission to move there.
     static const QRegularExpression move(QStringLiteral(
-        R"(^(?:(?:go|jump|skip|seek|move)(?: to| at)? |take me to |(?:put|set|move) (?:the )?(?:playhead|replay|race) (?:to|at) ))"));
+        R"(^(?:(?:put|set|move) (?:the |my )?(?:playhead|replay|race) (?:back )?(?:(?:to|at|on) )?|(?:take|put|bring) me (?:straight )?(?:(?:to|at|on) )?|(?:go|jump|skip|seek|move|advance)(?: straight)?(?: to| at)? |back to ))"));
     static const QRegularExpression when(QStringLiteral(
-        R"(^(?:at the time |to the time )?when (?:it|the car|we) (?:picks? up|reaches|hits|crosses) )"));
+        R"(^(?:(?:at |to )?the (?:time|moment|tick) (?:where|when) |when )(?:it|the car|we|i) (?:picks? up|reach(?:es)?|hits?|cross(?:es)?|collects?) )"));
     static const QRegularExpression just(QStringLiteral(R"(^(?:just|immediately) (before|after) )"));
     static const QRegularExpression later(QStringLiteral(
         R"(^(.{1,38}?) (milliseconds?|ms|seconds?|secs?|s|ticks?) (before|after) )"));
@@ -368,14 +371,42 @@ std::optional<LocalIntent> ReplayEventIntent(QString text) {
         R"(^(?:the )?(?:(current|next|previous|first|second|third|fourth|last) )?checkpoint(?: (?:number )?([a-z0-9 -]{1,34}))?(?: (?:pick ?up )?time)?$)"));
     static const QRegularExpression clockWords(QStringLiteral(R"( (?:pick ?up )?time$)"));
     static const QRegularExpression finish(QStringLiteral(
-        R"(^((?:the )?(?:finish|finish line|finish time|finish crossing)|when (?:it|the car|we) (?:finishes|finish|crosses the finish line))$)"));
+        R"(^((?:the )?(?:finish|finish line|finish time|finish crossing|recorded finish tick)(?: of (?:this|the selected|the current) run)?|when (?:it|the car|we|this run) (?:finishes|finish|crosses the finish line))$)"));
     auto chop=[&text](const QRegularExpression &pattern) {
         const auto m=pattern.match(text);
         if (m.hasMatch()) text=text.mid(m.capturedEnd());
         return m;
     };
     text.replace(QStringLiteral("check point"), QStringLiteral("checkpoint"));
+    static const QRegularExpression currentRun(QStringLiteral(R"(^(?:on|in) this run,? )"));
+    if (text.startsWith(QLatin1String("on this run")) || text.startsWith(QLatin1String("in this run")))
+        chop(currentRun);  // Current run only: never choose another displayed run.
     const bool askedToMove = chop(move).hasMatch();
+    if (askedToMove && text.size() <= 150) {
+        // These are timeline aliases, not numbers/targets guessed by
+        // text matching. The live replay still resolves the typed mark,
+        // including ambiguity, out-of-range and stale checks.
+        static const QRegularExpression cp(QStringLiteral(R"(\bcp ?(?=\d)|\bcp\b)"));
+        text.replace(cp, QStringLiteral("checkpoint "));
+        text = text.simplified();
+        static const QRegularExpression pickupFor(QStringLiteral(R"(^(?:the )?pickup for (?:the )?checkpoint\b)"));
+        text.replace(pickupFor, QStringLiteral("checkpoint"));
+        static const QRegularExpression namedPickup(QStringLiteral(R"(\b(next|previous|first|last) pickup\b)"));
+        text.replace(namedPickup, QStringLiteral("\\1 checkpoint"));
+        static const QRegularExpression hitOrTime(QStringLiteral(R"(^(?:the )?checkpoint (?:hit|pickup|pick up)$)"));
+        if (hitOrTime.match(text).hasMatch()) text=QStringLiteral("checkpoint");
+        static const QRegularExpression nextWithScope(QStringLiteral(R"(^(?:the )?next checkpoint (?:from here|the car actually reaches|my car will get)$)"));
+        if (nextWithScope.match(text).hasMatch()) text=QStringLiteral("next checkpoint");
+        static const QRegularExpression previousWithScope(QStringLiteral(
+            R"(^(?:the )?(?:last checkpoint (?:i|we) passed before now|checkpoint immediately before the playhead)$)"));
+        if (previousWithScope.match(text).hasMatch()) text=QStringLiteral("previous checkpoint");
+        static const QRegularExpression aroundPickup(QStringLiteral(
+            R"(^(?:the )?(next|previous|first|last) checkpoint\s*,? (plus|minus) (\d+(?:\.\d+)?)\s*(milliseconds?|ms|seconds?|secs?|s|ticks?)$)"));
+        if (const auto offset=aroundPickup.match(text);offset.hasMatch()) {
+            text=offset.captured(3)+u' '+offset.captured(4)+
+                (offset.captured(2)==u"minus"?" before ":" after ")+offset.captured(1)+" checkpoint";
+        }
+    }
     ReplayEventReference ref;
     if (const auto seam=chop(just); seam.hasMatch()) {
         // The native replay clock advances in 10 ms ticks.
@@ -398,7 +429,7 @@ std::optional<LocalIntent> ReplayEventIntent(QString text) {
                        (span.captured(3) == QLatin1String("before") ? -1 : 1);
     }
     static const QRegularExpression relativePickup(QStringLiteral(
-        R"(^(?:it|the car|we) (?:picks? up|reaches|hits|crosses) )"));
+        R"(^(?:it|the car|we|i) (?:picks? up|reach(?:es)?|hits?|cross(?:es)?|collects?) )"));
     const bool pickupWording=chop(when).hasMatch() || (ref.offsetMs && chop(relativePickup).hasMatch());
     QString label;
     if (finish.match(text).hasMatch()) {
