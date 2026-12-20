@@ -72,9 +72,16 @@ QString closestCommand(const QString &text)
     QString best;
     int bestCommon = 1;
     double bestShare = 0;
-    for (const QString &example : LocalExamples(QString(), 100000)) {
-        const QSet<QString> e = words(example);
-        if (e.isEmpty()) continue;
+    struct ExampleWords { QString example; QSet<QString> words; };
+    static const auto examples = [&] {
+        QList<ExampleWords> out;
+        for (const QString &example : LocalExamples(QString(), 100000)) {
+            const auto e = words(example);
+            if (!e.isEmpty()) out.append({example, e});
+        }
+        return out;
+    }();
+    for (const auto &[example, e] : examples) {
         int common = 0;
         for (const QString &w : e) common += said.contains(w);
         const double share = double(common) / double(e.size());

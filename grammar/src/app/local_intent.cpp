@@ -622,6 +622,21 @@ std::optional<LocalIntent> PassWindowIntent(const QString &text, QString &proble
     return intent;
 }
 
+const Spec *ExactStandalonePhrase(const QString &text) {
+    // The catalog is immutable. Keep the same first matching Spec when
+    // aliases overlap, without scanning every alias for every failed parse.
+    static const auto index = [] {
+        QHash<QString, const Spec *> table;
+        for (const Spec &spec : kCommands) {
+            for (const auto &phrase : QString::fromLatin1(spec.phrases).split(u'|', Qt::SkipEmptyParts)) {
+                if (!table.contains(phrase)) table.insert(phrase, &spec);
+            }
+        }
+        return table;
+    }();
+    return index.value(text, nullptr);
+}
+
 bool HasPhrase(const Spec &spec, const QString &text) {
     if (!spec.phrases[0]) return false;
     const QLatin1String phrases(spec.phrases);
@@ -1692,8 +1707,8 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
         answer.replayChoice = static_cast<int>(choices.indexOf(option.captured(1)));
         return answer;
     }
-    for (const Spec &spec : kCommands) {
-        if (!HasPhrase(spec, normalized)) continue;
+    if (const Spec *match = ExactStandalonePhrase(normalized)) {
+        const Spec &spec = *match;
         LocalIntent intent{spec.action, {}};
         if (spec.action == A::Step)
             intent.integer = normalized == QLatin1String("step back") || normalized == QLatin1String("previous tick") ? -1 : 1;
@@ -2459,9 +2474,13 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
         if(auto normalized=ParseLegacyIntent(spoken,again)){problem.clear();return normalized;}
         if(DecisiveProblem(again)){problem=again;return {};}
     }
-    // A frame that explains every word as one command goes first: the guards
-    // below judge sentences the grammar read only in part.
-    const auto frames=language::MatchFrames(raw);
+    const bool isBroad=existing && (existing->action==A::Explain || existing->action==A::ExamplesAbout ||
+                       existing->action==A::SetTarget || existing->action==A::SetStrategy);
+    // Only these intents can use frames to settle arguments when the
+    // authoritative grammar already produced a narrow command.
+    const bool convention=existing && (existing->action==A::PassDisable || existing->action==A::PassEnable ||
+                                      existing->action==A::PassList || existing->action==A::PassAdd);
+    const auto frames=(!existing || isBroad || convention) ? language::MatchFrames(raw) : language::FrameMatch{};
     if(!existing && !frames.canonical.isEmpty()){
         QString detail;
         if(auto match=ParseLegacyIntent(frames.canonical,detail)){problem.clear();return match;}
@@ -2487,17 +2506,9 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
         if(typed && typed->action==A::SetOption){problem.clear();return typed;}
         return {};
     }
-    const bool isBroad=existing && (existing->action==A::Explain || existing->action==A::ExamplesAbout ||
-                       existing->action==A::SetTarget || existing->action==A::SetStrategy);
-    // Free phrasing: the frame matcher (app/local_frames.h) names one catalog
-    // command with the spoken arguments, or two that compete (ask, run nothing).
-    // When the grammar already read the same command, the frame can only settle
-    // arguments the way people mean them (see "convention" below).
+    // Free phrasing: one frame can settle the arguments below; competing
+    // frames ask rather than run an unmatched command.
     if(existing && !isBroad){
-        // Only where people's words differ from the grammar's: pass channels
-        // ("gas" is the acceleration channel) and pass types ("random steer").
-        const bool convention=existing->action==A::PassDisable||existing->action==A::PassEnable||
-                              existing->action==A::PassList||existing->action==A::PassAdd;
         if(convention && !frames.canonical.isEmpty()){
             QString detail;
             if(auto match=ParseLegacyIntent(frames.canonical,detail);match && match->action==existing->action){problem.clear();return match;}
@@ -2587,7 +2598,8 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // Explicit absolute input navigation wins over the broad "last" frame
     // (also used for "previous"). The shared normalizer grounds the whole
     // noun phrase, including "very last input change" and "latest input event".
-    if(language::NormalizeSpoken(raw)==QLatin1String("go to the last input"))return LocalIntent{A::InputJump,{},2};
+    if(raw.contains(QLatin1String("input"),Qt::CaseInsensitive) &&
+       language::NormalizeSpoken(raw)==QLatin1String("go to the last input"))return LocalIntent{A::InputJump,{},2};
     // Going to the history ("open / pull up / bring up / go to / switch to the history") is its panel; "show me / list
     // the history" lists the saved results.
     static const QRegularExpression toHistory(R"(^\W*(?:please\s+)?(?:open|open up|pull up|bring up|go to|go back to|switch to|take me to|jump to|head to)\s+(?:the\s+|my\s+|our\s+)?(?:search\s+)?history(?:\s+(?:tab|view|page|screen|section))?(?:\s+please)?[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
@@ -2609,7 +2621,8 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // A request that is only a time range of inputs ("inputs between 3 and 4 seconds", "and now inputs 8 to 10 s",
     // "the inputs from one point two to two seconds, uh") is the read "show inputs between".
     static const QRegularExpression inputsRange(R"(^\W*(?:(?:and|so|then|now|ok|okay|also|please)\s+)*(?:the\s+)?inputs?\s+(?:between\s+|from\s+)?([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:seconds?|secs?|s)?\s*(?:and|to|until|till|through|-)\s*([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*(?:seconds?|secs?|s)?(?:[\s,]+(?:please|uh+|um+|thanks|thank you))*[\s.!]*$)",QRegularExpression::CaseInsensitiveOption);
-    if(const auto m=inputsRange.match(language::NormalizeSpoken(raw)); m.hasMatch()) raw=QStringLiteral("show inputs between %1 and %2 seconds").arg(QString::number(m.captured(1).toDouble()),QString::number(m.captured(2).toDouble()));
+    if(raw.contains(QLatin1String("input"),Qt::CaseInsensitive))
+        if(const auto m=inputsRange.match(language::NormalizeSpoken(raw)); m.hasMatch()) raw=QStringLiteral("show inputs between %1 and %2 seconds").arg(QString::number(m.captured(1).toDouble()),QString::number(m.captured(2).toDouble()));
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
     // ("..., no wait, forget it") repairs to nothing and is refused below.

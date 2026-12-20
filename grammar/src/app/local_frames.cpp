@@ -6,6 +6,8 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cmath>
 #include <optional>
 
@@ -52,7 +54,25 @@ struct Slot {
     QString unit;      // T only: milliseconds, seconds, minutes, hours
 };
 
-struct Lexeme { QString tag; QRegularExpression rx; };
+// Bits 0–25 are forced lowercase ASCII starts; 26 is the unrestricted path.
+constexpr std::uint32_t kUnindexed = std::uint32_t{1} << 26;
+struct Lexeme { QString tag; QRegularExpression rx; std::uint32_t initials; };
+int Initial(QChar c) {
+    return c.unicode() >= u'a' && c.unicode() <= u'z' ? c.unicode() - u'a' : 26;
+}
+std::uint32_t LiteralInitials(const QStringList &alternatives) {
+    std::uint32_t bits = 0;
+    for (const auto &alternative : alternatives) {
+        if (alternative.isEmpty() || Initial(alternative.front()) == 26) return kUnindexed;
+        // Only index complete literal alternatives. Leave all regex syntax,
+        // other alphabets and potentially empty matches to the old matcher.
+        for (const QChar c : alternative)
+            if (Initial(c) == 26 && !(c.unicode() >= u'0' && c.unicode() <= u'9') && c != u' ' && c != u'\'' && c != u'-')
+                return kUnindexed;
+        bits |= std::uint32_t{1} << Initial(alternative.front());
+    }
+    return bits;
+}
 struct Frame {
     QString id, tmpl;
     QList<QStringList> need;
@@ -96,7 +116,7 @@ const QList<Lexeme> &Lexicon() {
                              [](const QString &a, const QString &b) { return a.size() > b.size(); });
             auto rx = Rx(QStringLiteral(R"((?<![\w#])(?:%1)(?![\w]))").arg(alternatives.join(u'|')));
             Q_ASSERT(rx.isValid());
-            out.append({QString::fromUtf8(l.tag), rx});
+            out.append({QString::fromUtf8(l.tag), rx, LiteralInitials(alternatives)});
         }
         return out;
     }();
@@ -153,42 +173,68 @@ void Replace(QString &s, const char *pattern, const char *with) {
 QString PrepareUncached(const QString &raw, bool keepPunctuation) {
     QString s = raw.toLower();
     // "tab #2": a '#' the user wrote is "number" (the frame matcher marks its own slots "#<index>").
-    Replace(s, R"(#\s*(?=\d))", "number ");
+    if (s.contains(QLatin1String("#")))
+        Replace(s, R"(#\s*(?=\d))", "number ");
     s.replace(u'#', u' ');
     s.replace(QChar(0x2019), u'\'');
     s.replace(QChar(0x2018), u'\'');
-    Replace(s, R"(\b(\d+),(\d{3})\b)", "\\1\\2");
+    if (s.contains(QLatin1String(",")))
+        Replace(s, R"(\b(\d+),(\d{3})\b)", "\\1\\2");
     // Wake phrases and slang contractions.
     Replace(s, R"(^\s*(?:(?:hey|hi|ok|okay|yo)\s+)?(?:forevertas|forever tas|computer|assistant|tas)\s*[,:!.]?\s+)", "");
-    Replace(s, R"(\bgimme\b)", "give me");
-    Replace(s, R"(\blemme\b)", "let me");
-    Replace(s, R"(\bwanna\b)", "want to");
-    Replace(s, R"(\bgonna\b)", "going to");
-    Replace(s, R"(\bgotta\b)", "got to");
+    if (s.contains(QLatin1String("gimme")))
+        Replace(s, R"(\bgimme\b)", "give me");
+    if (s.contains(QLatin1String("lemme")))
+        Replace(s, R"(\blemme\b)", "let me");
+    if (s.contains(QLatin1String("wanna")))
+        Replace(s, R"(\bwanna\b)", "want to");
+    if (s.contains(QLatin1String("gonna")))
+        Replace(s, R"(\bgonna\b)", "going to");
+    if (s.contains(QLatin1String("gotta")))
+        Replace(s, R"(\bgotta\b)", "got to");
     Replace(s, R"(\b(?:pls|plz|plez)\b)", "please");
-    Replace(s, R"(\b(the|my|our|a|that|this) (\w+) set up\b(?!\s+(?:a|an|the|my|to|for)\b))", "\\1 \\2 setup");
+    if (s.contains(QLatin1String(" set up")))
+        Replace(s, R"(\b(the|my|our|a|that|this) (\w+) set up\b(?!\s+(?:a|an|the|my|to|for)\b))", "\\1 \\2 setup");
     Replace(s, R"(\b(?:kilometers?|kilometres?|km)\s+(?:an|per|a|each)\s+hour\b)", "km/h");
-    Replace(s, R"(\bmiles\s+(?:an|per)\s+hour\b)", "mph");
-    Replace(s, R"(\b(?:a|one) tenth of (?:a |one )?second\b)", "0.1 seconds");
-    Replace(s, R"(\b(?:a|one) quarter of (?:a |one )?second\b)", "0.25 seconds");
-    Replace(s, R"(\bhalf (?:a|one) second\b)", "0.5 seconds");
-    Replace(s, R"(\bhalf (?:a|one) minute\b)", "30 seconds");
-    Replace(s, R"(\b(?:a|one) thousand\b)", "1000");
+    if (s.contains(QLatin1String("miles")))
+        Replace(s, R"(\bmiles\s+(?:an|per)\s+hour\b)", "mph");
+    if (s.contains(QLatin1String("tenth")))
+        Replace(s, R"(\b(?:a|one) tenth of (?:a |one )?second\b)", "0.1 seconds");
+    if (s.contains(QLatin1String("quarter")))
+        Replace(s, R"(\b(?:a|one) quarter of (?:a |one )?second\b)", "0.25 seconds");
+    if (s.contains(QLatin1String("half")))
+        Replace(s, R"(\bhalf (?:a|one) second\b)", "0.5 seconds");
+    if (s.contains(QLatin1String("half")))
+        Replace(s, R"(\bhalf (?:a|one) minute\b)", "30 seconds");
+    if (s.contains(QLatin1String("thousand")))
+        Replace(s, R"(\b(?:a|one) thousand\b)", "1000");
     // Not before a number word: "one hundred fifty" is read whole by the number normalizer (150, not "100 50").
-    Replace(s, R"(\b(?:a|one) hundred\b(?!\s+(?:and\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b))", "100");
-    Replace(s, R"((?<![\w.])thousand\b)", "1000");
+    if (s.contains(QLatin1String("hundred")))
+        Replace(s, R"(\b(?:a|one) hundred\b(?!\s+(?:and\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b))", "100");
+    if (s.contains(QLatin1String("thousand")))
+        Replace(s, R"((?<![\w.])thousand\b)", "1000");
     // Ordinal words ("the second and third passes"). "second" only after a
     // determiner: "a second" is a time.
-    Replace(s, R"(\b(the|my|your|its|and|then|to|or) second\b(?! (?:half|of a|long))(?!s))", "\\1 2nd");
-    Replace(s, R"(\bfirst\b)", "1st");
-    Replace(s, R"(\bthird\b)", "3rd");
-    Replace(s, R"(\bfourth\b)", "4th");
-    Replace(s, R"(\bfifth\b)", "5th");
-    Replace(s, R"(\bsixth\b)", "6th");
-    Replace(s, R"(\bseventh\b)", "7th");
-    Replace(s, R"(\beighth\b)", "8th");
-    Replace(s, R"(\bninth\b)", "9th");
-    Replace(s, R"(\btenth\b(?! of))", "10th");
+    if (s.contains(QLatin1String("second")))
+        Replace(s, R"(\b(the|my|your|its|and|then|to|or) second\b(?! (?:half|of a|long))(?!s))", "\\1 2nd");
+    if (s.contains(QLatin1String("first")))
+        Replace(s, R"(\bfirst\b)", "1st");
+    if (s.contains(QLatin1String("third")))
+        Replace(s, R"(\bthird\b)", "3rd");
+    if (s.contains(QLatin1String("fourth")))
+        Replace(s, R"(\bfourth\b)", "4th");
+    if (s.contains(QLatin1String("fifth")))
+        Replace(s, R"(\bfifth\b)", "5th");
+    if (s.contains(QLatin1String("sixth")))
+        Replace(s, R"(\bsixth\b)", "6th");
+    if (s.contains(QLatin1String("seventh")))
+        Replace(s, R"(\bseventh\b)", "7th");
+    if (s.contains(QLatin1String("eighth")))
+        Replace(s, R"(\beighth\b)", "8th");
+    if (s.contains(QLatin1String("ninth")))
+        Replace(s, R"(\bninth\b)", "9th");
+    if (s.contains(QLatin1String("tenth")))
+        Replace(s, R"(\btenth\b(?! of))", "10th");
     // Pauses survive the shared normalizer (it removes a comma between two
     // words): the program parser needs them as clause and repair marks.
     if (keepPunctuation) {
@@ -228,6 +274,7 @@ QString PrepareUncached(const QString &raw, bool keepPunctuation) {
     Replace(s, R"((?<=\w)-(?=\w))", " ");
     return s.simplified();
 }
+
 
 #ifdef FV_PARSE_MEMO
 QHash<QString, QString> &PreparedSpokenMemo(bool keepPunctuation) {
@@ -269,6 +316,12 @@ double UnitMs(const QString &unit) {
 
 // Arguments out of the text, replaced by "#k" (k = index in slots).
 void ExtractSlots(Parsed &p) {
+    // All rules require a digit. For non-ASCII text use the original
+    // Unicode regexp path (there may be digits outside ASCII).
+    if (std::none_of(p.normalized.begin(), p.normalized.end(), [](QChar c) {
+            const auto u = c.unicode();
+            return u > 127 || (u >= '0' && u <= '9');
+        })) return;
     struct Rule { QRegularExpression rx; char kind; };
     static const QList<Rule> rules = {
         {Rx(R"((?<![\w.#])(\d+(?:\.\d+)?) ?(milliseconds?|ms|seconds?|secs?|minutes?|mins?|hours?|hrs?)(?!\w))"), 'T'},
@@ -310,12 +363,22 @@ void Tag(Parsed &p) {
     QList<qsizetype> starts;
     for (qsizetype i = 0; i < p.normalized.size(); ++i)
         if (i == 0 || p.normalized.at(i - 1) == u' ') starts.append(i);
-    for (const auto &l : Lexicon())
-        for (const auto at : starts) {
-            const auto m = l.rx.match(p.normalized, at, QRegularExpression::NormalMatch,
-                                      QRegularExpression::AnchorAtOffsetMatchOption);
-            if (m.hasMatch() && m.capturedLength() > 0) hits.append({m.capturedStart(), m.capturedLength(), l.tag});
+    static const auto byInitial = [] {
+        std::array<QList<const Lexeme *>, 27> buckets;
+        for (const auto &lexeme : Lexicon())
+            for (int initial = 0; initial < 27; ++initial)
+                if (lexeme.initials & (kUnindexed | (std::uint32_t{1} << initial)))
+                    buckets[initial].append(&lexeme);
+        return buckets;
+    }();
+    for (const auto at : starts)
+        for (const auto *l : byInitial[Initial(p.normalized.at(at))]) {
+            const auto m = l->rx.match(p.normalized, at, QRegularExpression::NormalMatch,
+                                       QRegularExpression::AnchorAtOffsetMatchOption);
+            if (m.hasMatch() && m.capturedLength() > 0) hits.append({m.capturedStart(), m.capturedLength(), l->tag});
         }
+    // Ties have the same start, so bucket order preserves original lexicon
+    // order even though we now visit one start at a time.
     std::stable_sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) {
         return a.length != b.length ? a.length > b.length : a.start < b.start;
     });

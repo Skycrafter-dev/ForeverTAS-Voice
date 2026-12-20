@@ -67,16 +67,21 @@ static QString NormalizeSpokenUncached(const QString& input){
     if(input.size()>1200 || input.contains('\n')||input.contains('\r')||input.contains(QChar::Null))return input;
     QString s=input.simplified().toLower();
     s.replace(QChar(0x2019),u'\'');
+    // Skip a normalization regex when a literal required by it is absent.
     static const QRegularExpression requested(R"(^(?:would you|can you|could you|please |i(?:'d| would) like|i want|i need))");
-    if(requested.match(s).hasMatch())phrase(s,R"((?:,? for me|,? for us)([?!.]?)$)","\\1");
-    phrase(s,R"(^let's )","");
+    if(s.contains(QLatin1String(" for ")) && requested.match(s).hasMatch())phrase(s,R"((?:,? for me|,? for us)([?!.]?)$)","\\1");
+    if (s.startsWith(QLatin1String("let's ")))
+        phrase(s,R"(^let's )","");
     phrase(s,R"(^(?:(?:hey|okay|ok|well|um|uh)[, ]+|(?:could|can|would) you (?:please )?|please |i(?:'d| would) like (?:you )?to |i (?:want|need) (?:you )?to )+)","");
-    phrase(s,R"((?:[, ]+(?:please|thanks|thank you))?[?!.]+$)","");
-    phrase(s,R"([, ]+(?:please|thanks|thank you)$)","");
+    if (s.endsWith(u'?') || s.endsWith(u'!') || s.endsWith(u'.'))
+        phrase(s,R"((?:[, ]+(?:please|thanks|thank you))?[?!.]+$)","");
+    if (s.endsWith(QLatin1String("please")) || s.endsWith(QLatin1String("thanks")) || s.endsWith(QLatin1String("thank you")))
+        phrase(s,R"([, ]+(?:please|thanks|thank you)$)","");
     s=s.simplified();
     // ASR sentence punctuation may fall between parts of a noun phrase.
     // Do not reinterpret a digit comma digit, an unknown numeric format.
-    phrase(s,R"((?<=[a-z]),(?= [a-z]))","");
+    if (s.contains(u','))
+        phrase(s,R"((?<=[a-z]),(?= [a-z]))","");
     // Protect literal names and labels: a tab called "One More" stays "one more".
     static const QRegularExpression names(R"(^(?:rename .*? to |(?:save|export) .*? as |(?:name|call) (?:this |the )?(?:tab|tas) |(?:switch|go) to the .+ tab$))");
     if(names.match(s).hasMatch())return s;
@@ -85,18 +90,27 @@ static QString NormalizeSpokenUncached(const QString& input){
     phrase(s,R"(^(?:(?:go ahead (?:and |with )?|(?:alright|all right|sure|hey forevertas)[, ]+|would it be possible to |(?:can|could) we |let us |let's )))","");
     phrase(s,R"((?:,? for (?:me|us)|,? please|,? right now| now)$)","");
     s=s.simplified();
-    phrase(s,R"(\b(?:c p u|c pu)\b)","cpu");phrase(s,R"(\bg p u\b)","gpu");
-    phrase(s,R"(\bcheck[ -]point\b)","checkpoint");
+    if (s.contains(QLatin1String("c p"))) phrase(s,R"(\b(?:c p u|c pu)\b)","cpu");
+    if (s.contains(QLatin1String("g p u"))) phrase(s,R"(\bg p u\b)","gpu");
+    if (s.contains(QLatin1String("check")))
+        phrase(s,R"(\bcheck[ -]point\b)","checkpoint");
     // "a tenth of a second" ("two tenths" waits: the shift frame does not read "back" yet).
-    phrase(s,R"(\b(?:a|one) tenth of (?:a|one) second\b)","0.1 seconds");
+    if (s.contains(QLatin1String("tenth")))
+        phrase(s,R"(\b(?:a|one) tenth of (?:a|one) second\b)","0.1 seconds");
     // Playback rates said in words.
-    phrase(s,R"(\b(?:double|twice the) speed\b)","2x speed");
-    phrase(s,R"(\b(?:at )?twice as fast\b)","at 2x speed");
-    phrase(s,R"(\b(?:a )?quarter speed\b)","0.25x speed");
-    phrase(s,R"(\b(?:a )?single (tick|frame|second)\b)","1 \\1");
-    phrase(s,R"(\bhalf (?:speed|as fast)\b)","0.5x speed");
+    if (s.contains(QLatin1String("speed")))
+        phrase(s,R"(\b(?:double|twice the) speed\b)","2x speed");
+    if (s.contains(QLatin1String("twice")))
+        phrase(s,R"(\b(?:at )?twice as fast\b)","at 2x speed");
+    if (s.contains(QLatin1String("quarter")))
+        phrase(s,R"(\b(?:a )?quarter speed\b)","0.25x speed");
+    if (s.contains(QLatin1String("single")))
+        phrase(s,R"(\b(?:a )?single (tick|frame|second)\b)","1 \\1");
+    if (s.contains(QLatin1String("half")))
+        phrase(s,R"(\bhalf (?:speed|as fast)\b)","0.5x speed");
     phrase(s,R"(\b(?:a|an) (millisecond|second|minute|hour|tick)\b)","1 \\1");
-    phrase(s,R"(\b(?:a|one) thousand(?=\s+(?:attempts|iterations|trials)\b))","1000");
+    if (s.contains(QLatin1String("thousand")))
+        phrase(s,R"(\b(?:a|one) thousand(?=\s+(?:attempts|iterations|trials)\b))","1000");
     // A compact hundredths reading is a time ONLY in a whole timeline seek.
     static const QRegularExpression centis(R"(^(go to|go at|jump to|seek to|skip to) ([a-z -]+?) (twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: (one|two|three|four|five|six|seven|eight|nine))?(?: seconds?)?$)");
     // Not after "hundred" / "thousand": "go to one hundred fifty" is 150 seconds, not 100.50.
@@ -106,10 +120,12 @@ static QString NormalizeSpokenUncached(const QString& input){
         if(a&&b&&*a>0)s=m.captured(1)+" "+QString::number(*a+*b/100.,'g',12)+" seconds";
     }
     // A hyphen between English number words is not a minus sign.
-    static const QRegularExpression wordHyphen(R"((?<=\p{L})-(?=\p{L}))");s.replace(wordHyphen," ");
+    static const QRegularExpression wordHyphen(R"((?<=\p{L})-(?=\p{L}))");
+    if (s.contains(u'-')) s.replace(wordHyphen," ");
     // A named target is an object before its distance is a number. Keep
     // "point point three" = a Point at 0.3 m, not a Box at 0.3 m.
-    phrase(s,R"(^(?:make (?:it|this|that)|(?:set|change) (?:it|the target|my target) to|(?:my|the|our) target (?:must|should|needs to) be) (?:a |the )?(?:target )?point (?=\S))","place a point ");
+    if (s.contains(QLatin1String("point")))
+        phrase(s,R"(^(?:make (?:it|this|that)|(?:set|change) (?:it|the target|my target) to|(?:my|the|our) target (?:must|should|needs to) be) (?:a |the )?(?:target )?point (?=\S))","place a point ");
     QStringList w=s.split(' ',Qt::SkipEmptyParts),out;
     for(int i=0;i<w.size();){
         // The named geometry ("the target point five metres ahead") is not
@@ -165,9 +181,12 @@ static QString NormalizeSpokenUncached(const QString& input){
             if(num%den==0 && num/den>=10 && num/den<360000)s="restart the search every "+QString::number(num/den)+" seconds";
         }
     }
-    phrase(s,R"(\bminus ([0-9]))","-\\1");
-    phrase(s,R"(\b([0-9]+(?:\.[0-9]+)?) times (?:the )?(?:normal )?speed\b)","\\1x speed");
-    phrase(s,R"(\bplus ([0-9]))","+\\1");
+    if (s.contains(QLatin1String("minus ")))
+        phrase(s,R"(\bminus ([0-9]))","-\\1");
+    if (s.contains(QLatin1String(" times ")) && s.contains(QLatin1String("speed")))
+        phrase(s,R"(\b([0-9]+(?:\.[0-9]+)?) times (?:the )?(?:normal )?speed\b)","\\1x speed");
+    if (s.contains(QLatin1String("plus ")))
+        phrase(s,R"(\bplus ([0-9]))","+\\1");
     phrase(s,R"(^(?:go (?:to|at)|take me to|jump to|seek(?: to)?|skip to|back to) (?:the )?(?:start|beginning|zero|0)(?: (?:of (?:the )?(?:race|replay|run)|seconds?))?$)","go to 0 seconds");
     if(s.contains("tab"))
         { phrase(s,R"(^(?:go )?1 tab to the right$)","next tab");
