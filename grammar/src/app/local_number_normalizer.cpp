@@ -114,12 +114,15 @@ QString NormalizeSpoken(const QString& input){
     for(int i=0;i<w.size();){
         // The named geometry ("the target point five metres ahead") is not
         // the decimal "point five". Keep genuine numeric "point five" intact.
-        if (w[i]=="point" && i>0 &&
-            (w[i-1]=="target" || ((w[i-1]=="the" || w[i-1]=="a") &&
-                (w.contains("put") || w.contains("place") || w.contains("position") || w.contains("move") || w.contains("set")) &&
-                (w.contains("car") || w.contains("ahead") || w.contains("behind") || w.contains("meters") || w.contains("metres") || w.contains("m")))) &&
-            i+1<w.size()) {
-            out<<w[i++]; continue;
+        if (w[i]=="point" && i>0 && i+1<w.size()) {
+            const auto prior=w[i-1];
+            const bool named=prior=="the" || prior=="a" || prior=="my" || prior=="our" ||
+                             prior=="selected" || prior=="current";
+            const bool placement=w.contains("put") || w.contains("place") || w.contains("position") || w.contains("move") ||
+                                 w.contains("shift") || w.contains("nudge") || w.contains("set");
+            const bool spatial=w.contains("car") || w.contains("ahead") || w.contains("behind") || w.contains("meters") ||
+                               w.contains("metres") || w.contains("meter") || w.contains("metre") || w.contains("m");
+            if(prior=="target" || (named && placement && spatial)) {out<<w[i++];continue;}
         }
 
         if(w[i]=="one" && i>0 &&

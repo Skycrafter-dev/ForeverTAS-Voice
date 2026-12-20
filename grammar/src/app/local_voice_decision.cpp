@@ -271,6 +271,12 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
         R"(^(?:(?:is|was|are|were) (?:the |my )?(?:live )?attempt[ -]previews? (?:currently |still )?(?:switched |turned )?(?:on|off|enabled|disabled|active)(?: for (?:this|the) search| right now)?|(?:do i have|is there) (?:a |the )?(?:live )?attempt preview (?:on|off|enabled|disabled|showing)|(?:tell me whether|check if|check whether) (?:the )?attempt preview is (?:on|off|enabled|disabled)|(?:what is|what's) (?:the )?(?:current )?(?:attempt[ -]preview (?:state|status|setting)|state of (?:the )?attempt preview)|what does (?:the )?(?:current )?attempt preview show)$)"));
     if(previewState.match(language::NormalizeSpoken(text)).hasMatch())
         return LocalIntent{A::AttemptPreviewRead};
+    // Asking to pick a destination opens the chooser. Asking where
+    // results already are stays a read (never opens the chooser).
+    static const QRegularExpression resultsDestination(QStringLiteral(
+        R"(^(?:let me )?(?:pick|choose|select) where (?:my |the |our )?(?:search )?results (?:go|get saved|are saved|should go|should be saved)$)"));
+    if(resultsDestination.match(language::NormalizeSpoken(text)).hasMatch())
+        return LocalIntent{A::ResultsPicker};
     auto intent = ParseLocalIntent(text, problem);
     if (!intent) {
         QString programProblem;

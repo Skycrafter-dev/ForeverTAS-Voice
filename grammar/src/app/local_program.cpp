@@ -521,6 +521,7 @@ bool CoreGeometry(const QString &c, Parsed &out) {
     static const auto heightVerb=Rx(R"(^(lower|raise|lift) (it|(?:the |my )?(?:selected |current )?(?:box|point|target))(?: (?:by )?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?))?$)");
     static const auto heightAdjective=Rx(R"(^make (it|(?:the |my )?(?:selected |current )?(?:box|point|target)) (lower|higher)$)");
     static const auto putDelta=Rx(R"(^put (my (?:box|point|target)|the (?:selected |current )?(?:box|point|target)|it) (up|down|left|right|back|forward) (?:by )?(\d+(?:\.\d+)?)\s*(m|metres?|meters?)(?: again)?$)");
+    static const auto putDeltaReversed=Rx(R"(^(?:put|place) (my (?:box|point|target)|the (?:selected |current )?(?:box|point|target)|it) (\d+(?:\.\d+)?)\s*(m|metres?|meters?) (up|down|left|right|back|backward|backwards|forward|forwards)(?: again)?$)");
     static const auto relativeToCurrent=Rx(R"(^(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?) (above|below|ahead|behind|left of|right of) where (it|(?:my |the )?(?:target|box|point)) is(?: now)?$)");
     auto motion=c;
     if(const auto m=heightVerb.match(c);m.hasMatch())
@@ -529,9 +530,15 @@ bool CoreGeometry(const QString &c, Parsed &out) {
         motion="move "+m.captured(1)+" "+(m.captured(2)=="lower"?"down":"up")+" 1 m";
     else if(const auto m=putDelta.match(c);m.hasMatch())
         motion="move "+m.captured(1)+" "+m.captured(2)+" "+m.captured(3)+" m";
+    else if(const auto m=putDeltaReversed.match(c);m.hasMatch()) {
+        auto direction=m.captured(4);
+        if(direction=="backward" || direction=="backwards")direction="back";
+        if(direction=="forwards")direction="forward";
+        motion="move "+m.captured(1)+" "+direction+" "+m.captured(2)+" m";
+    }
     else if(const auto m=relativeToCurrent.match(c);m.hasMatch())
         motion="move "+m.captured(3)+" "+m.captured(1)+" m "+m.captured(2);
-    const auto p=point.match(c), t=move.match(motion);
+    const auto p=motion==c?point.match(c):QRegularExpressionMatch(), t=move.match(motion);
     const bool continuation=!out.steps.isEmpty() && (out.steps.last().kind==u"point_place_v1" || out.steps.last().kind==u"target_translate_v1") &&
         out.steps.last().fields.value("frame").toString()=="car" && (relative.match(c).hasMatch() || directionFirst.match(c).hasMatch());
     if(p.hasMatch() || t.hasMatch() || continuation) {
@@ -650,7 +657,7 @@ bool Clause(const QString &clause, Parsed &out) {
     c = c.simplified();
     static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go|first|1st|at first|to start|to begin)$)");
     c.remove(tail);
-    static const auto ownCarBox=Rx(R"(^(?:put|place|add|make|create) (?:a |the )?(?:target )?box(?: target)? (.+) (?:my|our) car$)");
+    static const auto ownCarBox=Rx(R"(^(?:put|place|add|make|create) (?:a )?(?:target )?box(?: target)? (.+) (?:my|our) car$)");
     if(const auto m=ownCarBox.match(c);m.hasMatch())c="put a box "+m.captured(1)+" the car";
     static const auto onAxis=Rx(R"(^with (?:the |my )?car (higher than|lower than|above|below) (-?\d+(?:\.\d+)?) on ([xyz])$)");
     if(const auto m=onAxis.match(c);m.hasMatch()){
@@ -678,8 +685,13 @@ bool Clause(const QString &clause, Parsed &out) {
         out.steps.append({"command",{},*target});return true;
     }
     if (CoreGeometry(c, out)) return true;
-    static const auto existingGeometry=Rx(R"(^(?:put (?:my |the (?:selected |current )?)(?:box|point|target) (?:up|down|left|right|back|forward)\b|(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be .*where (?:it|(?:my |the )?(?:target|box|point)) is\b))");
-    if(existingGeometry.match(c).hasMatch()) {out.unknown=c;return false;}
+    // A reference to an existing target is never permission to allocate a
+    // new box. Unsupported absolute or incomplete requests stay uncommitted.
+    static const auto existingGeometry=Rx(R"(^(?:(?:put|place|position) (?:(?:my |the (?:selected |current )?)(?:box|point|target)|it) (?:.*\b(?:up|down|left|right|back|forward|behind|ahead|above|below|front|where)\b)|(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be .*where (?:it|(?:my |the )?(?:target|box|point)) is\b))");
+    // Keep the established car-relative "put the box N metres ahead"
+    // placement, including when a spoken self-correction changes N.
+    static const auto plainAhead=Rx(R"(^(?:put|place|position) the box \d+(?:\.\d+)?\s*(?:m|meters?|metres?) ahead$)");
+    if(existingGeometry.match(c).hasMatch() && !plainAhead.match(c).hasMatch()) {out.unknown=c;return false;}
 
     // An unsupported point placement isn't a box placement missing its
     // target. Refuse the entire clause, without stripping the object.
