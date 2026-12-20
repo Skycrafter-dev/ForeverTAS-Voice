@@ -418,6 +418,9 @@ QJsonObject narrated()
  // "don't start the search" is not "stop the search". The normal command
  // path still checks the engine confidence, question scope, and host binding.
 QString ExactDomainSurface(const QString &source) {
+    static const QRegularExpression tabDirection(QStringLiteral(R"(^(?:go )?(?:1|one) tab to the (left|right)[.!]?$)"));
+    if(const auto nav=tabDirection.match(source.trimmed().toLower());nav.hasMatch())
+        return nav.captured(1)=="right"?QStringLiteral("next tab"):QStringLiteral("previous tab");
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
     static const QRegularExpression noRestarts(R"(^(?:don't|do not) (?:automatically restart|restart automatically)(?: (?:anymore|from now on|again))?$)");
@@ -428,6 +431,23 @@ QString ExactDomainSurface(const QString &source) {
     if(evaluate.match(t).hasMatch()) return "evaluate the base";
     return source;
 }
+// One complete, domain-specific goal. Do not recover "Vootfalls ..." as
+// an imperative: the actual recognizer must establish the verb.
+std::optional<QJsonObject> DistanceAtTime(const QString &source) {
+    const auto text=language::NormalizeSpoken(source);
+    if(source.size()>140 || source.contains('\n') || source.contains('\r'))return {};
+    static const QRegularExpression phrase(QStringLiteral(
+        R"(^(?:(?:start|run) (?:basic )?)?(?:bruteforce|brute force) (?:the )?distance to (?:the )?finish at (\d{1,5}(?:\.\d{1,3})?)\s*(?:s|secs?|seconds?)?$)"));
+    const auto m=phrase.match(text);
+    if(!m.hasMatch())return {};
+    const auto value=m.captured(1).toDouble()*1000.;
+    const auto at=std::round(value);
+    if(at<10 || at>36000000 || std::abs(at-value)>1e-6 || std::fmod(at,10.)!=0)
+        return refuse(QStringLiteral("Use a positive time on the race's 10 ms clock."),"invalid");
+    return program(QJsonArray{
+        QJsonObject{{"capability","setup.distance_to_finish_v1"},{"args",QJsonObject{{"at_ms",at}}}},
+        intentStep(LocalIntent{A::Start})});
+}
 // The command field (LocalControl::submit, unchanged order).
 QJsonObject decideTyped(const QString &said)
 {
@@ -435,6 +455,7 @@ QJsonObject decideTyped(const QString &said)
     if (IsNarration(text)) return narrated();
     if (QString rest; ToSomeoneElse(text, &rest)) return addressedElsewhere(rest);
     if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
+    if(const auto exact=DistanceAtTime(text))return *exact;
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
     QString problem;
     const auto intent = parseCommand(text, problem);
@@ -488,6 +509,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in)
     // a repeated partial left almost every spoken change as a proposal (2 of 252 real clips were "stable").
     (void)pureView;
     const bool accepted = calibrated || in.nativeFinal;
+    if(const auto exact=DistanceAtTime(text))return accepted?*exact:proposal();
     if (intent && IsQuestion(text) && Changes(intent->action)) return asked();
     if (intent && VerblessReviewed(text, intent->action)) return verbless();
     // Standalone windows have their own final, independently checked text route.
@@ -843,12 +865,50 @@ QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
     return r;
 }
 }
+namespace {
+QString localGpuRequest(const QString &source) {
+    if(source.size()>140 || source.contains('\n') || source.contains('\r'))return {};
+    const auto text=language::NormalizeSpoken(source);
+    // Keep requests narrow: "GPU controls" may mean a panel, not the search.
+    static const QRegularExpression gpu(QStringLiteral(
+        R"(^(?:(?:enable|turn on|use|switch to|choose|select) (?:the )?gpu (?:search|searching|backend|bruteforce|brute force)|search (?:on|using) (?:the )?gpu)$)"));
+    return gpu.match(text).hasMatch()?text:QString{};
+}
+QJsonObject groundCurrentDevices(const QJsonObject &request) {
+    const auto context=request.value("context").toObject();
+    const auto choices=context.value("local_gpu_choices_v1").toArray();
+    QStringList available;
+    for(const auto &row:choices) {
+        const auto id=row.toString();
+        if((id=="cuda" || id=="hip") && !available.contains(id))available.append(id);
+    }
+    const auto selected=context.value("selected_local_gpu_v1").toString();
+    const auto id=available.size()==1?available.front() : available.contains(selected)?selected:QString{};
+    // With no available backend or no unique binding we cannot ground a setter.
+    if(id.isEmpty())return request;
+    auto r=request;
+    const auto canonical=QStringLiteral("use ")+id+" search";
+    const auto ground=[&](const QString &text){
+        return localGpuRequest(text).isEmpty()?text:canonical+(text.trimmed().endsWith(u'?')?"?":"");
+    };
+    r.insert("transcript",ground(request.value("transcript").toString()));
+    if(request.contains("alternatives")){
+        QJsonArray rows;
+        for(const auto &row:request.value("alternatives").toArray()){
+            auto item=row.toObject();item.insert("text",ground(item.value("text").toString()));rows.append(item);
+        }
+        r.insert("alternatives",rows);
+    }
+    return r;
+}
+}
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
     ProgramMemo().clear();
     const QString transcript = request.value(QLatin1String("transcript")).toString();
+    const auto grounded=groundCurrentDevices(request);
     if (request.value(QLatin1String("mode")).toString() == QLatin1String("readings")) {
-        QJsonObject r = enforceQuestion(request,decideReadings(request));
+        QJsonObject r = enforceQuestion(request,decideReadings(grounded));
         r.insert(QStringLiteral("interface"), 1);
         r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
         if (request.contains(QLatin1String("context_revision")))
@@ -857,10 +917,10 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
             r.insert(QStringLiteral("question_id"), QStringLiteral("q-") + request.value(QLatin1String("id")).toString());
         return r;
     }
-    const LocalVoiceInput input = LocalVoiceInputFromRequest(request);
+    const LocalVoiceInput input = LocalVoiceInputFromRequest(grounded);
     const bool spokenWithReadings = request.value(QLatin1String("final")).toBool(true) && input.speech && !input.pending &&
                                     !request.value(QLatin1String("alternatives")).toArray().isEmpty();
-    QJsonObject r = spokenWithReadings ? decideSpokenFinal(request, input)
+    QJsonObject r = spokenWithReadings ? decideSpokenFinal(grounded, input)
                   : request.value(QLatin1String("final")).toBool(true) ? DecideLocalVoice(input)
                                                                        : DecideLocalVoicePrefix(transcript);
     // "the first one" answers a choice the app offered; with none pending (context.pending_choice) it answers nothing.
@@ -923,6 +983,10 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
             r = clarify(reason);
         }
     }
+    if(!input.pending && request.value("final").toBool(true) && localGpuRequest(transcript).size()>0 &&
+       grounded.value("transcript").toString()==transcript &&
+       (r.value("kind").toString()=="refuse" || r.value("kind").toString()=="none"))
+        r=clarify(QStringLiteral("Choose CUDA or HIP by name, or enable a GPU in Search Devices."));
     r = enforceQuestion(request,r);
     r.insert(QStringLiteral("interface"), 1);
     r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));

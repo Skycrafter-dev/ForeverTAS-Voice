@@ -1,3 +1,18 @@
+// Anchored replay/session paraphrases. These do not infer a new action from
+// general status talk; the object and the motion/rate are always named.
+{R"((?:let'?s see it run|roll (?:the |my )?replay from here))","play"},
+{R"((?:hang on,? )?pause (?:the )?(?:replay|playback|race clock))","pause"},
+{R"((?:put|set) (?:the )?(?:replay|playhead|timeline) at ([0-9]+(?:\.[0-9]+)?) ?(?:seconds?|secs?|s)?)","go to %1 seconds"},
+{R"((?:scrub|move|jump) (?:the )?(?:race clock|replay clock|timeline|playhead) to ([0-9]+(?:\.[0-9]+)?) ?(?:seconds?|secs?|s)?)","go to %1 seconds"},
+{R"((?:back it up|wind it back|just wind it back) ([0-9]+(?:\.[0-9]+)?) ?(milliseconds?|seconds?|minutes?))","rewind %1 %2"},
+{R"(([0-9]+(?:\.[0-9]+)?) ?(milliseconds?|seconds?|minutes?) earlier than (?:this|here))","rewind %1 %2"},
+{R"((?:what time is it in (?:the |my )?(?:replay|race)|what(?:'s| is) (?:the )?(?:replay |race )?timer at|race time here))","where am i"},
+{R"((?:1 notch faster|bump (?:the )?(?:playback|replay) speed up (?:a|1) step))","faster"},
+{R"((?:1 notch slower|drop (?:the )?(?:playback|replay) speed (?:down )?(?:a|1) step|watch (?:that|this|it) a little more slowly))","slower"},
+{R"((?:what tabs do i have open|tell me which tabs are open))","list tabs"},
+{R"((?:1 tab to the right|go 1 tab to the right))","next tab"},
+{R"((?:hop|jump) back (?:a|1) tab)","previous tab"},
+{R"((?:(?:open|start|create) another (?:empty|blank) tab|1 new tab))","new tab"},
 {R"((?:set|select|change|switch) (?:the |our |my )?(?:search )?(target|strategy|algorithm) (?:to )?the ([a-z][a-z0-9 ]{0,35}))","set %1 to %2"},
 // Abstract relative times and whole object references; quantities are retained.
 {R"((?:go|take (?:me|us)|bring (?:me|us)|jump|move|skip|seek|scrub) (?:to |at )?(?:the (?:time|moment|point) )?when (?:i|we|the car|it|you) (?:got|collected|picked up|hit|passed|reached|crossed) (?:the )?((?:(?:first|next|last|previous|second|third) )?checkpoint)(?: (?:pickup|pick up))?)","go to the %1 time"},

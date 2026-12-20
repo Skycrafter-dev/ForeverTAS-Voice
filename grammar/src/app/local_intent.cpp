@@ -2099,7 +2099,12 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
     }
     static const QRegularExpression ruleOn(QStringLiteral(R"(^(?:turn on|enable|activate) (?:the )?(?:auto|automatic) restarts?$|^(?:auto|automatic) restarts? on$)"));
     if(ruleOn.match(normalized).hasMatch()) {problem=QStringLiteral("Restart after how many attempts, or after how much time?");return {};}
-    // The CPU simulation backends only (GPU choice stays in the app).
+    // Explicit vendor or API, not an arbitrary mapping from "GPU" to one vendor.
+    static const QRegularExpression gpuNamed(QStringLiteral(
+        R"(^(?:use|enable|choose|select|switch to|search on|search using) (?:the )?(cuda|hip|nvidia|amd)(?: (?:gpu|search|backend|simulation|engine))?$)"));
+    if(const auto m=gpuNamed.match(normalized);m.hasMatch())
+        return LocalIntent{A::SetBackend,(m.captured(1)=="cuda" || m.captured(1)=="nvidia" ? QStringLiteral("cuda"):QStringLiteral("hip"))};
+    // CPU simulation modes. A vendor-neutral GPU request needs host device information.
     static const QRegularExpression backend(QStringLiteral(
             R"(^use (?:the )?(reference|exact|optimized cpu|optimised cpu|multi threaded cpu|multithreaded cpu|multi-threaded cpu) (?:simulation|backend|engine)$)"));
     if (const auto match = backend.match(normalized); match.hasMatch()) {

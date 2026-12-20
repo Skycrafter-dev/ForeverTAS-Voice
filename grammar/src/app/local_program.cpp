@@ -303,6 +303,28 @@ QString Condition(QString c, bool negated) {
     c = c.simplified();
     static const auto negativeWord = Rx(R"(\b(?:negative|minus)\s+(?=\d))");
     c.replace(negativeWord, QStringLiteral("-"));
+    auto posture=c;
+    if(posture.startsWith("be "))posture=posture.mid(3);
+    if(posture=="upside down" || posture=="inverted" || posture=="upright" || posture=="right side up") {
+        // The published Euler roll is atan2(rollNumerator, Ryy).
+        // Away from pitch gimbal lock, Ryy = cos(pitch) * cos(roll).
+        // Strictly horizontal is not upside down.
+        const bool upright=(posture=="upright" || posture=="right side up")!=negated;
+        return upright?QStringLiteral("(abs(deg(car.roll)) <= 90 or abs(deg(car.pitch)) >= 90)")
+                      :QStringLiteral("(abs(deg(car.roll)) > 90 and abs(deg(car.pitch)) < 90)");
+    }
+    static const auto attitude=Rx(R"(^(?:(?:the |my )?car(?:'s)? )?(roll|pitch|yaw)(?: (?:of (?:the |my )?car|angle))? (?:(?:should|must|has to) be |(?:is|stays|remains) )?(strictly above|strictly below|above|below|over|under|greater than|less than|smaller than|at least|at most|equal to|not equal to|equals|[<>]=?|!?=) (-?\d+(?:\.\d+)?)(?: (degrees?|deg|radians?|rad))?$)");
+    if(const auto m=attitude.match(c);m.hasMatch()){
+        const auto op=m.captured(2),n=m.captured(3),unit=m.captured(4);
+        const auto axis=QStringLiteral("car.")+m.captured(1);
+        static const QHash<QString, QString> comparisons{
+            {"strictly above",">"},{"strictly below","<"},{"above",">"},{"over",">"},
+            {"greater than",">"},{"below","<"},{"under","<"},{"less than","<"},{"smaller than","<"},
+            {"at least",">="},{"at most","<="},{"equals","="},{"equal to","="},{"not equal to","!="}};
+        const auto cmp=comparisons.value(op,op);
+        return (unit.startsWith("rad") || (unit.isEmpty() && n.toDouble()==0.)?axis:"deg("+axis+")")+
+                " "+(negated?Flip(cmp):cmp)+" "+n;
+    }
     // "z is 3 or more" / "speed 100 or less": the operator after its value.
     static const auto orMore = Rx(R"(\b(?:is\s+)?(-?\d+(?:\.\d+)?)\s+or\s+(?:more|greater|higher|above|over|bigger|larger)\b)");
     static const auto orLess = Rx(R"(\b(?:is\s+)?(-?\d+(?:\.\d+)?)\s+or\s+(?:less|lower|below|under|smaller|fewer)\b)");
@@ -487,11 +509,17 @@ bool CoreGeometry(const QString &c, Parsed &out) {
     // magnitude. Keep this distinct from setting the object's dimensions.
     static const auto heightVerb=Rx(R"(^(lower|raise|lift) (it|(?:the |my )?(?:selected |current )?(?:box|point|target))(?: (?:by )?(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?))?$)");
     static const auto heightAdjective=Rx(R"(^make (it|(?:the |my )?(?:selected |current )?(?:box|point|target)) (lower|higher)$)");
+    static const auto putDelta=Rx(R"(^put (my (?:box|point|target)|the (?:selected |current )?(?:box|point|target)|it) (up|down|left|right|back|forward) (?:by )?(\d+(?:\.\d+)?)\s*(m|metres?|meters?)(?: again)?$)");
+    static const auto relativeToCurrent=Rx(R"(^(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?) (above|below|ahead|behind|left of|right of) where (it|(?:my |the )?(?:target|box|point)) is(?: now)?$)");
     auto motion=c;
     if(const auto m=heightVerb.match(c);m.hasMatch())
         motion="move "+m.captured(2)+" "+(m.captured(1)=="lower"?"down":"up")+" "+(m.captured(3).isEmpty()?QStringLiteral("1"):m.captured(3))+" m";
     else if(const auto m=heightAdjective.match(c);m.hasMatch())
         motion="move "+m.captured(1)+" "+(m.captured(2)=="lower"?"down":"up")+" 1 m";
+    else if(const auto m=putDelta.match(c);m.hasMatch())
+        motion="move "+m.captured(1)+" "+m.captured(2)+" "+m.captured(3)+" m";
+    else if(const auto m=relativeToCurrent.match(c);m.hasMatch())
+        motion="move "+m.captured(3)+" "+m.captured(1)+" m "+m.captured(2);
     const auto p=point.match(c), t=move.match(motion);
     const bool continuation=!out.steps.isEmpty() && (out.steps.last().kind==u"point_place_v1" || out.steps.last().kind==u"target_translate_v1") &&
         out.steps.last().fields.value("frame").toString()=="car" && (relative.match(c).hasMatch() || directionFirst.match(c).hasMatch());
@@ -576,6 +604,9 @@ bool Clause(const QString &clause, Parsed &out) {
     static const auto tail = Rx(R"(\s+(?:please|for me|thanks|as well|too|also|afterward|afterwards|after that|quick|quickly|now|right now|then|i guess|i suppose|i think|again|let us move|let us go|go|first|1st|at first|to start|to begin)$)");
     c.remove(tail);
     if (CoreGeometry(c, out)) return true;
+    static const auto existingGeometry=Rx(R"(^(?:put (?:my |the (?:selected |current )?)(?:box|point|target) (?:up|down|left|right|back|forward)\b|(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be .*where (?:it|(?:my |the )?(?:target|box|point)) is\b))");
+    if(existingGeometry.match(c).hasMatch()) {out.unknown=c;return false;}
+
     // An unsupported point placement isn't a box placement missing its
     // target. Refuse the entire clause, without stripping the object.
     static const auto namedPointGeometry=Rx(R"(^(?:put|place|position|move|set) (?:a |the |my )?(?:target point|point target|point) .*(?:m\b|metres?\b|meters?\b|ahead|left|right|behind|world|front|\bx\s*-?\d))");
@@ -779,7 +810,7 @@ bool Clause(const QString &clause, Parsed &out) {
     if (c.isEmpty()) return matched;
     static const auto condLead = Rx(
         R"(^(?:(?:with|having|add|set|put|use|make sure|ensure|enforce|make|require|requires|required|conditioned on|conditional on|on condition that)\s+)?(?:a\s+|the\s+)?(?:(?:condition|conditions|constraint|requirement)\b)?\s*(?:(?:that|where|of|for|so that)\b|:)?\s*(?:the\s+)?(?:(?:car|it)\b)?\s*(?:(?:must|should|has to|needs to|need to|have to|to be|is|be|are|stays?|keeps?|remains?)\b)?\s*(?:(?:be|being|keep|stay)\b)?\s*)");
-    static const auto conditionWords = Rx(R"(\b(?:condition|conditions|constraint|must|should|has to|needs to|while|only when|only if|the car is|the car must|car must|car should|ensure|enforce|make sure|require|requires|required|requirement|need|needs)\b|^(?:car\s+)?(?:x|y|z|speed|velocity|height)\b|[<>=]|^(?:after|past|before)\s+(?:the\s+)?(?:checkpoint|cp|\d))");
+    static const auto conditionWords = Rx(R"(\b(?:condition|conditions|constraint|must|should|has to|needs to|while|only when|only if|the car is|the car must|car must|car should|ensure|enforce|make sure|require|requires|required|requirement|need|needs)\b|^(?:car\s+)?(?:x|y|z|speed|velocity|height|roll|pitch|yaw)\b|[<>=]|^(?:after|past|before)\s+(?:the\s+)?(?:checkpoint|cp|\d))");
     const bool setupContext = std::any_of(out.steps.begin(), out.steps.end(),
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
     const auto asCondition = [&]() -> QString {

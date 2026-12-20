@@ -109,7 +109,7 @@ QString NormalizeSpoken(const QString& input){
     static const QRegularExpression wordHyphen(R"((?<=\p{L})-(?=\p{L}))");s.replace(wordHyphen," ");
     // A named target is an object before its distance is a number. Keep
     // "point point three" = a Point at 0.3 m, not a Box at 0.3 m.
-    phrase(s,R"(^(?:make (?:it|this|that)|(?:set|change) (?:it|the target|my target) to) (?:a |the )?(?:target )?point (?=\S))","place a point ");
+    phrase(s,R"(^(?:make (?:it|this|that)|(?:set|change) (?:it|the target|my target) to|(?:my|the|our) target (?:must|should|needs to) be) (?:a |the )?(?:target )?point (?=\S))","place a point ");
     QStringList w=s.split(' ',Qt::SkipEmptyParts),out;
     for(int i=0;i<w.size();){
         // The named geometry ("the target point five metres ahead") is not
@@ -166,6 +166,11 @@ QString NormalizeSpoken(const QString& input){
     phrase(s,R"(\b([0-9]+(?:\.[0-9]+)?) times (?:the )?(?:normal )?speed\b)","\\1x speed");
     phrase(s,R"(\bplus ([0-9]))","+\\1");
     phrase(s,R"(^(?:go (?:to|at)|take me to|jump to|seek(?: to)?|skip to|back to) (?:the )?(?:start|beginning|zero|0)(?: (?:of (?:the )?(?:race|replay|run)|seconds?))?$)","go to 0 seconds");
+    if(s.contains("tab"))
+        { phrase(s,R"(^(?:go )?1 tab to the right$)","next tab");
+          phrase(s,R"(^(?:go )?1 tab to the left$)","previous tab"); }
+    if(s.contains("upright")||s.contains("upside down")||s.contains("inverted"))
+        phrase(s,R"(^(?:keep|make) (?:the |my )?car (upright|upside down|inverted|right side up)$)","the car must be \\1");
     // Conversational slots are grounded only when their object and operation
     // are explicit. In particular "time frame" means the input-change window
     // here, never the finish-time target, and "one more" is relative navigation.
