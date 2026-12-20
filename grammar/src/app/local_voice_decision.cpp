@@ -277,6 +277,29 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
         R"(^(?:let me )?(?:pick|choose|select) where (?:my |the |our )?(?:search )?results (?:go|get saved|are saved|should go|should be saved)$)"));
     if(resultsDestination.match(language::NormalizeSpoken(text)).hasMatch())
         return LocalIntent{A::ResultsPicker};
+    // A complete box setup isn't a single catalog action. Resolve a
+    // compound with the ordinary program parser first; do not guess from
+    // surface words. Only setup edits and the read-only setup summary
+    // qualify. A mixed action, partial or misunderstood clause goes through
+    // normal dispatch and retains its guards/refusals.
+    static const QRegularExpression boxWord(QStringLiteral(R"(\b(?:box|cube|cuboid)\b)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    if (text.size() >= 80 &&
+        (text.contains(u',') || text.contains(QLatin1String(" and "), Qt::CaseInsensitive)) &&
+        boxWord.match(text).hasMatch()) {
+        QString programProblem;
+        if (const auto candidate = ParseProgramOnce(text, programProblem);
+            candidate && candidate->steps.size() > 1) {
+            bool target = false, geometry = false, setupOnly = true;
+            for (const auto &step : candidate->steps) {
+                if (step.kind == u"target") target = true;
+                else if (step.kind == u"box_place" || step.kind == u"box_size") geometry = true;
+                else if (step.kind == u"window" || step.kind == u"condition") {}
+                else if (!step.command || step.command->action != A::SetupSummary) setupOnly = false;
+            }
+            if (target && geometry && setupOnly) return std::nullopt;
+        }
+    }
     auto intent = ParseLocalIntent(text, problem);
     if (!intent) {
         QString programProblem;

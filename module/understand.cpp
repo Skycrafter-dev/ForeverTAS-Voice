@@ -7,6 +7,13 @@
 
 using namespace forevertas::app;
 
+#ifdef FV_PARSE_MEMO
+namespace forevertas::language {
+void ClearNumberNormalizationMemo();
+void ClearFramesMemo();
+}
+#endif
+
 namespace fvoice {
 namespace {
 QSet<QString> &Capabilities() { static QSet<QString> names; return names; }
@@ -43,6 +50,8 @@ void ClearParseMemo();  // module/parse_memo.cpp
 std::string Understand(const std::string &request) {
 #ifdef FV_PARSE_MEMO
     ClearParseMemo();
+    forevertas::language::ClearNumberNormalizationMemo();
+    forevertas::language::ClearFramesMemo();
 #endif
     const auto q = QJsonDocument::fromJson(QByteArray::fromStdString(request)).object();
     QJsonObject r = AnswerLocalVoiceRequest(q);

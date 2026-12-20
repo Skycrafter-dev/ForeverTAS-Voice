@@ -63,7 +63,7 @@ void phrase(QString &v, const char* pat, const QString& rep) {
     v.replace(*it,rep);
 }
 }
-QString NormalizeSpoken(const QString& input){
+static QString NormalizeSpokenUncached(const QString& input){
     if(input.size()>1200 || input.contains('\n')||input.contains('\r')||input.contains(QChar::Null))return input;
     QString s=input.simplified().toLower();
     s.replace(QChar(0x2019),u'\'');
@@ -191,4 +191,27 @@ QString NormalizeSpoken(const QString& input){
         phrase(s,R"(^(go|skip) (back|forward) (\d+(?:\.\d+)?) more (milliseconds?|seconds?|minutes?)$)","\\1 \\2 \\3 \\4");
     return s;
 }
+
+#ifdef FV_PARSE_MEMO
+static QHash<QString, QString> &NumberNormalizationMemo() {
+    static thread_local QHash<QString, QString> memo;
+    return memo;
+}
+
+void ClearNumberNormalizationMemo() { NumberNormalizationMemo().clear(); }
+#endif
+
+QString NormalizeSpoken(const QString &input) {
+#ifdef FV_PARSE_MEMO
+    if (input.size() <= 1200) {
+        auto &memo = NumberNormalizationMemo();
+        if (const auto found = memo.constFind(input); found != memo.cend()) return found.value();
+        const auto result = NormalizeSpokenUncached(input);
+        if (memo.size() < 64) memo.insert(input, result);
+        return result;
+    }
+#endif
+    return NormalizeSpokenUncached(input);
+}
+
 }

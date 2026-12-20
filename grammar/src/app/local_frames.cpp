@@ -150,7 +150,7 @@ void Replace(QString &s, const char *pattern, const char *with) {
 }
 
 // Words before the shared number normalizer: forms it does not read.
-QString Prepare(const QString &raw, bool keepPunctuation = false) {
+QString PrepareUncached(const QString &raw, bool keepPunctuation) {
     QString s = raw.toLower();
     // "tab #2": a '#' the user wrote is "number" (the frame matcher marks its own slots "#<index>").
     Replace(s, R"(#\s*(?=\d))", "number ");
@@ -228,6 +228,29 @@ QString Prepare(const QString &raw, bool keepPunctuation = false) {
     Replace(s, R"((?<=\w)-(?=\w))", " ");
     return s.simplified();
 }
+
+#ifdef FV_PARSE_MEMO
+QHash<QString, QString> &PreparedSpokenMemo(bool keepPunctuation) {
+    // Commas and corrections have different meaning in a command and a
+    // compound program; separate the two exact cache keys.
+    static thread_local QHash<QString, QString> plain, punctuated;
+    return keepPunctuation ? punctuated : plain;
+}
+#endif
+
+QString Prepare(const QString &raw, bool keepPunctuation = false) {
+#ifdef FV_PARSE_MEMO
+    if (raw.size() <= 1200) {
+        auto &memo = PreparedSpokenMemo(keepPunctuation);
+        if (const auto found = memo.constFind(raw); found != memo.cend()) return found.value();
+        const auto result = PrepareUncached(raw, keepPunctuation);
+        if (memo.size() < 64) memo.insert(raw, result);
+        return result;
+    }
+#endif
+    return PrepareUncached(raw, keepPunctuation);
+}
+
 
 QString UnitName(const QString &u) {
     if (u.startsWith(QLatin1String("ms")) || u.startsWith(QLatin1String("milli"))) return QStringLiteral("milliseconds");
@@ -482,7 +505,7 @@ std::optional<Candidate> Try(const Frame &f, const QString &prepared, const Pars
 
 FrameMatch MatchFramesOnce(const QString &spoken);
 
-FrameMatch MatchFrames(const QString &spoken) {
+static FrameMatch MatchFramesUncached(const QString &spoken) {
     // A frame never spans a sentence break: "Remove the comparison car. Export
     // a video." is two requests (a program), not one with extra words.
     static const QRegularExpression sentenceBreak(QStringLiteral(R"([.;!?]\s+\w)"));
@@ -579,7 +602,7 @@ FrameMatch MatchFrames(const QString &spoken) {
     return only;
 }
 
-FrameMatch MatchFramesOnce(const QString &spoken) {
+static FrameMatch MatchFramesOnceUncached(const QString &spoken) {
     FrameMatch out;
     if (spoken.size() > 256) return out;
     const auto prepared = Prepare(spoken);
@@ -601,6 +624,44 @@ FrameMatch MatchFramesOnce(const QString &spoken) {
     if (phrases.size() == 1) { out.canonical = phrases.first(); out.id = id; }
     else out.competing = phrases;
     return out;
+}
+
+#ifdef FV_PARSE_MEMO
+static QHash<QString, FrameMatch> &FramesMemo(bool contextual) {
+    static thread_local QHash<QString, FrameMatch> single, withContext;
+    return contextual ? withContext : single;
+}
+
+void ClearFramesMemo() {
+    PreparedSpokenMemo(false).clear();
+    PreparedSpokenMemo(true).clear();
+    FramesMemo(false).clear();
+    FramesMemo(true).clear();
+}
+
+static FrameMatch MemoizedFrames(const QString &spoken, bool contextual) {
+    auto &memo = FramesMemo(contextual);
+    if (const auto it = memo.constFind(spoken); it != memo.cend()) return it.value();
+    const auto result = contextual ? MatchFramesUncached(spoken) : MatchFramesOnceUncached(spoken);
+    if (memo.size() < 64 && spoken.size() <= 1200) memo.insert(spoken, result);
+    return result;
+}
+#endif
+
+FrameMatch MatchFrames(const QString &spoken) {
+#ifdef FV_PARSE_MEMO
+    return MemoizedFrames(spoken, true);
+#else
+    return MatchFramesUncached(spoken);
+#endif
+}
+
+FrameMatch MatchFramesOnce(const QString &spoken) {
+#ifdef FV_PARSE_MEMO
+    return MemoizedFrames(spoken, false);
+#else
+    return MatchFramesOnceUncached(spoken);
+#endif
 }
 
 QString PrepareSpoken(const QString &spoken, bool keepPunctuation) { return Prepare(spoken, keepPunctuation); }

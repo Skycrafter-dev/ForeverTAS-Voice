@@ -251,11 +251,11 @@ QList<ProgramClause> Clauses(const QStringList &t) {
     };
     for (int i = 0; i < t.size(); ++i) {
         const auto &w = t[i];
-        const bool numberBefore = i > 0 && (IsNumber(t[i - 1]) || IsUnit(t[i - 1]));
-        const bool numberAfter = i + 1 < t.size() && IsNumber(t[i + 1]);
         if (IsPunct(w)) { flush(); continue; }
-        if (w == u"and" && numberBefore && numberAfter) { cur << w; continue; }  // "6.3 and 7 seconds"
         if (w == u"and") {
+            const bool numberBefore = i > 0 && (IsNumber(t[i - 1]) || IsUnit(t[i - 1]));
+            const bool numberAfter = i + 1 < t.size() && IsNumber(t[i + 1]);
+            if (numberBefore && numberAfter) { cur << w; continue; }  // "6.3 and 7 seconds"
             const bool then=i+1<t.size() && t[i+1]==u"then";
             flush(!then);
             if(then)++i;
@@ -691,7 +691,26 @@ bool Clause(const QString &clause, Parsed &out) {
     // Keep the established car-relative "put the box N metres ahead"
     // placement, including when a spoken self-correction changes N.
     static const auto plainAhead=Rx(R"(^(?:put|place|position) the box \d+(?:\.\d+)?\s*(?:m|meters?|metres?) ahead$)");
-    if(existingGeometry.match(c).hasMatch() && !plainAhead.match(c).hasMatch()) {out.unknown=c;return false;}
+    if(existingGeometry.match(c).hasMatch() && !plainAhead.match(c).hasMatch()) {
+        // A center for the box explicitly created earlier in this same
+        // program is not an edit of an unknown existing object. Keep the
+        // exception narrow: the full clause names the box and car reference.
+        bool createsBox = false;
+        for (auto it = out.steps.end(); it != out.steps.begin();) {
+            --it;
+            if (it->kind == u"target") {
+                createsBox = it->fields.value(QStringLiteral("kind")).toString() == u"box";
+                break;
+            }
+            if (it->command && it->command->action == LocalAction::SetTarget)
+                break;
+        }
+        static const auto declaredBoxCentre = Rx(R"(^(?:put|place|position) (?:the|its) box (?:centre |center )?\d+(?:\.\d+)?\s*(?:m|meters?|metres?)\s+(?:in front of|ahead of|forward of|behind|left of|right of|above|below) the car$)");
+        if (!createsBox || !declaredBoxCentre.match(c).hasMatch()) {
+            out.unknown = c;
+            return false;
+        }
+    }
 
     // An unsupported point placement isn't a box placement missing its
     // target. Refuse the entire clause, without stripping the object.
