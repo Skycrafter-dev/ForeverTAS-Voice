@@ -576,11 +576,11 @@ std::optional<QJsonObject> DistanceAtTime(const QString &source) {
 bool ExplicitCheckpointSearchPlan(const QString &text) {
     if (text.size()<90 || text.size()>750) return false;
     const auto has=[&text](const char *part){return text.contains(QLatin1String(part),Qt::CaseInsensitive);};
-    return has("checkpoint") && (has("modify") || has("change inputs") || has("modification") ||
+    return (has("checkpoint") || has("check point")) && (has("modify") || has("change inputs") || has("modification") ||
            has("input window") || has("mutations")) &&
            (has("speed") || has("velocity")) &&
            (has("start") || has("launch") || has("run ")) &&
-           (has("ping") || has("notify") || has("alert me"));
+           (has("ping") || has("notify") || has("alert me") || has("tell me"));
 }
 
 // The command field (LocalControl::submit, unchanged order).
@@ -845,7 +845,9 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
     // Check plausible acoustic competitors before falling back to the
     // stable primary final. Never let a disagreeing number or device
     // sneak through that single-command fallback.
-    const auto primary = in.text.size() >= 90 && in.text.contains(QLatin1String("checkpoint"),Qt::CaseInsensitive)
+    const auto primary = in.text.size() >= 90 &&
+        (in.text.contains(QLatin1String("checkpoint"),Qt::CaseInsensitive) ||
+         in.text.contains(QLatin1String("check point"),Qt::CaseInsensitive))
         ? ParseLocalSearchPlan(in.text).plan : std::optional<LocalSearchPlan>{};
     if (primary) {
         const auto hypotheses=request.value("alternatives").toArray();

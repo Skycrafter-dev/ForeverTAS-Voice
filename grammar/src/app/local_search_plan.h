@@ -40,6 +40,7 @@ struct PlanParseResult {
     PlanParseState state = PlanParseState::Other;
     std::optional<LocalSearchPlan> plan;
     QString problem;
+    bool strategyOnlyInLaunch = false;  // Needed for independent acoustic evidence.
 };
 
 PlanParseResult ParseLocalSearchPlan(QStringView text);
