@@ -1236,10 +1236,11 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
     // Check plausible acoustic competitors before falling back to the
     // stable primary final. Never let a disagreeing number or device
     // sneak through that single-command fallback.
-    const auto primary = in.text.size() >= 90 &&
+    const auto planSurface=in.text.size()>=90 &&
         (in.text.contains(QLatin1String("checkpoint"),Qt::CaseInsensitive) ||
-         in.text.contains(QLatin1String("check point"),Qt::CaseInsensitive))
-        ? ParseLocalSearchPlan(in.text).plan : std::optional<LocalSearchPlan>{};
+         in.text.contains(QLatin1String("check point"),Qt::CaseInsensitive))?
+        ExactDomainSurface(WithoutAudience(in.text)):QString{};
+    const auto primary = planSurface.isEmpty()?std::optional<LocalSearchPlan>{}:ParseLocalSearchPlan(planSurface).plan;
     if (primary) {
         const auto hypotheses=request.value("alternatives").toArray();
         const auto conflict=[] {
@@ -1252,7 +1253,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         for (const auto &row : hypotheses) {
             const auto o=row.toObject();
             const auto score=o.value("logprob");
-            if (!score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString()) return conflict();
+            if (o.value("nonfinite").toBool() || !score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString()) return conflict();
             best=std::max(best,score.toDouble());
         }
         int repairedReadings=0;
@@ -1271,7 +1272,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
                     primary->minimumWorldY!=other->minimumWorldY ||
                     std::abs(primary->improvementKph-other->improvementKph)>1e-10 ||
                     primary->attemptsLimit!=other->attemptsLimit) return conflict();
-            } else if (++repairedReadings>3 || !ConfirmLocalSearchSpeech(in.text,witness)) return conflict();
+            } else if (++repairedReadings>3 || !ConfirmLocalSearchSpeech(planSurface,witness)) return conflict();
         }
         return decideSpeech(in,&*primary);
     }
@@ -1292,7 +1293,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         for (const auto &row:readings) {
             const auto o=row.toObject();
             const auto score=o.value("logprob");
-            if (!score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString()) return conflict();
+            if (o.value("nonfinite").toBool() || !score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString()) return conflict();
             best=std::max(best,score.toDouble());
         }
         QSet<QString> verified;
@@ -1675,6 +1676,73 @@ QJsonObject groundCheckpointCue(const QJsonObject &request) {
     return r;
 }
 
+
+// Start cannot rely on the generic binder's agreement among *only* its
+// available catalog intents. An in-margin, unbound qualification is
+// still evidence against a bare or differently configured launch.
+bool HasSearchStart(const QJsonArray &steps) {
+    return std::any_of(steps.begin(),steps.end(),[](const QJsonValue &step){
+        return step.toObject().value("capability").toString()=="search.start";
+    });
+}
+bool StartReadingsAgree(const QJsonObject &request,const QString &acceptedText,
+                        const QJsonArray &expected,const LocalVoiceInput *pendingInput=nullptr,
+                        int expectedChoice=-1) {
+    const auto rows=request.value("alternatives").toArray();
+    if (rows.isEmpty())return true; // no independent hypotheses were supplied
+    if (rows.size()>12)return false;
+    double best=-std::numeric_limits<double>::infinity();
+    for(const auto &row:rows) {
+        const auto o=row.toObject();
+        const auto score=o.value("logprob");
+        const auto words=o.value("text");
+        if (o.value("nonfinite").toBool() || !score.isDouble() || !std::isfinite(score.toDouble()) || !words.isString()) return false;
+        best=std::max(best,score.toDouble());
+    }
+    QSet<QString> verified;
+    // Review replies and a bare Start use the cheap single-intent path.
+    // Keep multi-step witness parsing bounded independently of beam size.
+    const int distinctLimit=pendingInput || expected.size()==1 ? 12 : 3;
+    const auto agree=[&](const QString &heard) {
+        if (heard==acceptedText || verified.contains(heard))return true;
+        if (verified.size()>=distinctLimit || heard.size()>256 || heard.trimmed().isEmpty() ||
+            heard.contains(u'\n') || heard.contains(u'\r') || heard.contains(QChar::Null))return false;
+        verified.insert(heard);
+        if (pendingInput) {
+            auto answer=*pendingInput;
+            answer.text=heard;
+            const auto v=decideChoiceAnswer(answer);
+            return v.value("kind").toString()=="program" && v.value("choice").toInt(-1)==expectedChoice;
+        }
+        if (expected.size()==1) {
+            const auto text=ExactDomainSurface(WithoutAudience(heard));
+            if (IsQuestion(text) || IsNarration(text)) return false;
+            if (QString rest; ToSomeoneElse(text,&rest) || Reported(text,&rest))return false;
+            QString problem;
+            const auto intent=parseCommand(text,problem);
+            return intent && intent->action==A::Start && !VerblessReviewed(text,A::Start);
+        }
+        const auto answer=decideTyped(heard);
+        if (answer.value("kind").toString()!="program")return false;
+        // Exact types, selection and order, not same verb or same first
+        // step. Parsing a bounded number of witnesses needs no host edits.
+        return QJsonDocument(answer.value("steps").toArray()).toJson(QJsonDocument::Compact)==
+               QJsonDocument(expected).toJson(QJsonDocument::Compact);
+    };
+    const auto heard=request.value("transcript").toString();
+    if (!heard.isEmpty() && !agree(heard)) return false;
+    for(const auto &row:rows) {
+        const auto o=row.toObject();
+        if (o.value("logprob").toDouble()>=best-3. && !agree(o.value("text").toString())) return false;
+    }
+    return true;
+}
+QJsonObject StartDisagreement(bool restore) {
+    auto r=refuse(QStringLiteral("The readings disagree about starting the search. Nothing ran."),"disagree");
+    if (restore)r.insert("restore_preview",true);
+    return r;
+}
+
 }
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
@@ -1682,7 +1750,11 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
     const QString transcript = request.value(QLatin1String("transcript")).toString();
     const auto grounded=groundCheckpointCue(groundCurrentDevices(request));
     if (request.value(QLatin1String("mode")).toString() == QLatin1String("readings")) {
-        QJsonObject r = enforceQuestion(request,decideReadings(grounded));
+        auto r=decideReadings(grounded);
+        if (r.value("status_hint").toString()=="agree" && r.value("command").toString()=="search.start" &&
+            !StartReadingsAgree(grounded,r.value("chosen_text").toString(),QJsonArray{intentStep(LocalIntent{A::Start})}))
+            r=StartDisagreement(false);
+        r=enforceQuestion(request,r);
         r.insert(QStringLiteral("interface"), 1);
         r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
         if (request.contains(QLatin1String("context_revision")))
@@ -1697,6 +1769,16 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
     QJsonObject r = spokenWithReadings ? decideSpokenFinal(grounded, input)
                   : request.value(QLatin1String("final")).toBool(true) ? DecideLocalVoice(input)
                                                                        : DecideLocalVoicePrefix(transcript);
+    if (input.speech && request.value("final").toBool(true) && r.value("kind").toString()=="program" &&
+        !request.value("alternatives").toArray().isEmpty()) {
+        const auto steps=r.value("steps").toArray();
+        const bool distance=!steps.isEmpty() && steps.first().toObject().value("capability").toString()=="setup.distance_to_finish_v1";
+        if (!distance && HasSearchStart(steps)) {
+            const auto accepted=r.value("text").toString(input.text);
+            if (!StartReadingsAgree(grounded,accepted,steps,input.pending?&input:nullptr,r.value("choice").toInt(-1)))
+                r=StartDisagreement(input.previewStaged);
+        }
+    }
     // "the first one" answers a choice the app offered; with none pending (context.pending_choice) it answers nothing.
     if (r.value(QLatin1String("kind")) == QLatin1String("program") &&
         !request.value(QLatin1String("context")).toObject().value(QLatin1String("pending_choice")).toBool()) {

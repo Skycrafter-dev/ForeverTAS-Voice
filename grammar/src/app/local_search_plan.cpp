@@ -296,14 +296,27 @@ bool ExplicitWitnessConflict(const LocalSearchPlan &selected, const QString &hea
     } else if (checkpoint && *checkpoint!=selected.checkpoint) return true;
 
     static const auto window = AtWordBoundary(WindowStart());
+    static const QRegularExpression differentAnchor(QStringLiteral(
+        R"(\b(?:previous|last|before|after|earlier|later|rewind|back|finish|plus|minus)\b)"));
+    static const QRegularExpression differentStrategyOrTarget(QStringLiteral(
+        R"(\b(?:evolutionary search|genetic (?:search|algorithm)|beam search|random search|tree search|annealing|distance (?:to|remaining|travelled|traveled)|(?:horizontal|lateral|vertical) (?:speed|velocity)|(?:maximum|maximize|top) acceleration|(?:box|point|stunt|pose) target|(?:finish|lap) time|(?:shortest|fastest) time)\b)"));
+    static const QRegularExpression differentScope(QStringLiteral(
+        R"(\b(?:(?:only|just) (?:the |my )?(?:brake|steering|gas|acceleration|accelerate|throttle)(?: inputs?)?|(?:modify|change|edit) (?:the |my )?(?:brake|steering|gas|acceleration|accelerate|throttle) inputs?|(?:the |my )?(?:selected|highlighted|first|second|third|last|disabled) (?:enabled )?(?:pass(?:es)?|modifiers?)|(?:pass(?:es)?|modifiers?) (?:number )?[0-9]+|(?:including|include) (?:the )?disabled (?:ones|passes|modifiers)|(?:enable|disable|skip|ignore) (?:the |all |any )?(?:pass(?:es)?|modifiers?))\b)"));
+    static const QRegularExpression differentCondition(QStringLiteral(
+        R"(\b(?:local (?:y|why|x|z)|(?:x|z) (?:is )?(?:condition|above|below|under|over|at least|at most|less than|greater than)|(?:y|why) (?:condition )?(?:to be |is )?(?:above|below|over|under|higher than|lower than|more than|exactly|equals?))\b|\b(?:x|z) *(?:[<>=]=?)|\b(?:y|why) *(?:<=?|>(?!=)|==?|!=|≤|≠))"));
+    bool foundWindow=false;
     for (auto matches = window.globalMatch(beforeEngine); matches.hasNext();) {
         const auto clause = matches.next();
+        if (!foundWindow && differentAnchor.match(beforeEngine.left(clause.capturedStart())).hasMatch()) return true;
+        foundWindow=true;
         const auto windowText=beforeEngine.mid(clause.capturedEnd());
         const auto range=WindowRange().match(windowText);
         if (!range.hasMatch()) continue;
         if (!WindowEndMatches(range,selected.checkpoint) || WindowEndHasQualifier(windowText.mid(range.capturedEnd()))) return true;
         if (Number(range.captured(1)) && WindowStartMilliseconds(range)!=selected.modificationStartMs) return true;
     }
+    if (differentStrategyOrTarget.match(beforeEngine).hasMatch() || differentScope.match(beforeEngine).hasMatch() ||
+        differentCondition.match(beforeEngine).hasMatch()) return true;
 
     // Keep the entire field up to "start/launch"; "eighty to start" is an
     // observed free-ASR homophone for "eighty two", not a closed "eighty".
@@ -316,8 +329,20 @@ bool ExplicitWitnessConflict(const LocalSearchPlan &selected, const QString &hea
 
     static const QRegularExpression alertIntro(QStringLiteral(R"(\b(?:notify(?: me)?|ping(?: me)?|alert me|tell me)\b)"));
     const auto alert = alertIntro.match(heard, engineEnd);
+    static const QRegularExpression anotherDevice(QStringLiteral(
+        R"(\b(?:network (?:machines|computers|workers)|distributed|cluster|another (?:backend|engine|computer)|(?:cores|workers|threads))\b)"));
+    const auto launchTail=alert.hasMatch()?heard.mid(engineEnd,alert.capturedStart()-engineEnd):heard.mid(engineEnd);
+    if (anotherDevice.match(launchTail).hasMatch()) return true;
     if (!alert.hasMatch()) return false;
     const auto watch = heard.mid(alert.capturedEnd()).trimmed();
+    static const QRegularExpression differentWatchUnit(QStringLiteral(
+        R"(\b(?:percent|percentage|milliseconds?|seconds?|secs?|minutes?|mins?|hours?)\b|%)"));
+    if (differentWatchUnit.match(watch).hasMatch()) return true;
+    static const QRegularExpression absoluteSpeed(QStringLiteral(
+        R"(\b(?:if|when|once) it (?:gets|reaches|hits|finds) (?:a speed of )?(.{1,30}?) (?:kph|kmh)(?= or\b|$))"));
+    for (auto matches=absoluteSpeed.globalMatch(watch); matches.hasNext();) {
+        if (Number(matches.next().captured(1))) return true;
+    }
     // The fallback may tolerate garbling elsewhere, but a closed trigger
     // policy must agree too. A one-shot OR watch cannot represent AND,
     // "whichever comes last", or a deadline *before* a threshold.
@@ -336,7 +361,7 @@ bool ExplicitWitnessConflict(const LocalSearchPlan &selected, const QString &hea
     // "above base" regardless of what leads the trigger (including a
     // bare second OR leg). A malformed number is not agreement or veto.
     static const QRegularExpression gainBeforeBase(QStringLiteral(
-        R"(\b(?:kph|kmh) (?:above|over) (?:the )?base(?:line)?\b)"));
+        R"(\b(?:kph|kmh) (?:above|over|faster than|better than) (?:the )?base(?:line)?\b)"));
     for (auto matches = gainBeforeBase.globalMatch(watch); matches.hasNext();) {
         const auto clause = matches.next();
         if (const auto speed = EdgeNumber(QStringView(watch).left(clause.capturedStart()), false);
