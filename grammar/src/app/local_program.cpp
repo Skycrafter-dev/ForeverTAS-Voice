@@ -495,6 +495,13 @@ QString GroundGeometryWording(const QString &c) {
                value.startsWith("half")?QStringLiteral("0.5"):value;
     };
     if (c.contains(QLatin1String("box"))) {
+        static const auto physical=Rx(R"(^(?:shift (?:the |my )?box (up(?:wards?)?|down(?:wards?)?) by (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?)\s*,? (?:same size|same dimensions)|(?:raise|lower) (?:the |my )?whole box (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?)\s*,? (?:don't|do not) stretch it|(?:the |my )?box is a bit (?:high|low)\s*,? (raise|lower) it by (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?)|make (?:the |my )?box (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?) (higher|lower)|i want (?:the |my )?box (higher|lower) by (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?)\s*,? (?:same size|same dimensions))$)");
+        if (const auto m=physical.match(c);m.hasMatch()) {
+            const auto direction=m.captured(1)+m.captured(4)+m.captured(7)+m.captured(8);
+            const bool lower=direction.startsWith("down") || direction=="lower" || c.startsWith("lower ");
+            return QStringLiteral("move the box ")+(lower?"down ":"up ")+
+                amount(m.captured(2)+m.captured(3)+m.captured(5)+m.captured(6)+m.captured(9))+" m";
+        }
         static const auto addDimension=Rx(R"(^(?:add|subtract) (\d+(?:\.\d+)?|half(?: a)?|a)\s*(?:m|metres?|meters?) (to|from) (?:the |my )?(?:(width|length|height) of (?:the |my )?(?:selected |current )?(?:target )?box|(?:selected |current )?(?:target )?box (width|length|height))$)");
         if (const auto m=addDimension.match(c);m.hasMatch()) {
             const bool add=c.startsWith("add ");
@@ -533,6 +540,17 @@ QString GroundGeometryWording(const QString &c) {
                 return "resize the box to "+m.captured(3)+" by "+m.captured(1);
             }
         }
+    }
+    if (c.contains(QLatin1String("target")) && (c.contains("toward")||c.contains("away")||c.contains("between"))) {
+        static const auto approach=Rx(R"(^(?:pull|bring|move) (?:the |my )?(?:selected |current )?target toward(?:s)? (?:the |my )?car by (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?)$)");
+        static const auto diverge=Rx(R"(^(?:move|push) (?:the |my )?(?:selected |current )?target (?:away from (?:me|(?:my |the )?car) by (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?)|(?:another )?(\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?) away from (?:me|(?:my |the )?car))$)");
+        static const auto apart=Rx(R"(^put (\d+(?:\.\d+)?|a) more\s*(?:m|metres?|meters?) between (?:the |my )?car and (?:the |my )?(?:selected |current )?target$)");
+        if (const auto m=approach.match(c);m.hasMatch())
+            return "move the target closer by "+amount(m.captured(1))+" m";
+        if (const auto m=diverge.match(c);m.hasMatch())
+            return "move the target further by "+amount(m.captured(1)+m.captured(2))+" m";
+        if (const auto m=apart.match(c);m.hasMatch())
+            return "move the target further by "+amount(m.captured(1))+" m";
     }
     if (c.contains(QLatin1String("point"))) {
         static const auto carForward=Rx(R"(^(?:(?:i want|make|drop|put|place|position) (?:a |the |my )?(?:target point|point target|point)(?: that is| to be| back to)?|(?:change|switch) to (?:the )?point\s*,? and (?:put|place) that point) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?) (?:in front of (?:the |my )?car|ahead of (?:the |my )?car|ahead of me|forward from where (?:the |my )?car is|down (?:the |my )?car heading)$)");
@@ -707,7 +725,7 @@ std::optional<std::pair<double,double>> ConversationalWindow(const QString &c) {
         R"(^(?:(?:set|shift|change|adjust|make|put|use|have|limit|want|i want|do) )?)")+object+
         QStringLiteral(R"((?:(?: should| must| needs to)? (?:be|go|run|cover|touch(?:ing)? (?:the )?run|change inputs|modified)| (?:back )?to(?: be(?:ing)?| cover)?| from)? (?:only )?)")+interval+QStringLiteral("$"));
     static const auto byVerb=Rx(QStringLiteral(
-        R"(^(?:it should |i want to )?(?:only )?(?:touch|change|modify|alter) (?:my |the )?inputs? )")+interval+QStringLiteral("$"));
+        R"(^(?:it should |i want to )?(?:only )?(?:touch|change|modify|alter) (?:my |the )?inputs?(?: to be (?:modified|changed))? )")+interval+QStringLiteral("$"));
     static const auto byRange=Rx(QStringLiteral(R"(^(?:use |set )?)")+interval+
         QStringLiteral(R"( (?:(?:as|for|on)(?: the| my)? (?:input changes|input modifications|pass window|passes)|(?:only )?(?:modify|change) (?:my |the )?inputs)$)"));
     QRegularExpressionMatch m;
@@ -738,7 +756,7 @@ QString GroundCoordinateWording(const QString &source) {
     }
     static const QString op=QStringLiteral(R"((at least|at most|greater than or equal to|less than or equal to|greater than|less than|above|below|over|under))");
     static const QString n=QStringLiteral(R"((-?\d+(?:\.\d+)?))");
-    static const auto direct=Rx(QStringLiteral(R"(^(?:(?:the |my )?car (?:must|should|needs to) have |only accept (?:the |my )?car |i (?:want|need) |(?:(?:the|my) )?(?:condition|rule) should be |(?:the |my )?(?=[xyz] cutoff is ))([xyz])(?: coordinate| values of| cutoff is)? )")+op+
+    static const auto direct=Rx(QStringLiteral(R"(^(?:(?:the |my )?car (?:must|should|needs to) have |only accept (?:the |my )?car |i (?:want|need) |(?:add|require|set) (?:a |the )?(?:condition that )?|(?:(?:the|my) )?(?:condition|rule) should be |(?:the |my )?(?=[xyz] cutoff is ))([xyz])(?: coordinate| values of| cutoff is)? )")+op+
                                  " "+n+QStringLiteral(R"((?: for (?:the |my )?car)?$)"));
     static const auto height=Rx(QStringLiteral(R"(^(?:set|change) (?:the |my )?(?:car )?(?:height|coordinate) (?:condition|rule) to )")+
                                 op+QStringLiteral(R"( ([xyz]) )")+n+QStringLiteral("$"));
@@ -781,7 +799,7 @@ std::optional<LocalIntent> ConversationalTarget(const QString &c) {
         if (speed.match(c).hasMatch()) return LocalIntent{LocalAction::SetTarget,QStringLiteral("velocity")};
     }
     static const QString label=QStringLiteral(R"((finish time|velocity|speed))");
-    static const auto frame=Rx(QStringLiteral(R"(^(?:(?:set|put|change|switch) (?:the |my )?(?:search )?target (?:back )?(?:to |on )|(?:the |my )?(?:search )?target (?:should be |must be |is )?|(?:use |i want |switch to )?)")+
+    static const auto frame=Rx(QStringLiteral(R"(^(?:(?:set|put|change|switch) (?:the |my )?(?:search )?target (?:back )?(?:to |on )|(?:the |my )?(?:search )?target (?:should be |must be |is )?|(?:use |i want |switch to )?))")+
         label+QStringLiteral(R"((?: (?:as|for) (?:the |my )?(?:search )?target)?(?: again| instead)?$)"));
     const auto m=frame.match(c);
     // Bare "speed" is a viewer command fragment, not consent to edit a setup.
@@ -1208,6 +1226,18 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
     bool retracted = false;
     auto normalized=language::PrepareSpoken(spoken, true);
+    // A named finish-time objective together with an explicit input edit
+    // interval is one setup, not an instruction to start looking for a run.
+    static const auto wantFinish=Rx(R"(^(?:i want|use) (?:the )?finish time and (.+)$)");
+    if (const auto joined=wantFinish.match(normalized);joined.hasMatch()) {
+        if (const auto interval=ConversationalWindow(joined.captured(1));
+            interval && interval->first>=0 && interval->second>interval->first &&
+            interval->second<=7200. && std::abs(interval->first*100.-std::round(interval->first*100.))<1e-8 &&
+            std::abs(interval->second*100.-std::round(interval->second*100.))<1e-8) {
+            return LocalProgram{{LocalProgramStep{"command",{},LocalIntent{LocalAction::SetTarget,QStringLiteral("finish time")}},
+                LocalProgramStep{"window",{{"from_s",interval->first},{"to_s",interval->second}}, {}}}};
+        }
+    }
     // Bind closely joined geometry clauses, rather than losing a size axis
     // at a comma/AND or treating explicit Point placement as two edits.
     if (normalized.contains(u',') || normalized.contains(QLatin1String(" and ")))

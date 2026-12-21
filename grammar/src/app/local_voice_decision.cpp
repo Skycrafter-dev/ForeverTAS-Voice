@@ -302,7 +302,8 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
     // results already are stays a read (never opens the chooser).
     static const QRegularExpression resultsDestination(QStringLiteral(
         R"(^(?:let me )?(?:pick|choose|select) where (?:my |the |our )?(?:search )?results (?:go|get saved|are saved|should go|should be saved)$)"));
-    if(resultsDestination.match(surface).hasMatch())
+    static const QRegularExpression pickDifferent(R"(^(?:can i (?:choose|pick) (?:another|a different|a new) (?:search )?results? folder|let me (?:select|choose|pick) (?:a new|a different|another) folder for (?:the |my )?(?:search )?results|(?:i want to change|change|ask me) where (?:my |the |our )?(?:next |search )?results (?:are saved|should go)|set a different folder for (?:the |my )?(?:search )?results)$)");
+    if(resultsDestination.match(surface).hasMatch() || pickDifferent.match(surface).hasMatch())
         return LocalIntent{A::ResultsPicker};
     // A complete box setup isn't a single catalog action. Resolve a
     // compound with the ordinary program parser first; do not guess from
@@ -479,6 +480,11 @@ QString ExactDomainSurface(const QString &source) {
         return nav.captured(1)=="right"?QStringLiteral("next tab"):QStringLiteral("previous tab");
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
+    if (t.startsWith(QLatin1String("shift ")) && t.contains(QLatin1String("same "))) {
+        static const QRegularExpression unchangedBox(R"(^shift (?:the |my )?box (up(?:wards?)?|down(?:wards?)?) by (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)\s*,?\s*(?:same size|same dimensions)$)");
+        if (const auto m=unchangedBox.match(t);m.hasMatch())
+            return QStringLiteral("move the box ")+(m.captured(1).startsWith("up")?"up ":"down ")+m.captured(2)+" m";
+    }
     static const QRegularExpression noRestarts(R"(^(?:don't|do not) (?:automatically restart|restart automatically)(?: (?:anymore|from now on|again))?$)");
     static const QRegularExpression noDrawings(R"(^(?:don't|do not) (?:show|display) (?:the |my )?(?:map )?drawings(?: (?:anymore|again))?$)");
     static const QRegularExpression evaluate(R"(^(?:score|evaluate|assess) (?:my|the|our) (?:base|baseline) run(?: again)?$)");
@@ -910,6 +916,8 @@ RequestShape classifyQuestion(const QString &source) {
     static const QRegularExpression tag(QStringLiteral(
         R"((?:(?:,|;)\s*(?:right|correct|yes|no|yeah|true|isn't it|aren't they|is it|are they)\b|(?:^| )(?:(?:is|are|was|were|should|do|does|did|has|have)(?:n't| not) (?:it|they|that|this|we|i)|or not))\s*[?.!]*$)"));
     if(tag.match(t).hasMatch()) return RequestShape::Question;
+    static const QRegularExpression pickFolder(R"(^can i (?:choose|pick) (?:another|a different|a new) (?:search )?results? folder[.!?]?$)");
+    if (pickFolder.match(t).hasMatch()) return RequestShape::Direct;
     if(polite.match(t).hasMatch()) {
         // "Can you tell me whether ...?" is a query; "Can you turn ... on?"
         // is the same instruction as the unpunctuated second-person imperative.

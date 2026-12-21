@@ -2509,7 +2509,105 @@ static std::optional<LocalIntent> ConversationalTimeline(const QString &text, QS
     return {};
 }
 
+static int SpokenPassIndex(QString word) {
+    if (word=="top") return 1;
+    static const QStringList ordinals{"first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"};
+    if (const auto i=ordinals.indexOf(word);i>=0) return static_cast<int>(i)+1;
+    static const QRegularExpression suffix(R"(^([1-9][0-9]?)(?:st|nd|rd|th)$)");
+    if (const auto m=suffix.match(word);m.hasMatch()) word=m.captured(1);
+    bool ok=false;
+    const auto value=SpokenNumber(word).toInt(&ok);
+    return ok && value>=1 && value<=99?value:0;
+}
+
+static std::optional<LocalIntent> ConversationalReadback(const QString &text) {
+    if (text.contains(QLatin1String("result")) && (text.contains(QLatin1String("folder")) ||
+        text.contains(QLatin1String("go")) || text.contains(QLatin1String("saved")))) {
+        static const QRegularExpression folder(R"(^(?:which (?:folder|directory) (?:are (?:the |my )?(?:search )?results (?:going|saved) (?:into|in|to)|is (?:being )?used to save (?:the |my )?(?:search )?results)|(?:what|which) (?:search )?results? (?:folder|directory) is (?:currently )?selected|(?:tell me )?where (?:do (?:the |these |my )?(?:search )?results go(?: by default)?|(?:the |my )?(?:search )?results are going|would (?:this|the|my) run(?:'s)? results? be saved))$)");
+        if (folder.match(text).hasMatch()) return LocalIntent{A::ResultsFolder};
+    }
+    if (text.contains(QLatin1String("pass")) || text.contains(QLatin1String("modifier")) ||
+        (text.contains(QLatin1String("reads")) && text.contains(QLatin1String("channel")))) {
+        static const QRegularExpression chosen(R"(^(?:(?:talk me through|describe(?: (?:the )?(?:effect|settings) of)?|read me (?:the )?settings on|give me (?:the )?details for) (?:the |my )?(?:pass (?:number )?([a-z0-9 -]{1,22})|([a-z0-9 -]{1,22}) pass)|(?:tell me what|what is|what does) (?:the |my )?([a-z0-9 -]{1,22}) pass (?:actually )?(?:doing|changes?|modifies|edits)|which inputs can pass (?:number )?([a-z0-9 -]{1,22}) (?:modify|change|write))$)");
+        if (const auto m=chosen.match(text);m.hasMatch())
+            for (int i=1;i<=4;++i)
+                if (const int index=SpokenPassIndex(m.captured(i));index) return LocalIntent{A::PassDescribe,{},index};
+        static const QRegularExpression all(R"(^(?:which passes are in (?:this|the|my) setup|read back (?:the |my )?(?:current )?passes|what modifiers (?:am i|are we) using)$)");
+        if (all.match(text).hasMatch()) return LocalIntent{A::PassesAll};
+        static const QRegularExpression reading(R"(^(?:which (?:passes|modifiers) (?:actually )?read|what in (?:this|the|my) setup reads) (?:the |my )?(steering|brake|gas|acceleration)(?: inputs?| channel)?$)");
+        if (const auto m=reading.match(text);m.hasMatch()) {
+            const auto channel=m.captured(1);
+            LocalIntent intent{A::PassList,channel};
+            intent.predicate.access=ModifierAccess::Reads;
+            intent.predicate.channel=channel=="steering"?ModifierChannel::Steering:channel=="brake"?ModifierChannel::Brake:
+                                     channel=="gas"?ModifierChannel::Gas:ModifierChannel::Accelerate;
+            return intent;
+        }
+    }
+    if (text.contains(QLatin1String("strategy"))) {
+        static const QRegularExpression strategy(R"(^(?:how(?: is|'s) (?:my|the|this) (?:search )?strategy (?:configured|set up)(?: right now)?|read back (?:my|the) (?:selected |active )?strategy(?:'s)? settings|describe how (?:this|the|my) (?:search )?strategy is set up|what(?: is|'s) configured on (?:the |my )?strategy page)$)");
+        if (strategy.match(text).hasMatch()) return LocalIntent{A::StrategySettings};
+    }
+    if (text.contains(QLatin1String("condition")) || text.contains(QLatin1String("rules"))) {
+        static const QRegularExpression condition(R"(^(?:what rules are filtering (?:the|these|my) attempts|read back (?:the |my )?condition (?:i|we) already have|show me (?:the |my )?active condition(?: rule)?|can i see (?:the |my )?condition without editing it)$)");
+        if (condition.match(text).hasMatch()) return LocalIntent{A::ConditionRead};
+    }
+    return {};
+}
+
+// A handful of phrases explicitly switch *off* one in-app function,
+// rather than retract some action previously asked for. All other
+// negation, conditional scoping and withdrawal still take the old guard.
+static std::optional<LocalIntent> ScopedOffWording(const QString &raw, QString &problem) {
+    if (raw.contains(QLatin1String("brake"),Qt::CaseInsensitive)) {
+        const auto text=language::NormalizeSpoken(raw);
+        static const QRegularExpression brake(R"(^(?:turn off anything that can (?:write to|modify|change) (?:the |my )?brake inputs|leave acceleration alone\s*[,;]\s*(?:switch|turn) off (?:the )?(?:brake (?:changing|writing) passes|passes that (?:change|modify|write) brake(?: inputs?)?)|i (?:don't|do not) want any active pass (?:editing|changing|writing|modifying) (?:the |my )?brakes?)$)");
+        if (brake.match(text).hasMatch())
+            return ParseLegacyIntent(QStringLiteral("disable all passes that modify brake inputs"),problem);
+    }
+    if (raw.contains(QLatin1String("preview"),Qt::CaseInsensitive)) {
+        const auto text=language::NormalizeSpoken(raw);
+        static const QRegularExpression off(R"(^(?:(?:don't|do not) (?:show|display) (?:the |my )?(?:live )?attempt previews?|(?:hide|stop displaying) (?:the |my )?(?:live )?(?:search )?attempt previews?|no more live (?:attempt )?previews\s*[,;]?\s+turn them off)$)");
+        if (off.match(text).hasMatch()) return LocalIntent{A::PreviewAttempts,{},0};
+    }
+    return {};
+}
+
 static std::optional<LocalIntent> ConversationalSearch(const QString &text, QString &problem) {
+    if ((text.contains(QLatin1String("best")) || text.contains(QLatin1String("winn"))) &&
+        (text.contains(QLatin1String("base")) || text.contains(QLatin1String("starting inputs")))) {
+        static const QRegularExpression adopt(R"(^(?:(?:promote|make|use|take|keep) (?:the |this |my |those )?(?:(?:current |search )?winner|winning (?:run|attempt|inputs)|(?:current )?best(?: search)? (?:result|inputs)) (?:as |to |for |in )?(?:the |my )?(?:new )?(?:base(?: run| inputs)?|starting inputs)|replace (?:the |my )?base(?: inputs)? with (?:the |my )?(?:current )?best inputs)$)");
+        if (adopt.match(text).hasMatch()) return LocalIntent{A::KeepBest};
+    }
+    if (text.contains(QLatin1String("condition"))) {
+        static const QRegularExpression clear(R"(^(?:i want (?:the |my )?search to have no conditions|wipe (?:the |my )?(?:current )?condition rules|clear (?:every|all) conditions?|remove (?:the |my )?conditions altogether)$)");
+        if (clear.match(text).hasMatch()) return LocalIntent{A::ConditionClear};
+    }
+    if (text.contains(QLatin1String("preview"))) {
+        static const QRegularExpression live(R"(^(?:show|display|enable) (?:the |my )?live (?:search )?attempt previews?(?: while (?:it searches|the search runs))?$)");
+        if (live.match(text).hasMatch()) return LocalIntent{A::PreviewAttempts,{},1};
+    }
+    if (text.contains(QLatin1String("pass"))) {
+        static const QRegularExpression setOne(R"(^(?:uncheck (?:the |my )?([a-z0-9 -]{1,22}) pass|leave (?:the |my )?pass in (?:the |my )?list\s*,?\s*(?:but )?deactivate (?:pass )?(?:number )?([a-z0-9 -]{1,22})|(?:the |my )?([a-z0-9 -]{1,22}) pass should be disabled)$)");
+        if (const auto m=setOne.match(text);m.hasMatch())
+            for (int i=1;i<=3;++i)
+                if(const auto index=SpokenPassIndex(m.captured(i));index) return LocalIntent{A::PassSetOne,QStringLiteral("off"),index};
+    }
+    if (text.contains(QLatin1String("jump")) || text.contains(QLatin1String("where i was"))) {
+        static const QRegularExpression back(R"(^(?:take me back to (?:my previous jump|where i was)|back to (?:the )?time i was at before i jumped|undo my last jump)$)");
+        if (back.match(text).hasMatch()) return LocalIntent{A::JumpBack};
+    }
+    if (text.contains(QLatin1String("cpu")) && text.contains(QLatin1String("workers"))) {
+        static const QRegularExpression workers(R"(^(?:(?:my |the )?(?:optimized )?cpu should use (.{1,24}?) workers|put (?:my |the )?cpu back to (.{1,24}?) workers|(?:i want |i need )?(?:my |the )?(?:optimized )?cpu search to use (.{1,24}?) workers|i said [a-z0-9 -]{1,24} workers but i mean (.{1,24}?) cpu workers)$)");
+        if (const auto m=workers.match(text);m.hasMatch()) {
+            for(int i=1;i<=4;++i) {
+                if(m.captured(i).isEmpty())continue;
+                bool okay=false;
+                const auto n=SpokenNumber(m.captured(i)).toInt(&okay);
+                if (okay && n>=1 && n<=256) return LocalIntent{A::CpuWorkers,{},n};
+            }
+        }
+    }
     if (text.startsWith(QLatin1String("put ")) && text.contains(QLatin1String("target on "))) {
         static const QRegularExpression target(R"(^(?:put) (?:my |the )?(?:search )?target (?:back )?on (velocity|speed)(?: instead| again)?$)");
         if (target.match(text).hasMatch()) return LocalIntent{A::SetTarget,QStringLiteral("velocity")};
@@ -2531,8 +2629,14 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(raw.size()>256||raw.contains(u'\n')||raw.contains(u'\r')||raw.contains(QChar::Null)||
        raw.contains(QChar::LineSeparator)||raw.contains(QChar::ParagraphSeparator))
         return ParseLegacyIntent(raw,problem);
+    if(auto off=ScopedOffWording(raw,problem)) return off;
     static const QRegularExpression retract(R"(\b(?:do not|don't|never mind|forget (?:it|that)|cancel that|instead of|what if|suppose|what would happen if|do not actually)\b)",QRegularExpression::CaseInsensitiveOption);
     if(retract.match(raw).hasMatch()) {problem=QStringLiteral("Nothing changed.");return {};}
+    // These are only read paths. Resolve an actual question about what
+    // would be displayed before rejecting hypothetical change requests.
+    if(raw.startsWith(QLatin1String("where would "),Qt::CaseInsensitive) &&
+       raw.contains(QLatin1String("result"),Qt::CaseInsensitive))
+        if(auto read=ConversationalReadback(language::NormalizeSpoken(raw))) return read;
     // "leave automatic restarts on", "keep it as it is", "hold on": nothing to change.
     static const QRegularExpression keep(R"(^\W*(?:(?:just\s+)?(?:leave|keep)\b.*\b(?:on|enabled|running|as (?:it|they) (?:is|are)|as is|alone|the same|like (?:that|this|it is))|hold on|hang on|one (?:sec|second|moment))\W*$)",QRegularExpression::CaseInsensitiveOption);
     if(keep.match(raw).hasMatch()) {problem=QStringLiteral("Nothing changed.");return {};}
@@ -2585,6 +2689,7 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(pickFolder.match(spoken).hasMatch()) return ParseLegacyIntent(QStringLiteral("choose the results folder"),problem);
     if(const auto m=saveUnder.match(raw.trimmed().toLower());m.hasMatch() && !m.captured(1).contains(QRegularExpression(QStringLiteral(R"(\b(?:if|unless|but|and|then|except|instead)\b)"))))
         return ParseLegacyIntent(QStringLiteral("save this setup as ")+m.captured(1),problem);
+    if (auto read=ConversationalReadback(spoken)) return read;
     if (auto window=ConversationalPassWindow(spoken,problem)) return window;
     if (auto timeline=ConversationalTimeline(spoken,problem)) return timeline;
     if (auto search=ConversationalSearch(spoken,problem)) return search;
@@ -2763,6 +2868,14 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // Self-corrections inside one command: "rename this tab to practice, no,
     // speed test" -> the repaired words (the later value wins); a retraction
     // ("..., no wait, forget it") repairs to nothing and is refused below.
+    if (raw.contains(QLatin1String("sorry"),Qt::CaseInsensitive) && raw.contains(QLatin1String("pass"),Qt::CaseInsensitive)) {
+        static const QRegularExpression correctedPass(R"(^(?:the |my )?([a-z0-9 -]{1,22}) pass\s*,?\s+sorry\s*,?\s+(?:the |my )?([a-z0-9 -]{1,22}) pass should be disabled$)");
+        if (const auto m=correctedPass.match(language::NormalizeSpoken(raw));m.hasMatch() && SpokenPassIndex(m.captured(1)))
+            if (const auto index=SpokenPassIndex(m.captured(2));index) return LocalIntent{A::PassSetOne,QStringLiteral("off"),index};
+    }
+    if (raw.contains(QLatin1String("but i mean"),Qt::CaseInsensitive) && raw.contains(QLatin1String("cpu"),Qt::CaseInsensitive))
+        if (const auto fixed=ConversationalSearch(language::NormalizeSpoken(raw),problem);
+            fixed && fixed->action==A::CpuWorkers) return fixed;
     static const QRegularExpression correction(R"((?:^|[,;.]\s*|\s)(?:no|i mean|sorry|actually|make that|or rather|rather|wait)\s*[,;]?\s+\S)",QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression openChoice(R"(\bor\b|\?)",QRegularExpression::CaseInsensitiveOption);
     if(correction.match(raw).hasMatch() && !openChoice.match(raw).hasMatch()){
