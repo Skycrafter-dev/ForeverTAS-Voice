@@ -837,10 +837,9 @@ QJsonObject decideReadings(const QJsonObject &request)
 
 // These intents cannot use the ordinary single-action live binder. If all
 // near hypotheses are unavailable there, generic speech falls back to the
-// primary text. Resolve their semantic agreement *before* that fallback,
-// including the playback flag, replay identity and the precise window.
-std::optional<QJsonObject> DecideBoundReplaySpeech(const QJsonObject &request,const LocalVoiceInput &in) {
-    const auto hasShape=[](const QString &t) {
+// primary text. Resolve their semantic agreement *before* that fallback.
+std::optional<QJsonObject> DecideScopedTimingSpeech(const QJsonObject &request,const LocalVoiceInput &in) {
+    const auto replayCue=[](const QString &t) {
         if (t.size()>256) return false;
         static const QRegularExpression marker(R"(\b(?:checkpoint|check point|pick ?up|finish|cp[0-9]*)\b)",
                                                 QRegularExpression::CaseInsensitiveOption);
@@ -848,32 +847,69 @@ std::optional<QJsonObject> DecideBoundReplaySpeech(const QJsonObject &request,co
                                                 QRegularExpression::CaseInsensitiveOption);
         return marker.match(t).hasMatch() && action.match(t).hasMatch();
     };
+    const auto absoluteCue=[](const QString &t) {
+        // Only a named input modification interval. The search horizon,
+        // playback clock and a Box creation are different effects.
+        if (t.size()>180 || t.contains(QLatin1String("box"),Qt::CaseInsensitive)) return false;
+        static const QRegularExpression shape(R"(\b(?:input(?:[ -](?:modification|edit))? (?:window|changes|modifications|time ?frame)|(?:pass(?: modification)?|mutation|modification) (?:window|time ?frame)|(?:change|modify|alter) (?:my |the )?inputs?)\b.*\b(?:from|between|to|through|until|till)\b)",
+                                              QRegularExpression::CaseInsensitiveOption);
+        return shape.match(t).hasMatch();
+    };
+    const auto hasShape=[&](const QString &t) {return replayCue(t)||absoluteCue(t);};
     const auto choices=request.value("alternatives").toArray();
     const bool primaryCue=hasShape(in.text);
     if (!primaryCue && (choices.size()>12 || std::none_of(choices.begin(),choices.end(),[&](const QJsonValue &v){
             return hasShape(v.toObject().value("text").toString());
         }))) return std::nullopt;
 
-    const auto named=[](const QString &text)->QByteArray {
+    const auto meaning=[&](const QString &text)->QString {
         QString problem;
-        const auto parsed=ParseLocalIntent(ExactDomainSurface(text),problem);
-        if (!parsed || (!parsed->openedReplaySeek && !parsed->passWindow &&
-                        parsed->replayFollowup==LocalReplayFollowup::None)) return {};
-        return QJsonDocument(EncodeLocalIntent(*parsed)).toJson(QJsonDocument::Compact);
+        const auto surface=ExactDomainSurface(text);
+        if (replayCue(text)) {
+            const auto intent=ParseLocalIntent(surface,problem);
+            if (intent && (intent->openedReplaySeek || intent->passWindow ||
+                            intent->replayFollowup!=LocalReplayFollowup::None))
+                return QStringLiteral("replay:")+QString::fromUtf8(QJsonDocument(EncodeLocalIntent(*intent)).toJson(QJsonDocument::Compact));
+        }
+        if (!absoluteCue(text)) return {};
+        const auto program=ParseProgramOnce(surface,problem);
+        if (!program || program->steps.empty() || program->steps.size()>2) return {};
+        QJsonObject typed;
+        for (const auto &step:program->steps) {
+            if (step.kind=="window" && !typed.contains("from_ms")) {
+                const auto lo=step.fields.value("from_s"), hi=step.fields.value("to_s");
+                if (!lo.isDouble() || !hi.isDouble()) return {};
+                // Normalize equivalent seconds/milliseconds to verified
+                // native ticks, not floating-point lexical equality.
+                const double a=std::round(lo.toDouble()*1000.), b=std::round(hi.toDouble()*1000.);
+                if (!(a>=0. && a<b && b<=7200000.) ||
+                    std::fmod(a,10.)!=0 || std::fmod(b,10.)!=0) return {};
+                typed.insert("from_ms",int(a));
+                typed.insert("to_ms",int(b));
+            } else if (step.kind=="condition" && !typed.contains("condition")) {
+                const auto condition=step.fields.value("expr").toString();
+                if (condition.isEmpty()) return {};
+                typed.insert("condition",condition);
+            } else return {};
+        }
+        if (!typed.contains("from_ms")) return {};
+        return QStringLiteral("window:")+QString::fromUtf8(QJsonDocument(typed).toJson(QJsonDocument::Compact));
     };
-    const auto primary=primaryCue?named(in.text):QByteArray{};
-    const auto disagree=[&in] {
-        auto r=refuse(QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+    const auto primary=primaryCue?meaning(in.text):QString{};
+    const auto disagree=[&in](const QString &heard) {
+        auto r=refuse(heard.startsWith("window:")
+            ?QStringLiteral("The readings disagree about the input interval or condition. Nothing changed.")
+            :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
         if (in.previewStaged) r.insert("restore_preview",true);
         return r;
     };
-    if (choices.size()>12) return primary.isEmpty()?std::nullopt:std::make_optional(disagree());
+    if (choices.size()>12) return primary.isEmpty()?std::nullopt:std::make_optional(disagree(primary));
     double best=-std::numeric_limits<double>::infinity();
     for (const auto &row:choices) {
         const auto o=row.toObject();
         const auto rank=o.value("logprob");
         if (!rank.isDouble() || !std::isfinite(rank.toDouble()) || !o.value("text").isString())
-            return primary.isEmpty()?std::nullopt:std::make_optional(disagree());
+            return primary.isEmpty()?std::nullopt:std::make_optional(disagree(primary));
         best=std::max(best,rank.toDouble());
     }
     QSet<QString> verified;
@@ -885,9 +921,11 @@ std::optional<QJsonObject> DecideBoundReplaySpeech(const QJsonObject &request,co
         if (text==in.text || verified.contains(text)) continue;
         verified.insert(text);
         if (primary.isEmpty()) {
-            if (hasShape(text) && !named(text).isEmpty()) return disagree();
-        } else if (++different>2 || !hasShape(text) || named(text)!=primary) {
-            return disagree();
+            if (hasShape(text)) {
+                if (const auto heard=meaning(text);!heard.isEmpty()) return disagree(heard);
+            }
+        } else if (++different>2 || !hasShape(text) || meaning(text)!=primary) {
+            return disagree(primary);
         }
     }
     if (!primary.isEmpty()) return decideSpeech(in);
@@ -943,7 +981,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         }
         return decideSpeech(in,&*primary);
     }
-    if (const auto ordered=DecideBoundReplaySpeech(request,in)) return *ordered;
+    if (const auto ordered=DecideScopedTimingSpeech(request,in)) return *ordered;
     // A standalone exact angle predicate isn't an action-catalog row.
     // In-margin alternatives must preserve its typed condition before
     // accepting a final, not fall back to a possibly opposite primary.
