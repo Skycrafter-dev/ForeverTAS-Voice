@@ -76,9 +76,10 @@ std::uint32_t LiteralInitials(const QStringList &alternatives) {
 struct Frame {
     QString id, tmpl;
     QList<QStringList> need;
-    QSet<QString> allowed, forbidden;
+    QSet<QString> allowed, forbidden, needed;
     QString signature;
     QRegularExpression name;
+    bool hasName = false;
 };
 
 struct Item { enum Kind { Concept, SlotRef, Unknown } kind; QString text; int slot = -1; QString surface; QStringList tags; };
@@ -144,7 +145,10 @@ const QList<Frame> &Frames() {
                 for (const auto &group : needSet.split(u' ', Qt::SkipEmptyParts)) {
                     const auto alternatives = group.split(u'|', Qt::SkipEmptyParts);
                     frame.need.append(alternatives);
-                    for (const auto &a : alternatives) frame.allowed.insert(a);
+                    for (const auto &a : alternatives) {
+                        frame.allowed.insert(a);
+                        frame.needed.insert(a);
+                    }
                 }
                 for (const auto &o : QString::fromUtf8(f.opt).split(u' ', Qt::SkipEmptyParts)) {
                     if (o.startsWith(u'!')) frame.forbidden.insert(o.mid(1)); else frame.allowed.insert(o);
@@ -152,7 +156,8 @@ const QList<Frame> &Frames() {
                 frame.signature = QString::fromUtf8(f.signature);
                 if (f.name && *f.name) {
                     frame.name = Rx(QString::fromUtf8(f.name));
-                    Q_ASSERT(frame.name.isValid());
+                    frame.hasName = frame.name.isValid();
+                    Q_ASSERT(frame.hasName);
                 }
                 out.append(frame);
             }
@@ -486,7 +491,7 @@ struct Candidate { const Frame *frame; QString canonical; int specificity; };
 
 std::optional<Candidate> Try(const Frame &f, const QString &prepared, const Parsed &base, const QString &raw) {
     Parsed named;
-    const bool hasName = f.name.isValid() && !f.name.pattern().isEmpty();
+    const bool hasName = f.hasName;
     if (hasName) {
         // Names are words: a path or file pattern is not a name.
         // ("?" only inside a word: at the end it is a question mark.)
@@ -537,14 +542,12 @@ std::optional<Candidate> Try(const Frame &f, const QString &prepared, const Pars
     {
         // Only verbs that never describe a state ("saved", "set", "open" do).
         static const QSet<QString> verbs{"add", "remove", "move", "list", "rename", "copy", "export", "clear"};
-        QSet<QString> needed;
-        for (const auto &group : f.need) for (const auto &a : group) needed.insert(a);
         QList<QStringList> left = f.need;
         for (const auto &item : p.items) {
             if (item.kind != Item::Concept) continue;
             if (left.isEmpty()) {
                 bool needs = false, verb = false;
-                for (const auto &t : item.tags) { needs = needs || needed.contains(t); verb = verb || verbs.contains(t); }
+                for (const auto &t : item.tags) { needs = needs || f.needed.contains(t); verb = verb || verbs.contains(t); }
                 if (verb && !needs) return {};
             }
             for (qsizetype g = left.size() - 1; g >= 0; --g)
@@ -593,14 +596,15 @@ static FrameMatch MatchFramesUncached(const QString &spoken) {
         QRegularExpression::CaseInsensitiveOption);
     if (at > 0) {
         const auto context = spoken.left(at), request = spoken.mid(at + length);
-        const auto contextMatch = MatchFramesOnce(context);
-        if (!risky.match(context).hasMatch() && reasonLike.match(context).hasMatch() && contextMatch.competing.isEmpty() &&
-            request.trimmed().size() >= 3) {
-            const auto tail = MatchFramesOnce(request);
-            // The context may name the same command ("I'm checking the racing
-            // line, so show the trajectory"), never another one.
-            if (!tail.canonical.isEmpty() && (contextMatch.canonical.isEmpty() || contextMatch.canonical == tail.canonical))
-                return tail;
+        if (!risky.match(context).hasMatch() && reasonLike.match(context).hasMatch() && request.trimmed().size() >= 3) {
+            const auto contextMatch = MatchFramesOnce(context);
+            if (contextMatch.competing.isEmpty()) {
+                const auto tail = MatchFramesOnce(request);
+                // The context may name the same command ("I'm checking the racing
+                // line, so show the trajectory"), never another one.
+                if (!tail.canonical.isEmpty() && (contextMatch.canonical.isEmpty() || contextMatch.canonical == tail.canonical))
+                    return tail;
+            }
         }
     }
     // "I lost track of the open work, list tabs", "before I switch maps, export the best inputs as finish run":
@@ -674,9 +678,16 @@ static FrameMatch MatchFramesOnceUncached(const QString &spoken) {
     base.normalized = prepared;
     ExtractSlots(base);
     Tag(base);
+    const bool unknown = std::any_of(base.items.begin(), base.items.end(), [](const Item &item) {
+        return item.kind == Item::Unknown;
+    });
     QList<Candidate> found;
-    for (const auto &f : Frames())
+    for (const auto &f : Frames()) {
+        // Try rejects any unknown token. Only a name-taking frame has
+        // a second tagged view in which the token can legally be a name.
+        if (unknown && !f.hasName) continue;
         if (auto c = Try(f, prepared, base, spoken)) found.append(*c);
+    }
     if (found.isEmpty()) return out;
     int best = 0;
     for (const auto &c : found) best = std::max(best, c.specificity);

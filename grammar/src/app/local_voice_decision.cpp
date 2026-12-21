@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace forevertas::app {
 
@@ -72,21 +73,40 @@ QString closestCommand(const QString &text)
     QString best;
     int bestCommon = 1;
     double bestShare = 0;
-    struct ExampleWords { QString example; QSet<QString> words; };
+    // Build the inverse word-to-example index once. Accumulate overlap
+    // only for words that were spoken; retain the exact catalog order,
+    // thresholds, singularization, and fraction tie-break.
+    struct Examples {
+        QStringList texts;
+        std::vector<int> sizes;
+        QHash<QString,QList<int>> containing;
+    };
     static const auto examples = [&] {
-        QList<ExampleWords> out;
+        Examples out;
         for (const QString &example : LocalExamples(QString(), 100000)) {
             const auto e = words(example);
-            if (!e.isEmpty()) out.append({example, e});
+            if (e.isEmpty()) continue;
+            const auto index=static_cast<int>(out.sizes.size());
+            out.texts.append(example);
+            out.sizes.push_back(static_cast<int>(e.size()));
+            for (const auto &w:e) out.containing[w].append(index);
         }
         return out;
     }();
-    for (const auto &[example, e] : examples) {
-        int common = 0;
-        for (const QString &w : e) common += said.contains(w);
-        const double share = double(common) / double(e.size());
-        if (common > bestCommon || (common == bestCommon && common > 1 && share > bestShare)) {
-            best = example; bestCommon = common; bestShare = share;
+    std::vector<int> overlap(examples.sizes.size(),0);
+    for (const auto &w : said) {
+        const auto found=examples.containing.constFind(w);
+        if (found==examples.containing.cend()) continue;
+        for (const auto index:found.value()) ++overlap[index];
+    }
+    for (std::size_t i=0;i<overlap.size();++i) {
+        const auto common=overlap[i];
+        if (common<bestCommon || common<2) continue;
+        const double share=double(common)/double(examples.sizes[i]);
+        if (common>bestCommon || share>bestShare) {
+            best=examples.texts.at(static_cast<qsizetype>(i));
+            bestCommon=common;
+            bestShare=share;
         }
     }
     return best;
@@ -233,7 +253,8 @@ QString WithoutFrame(const QString &text)
 QString ReadObjectCanonical(const QString &raw)
 {
     QString t = language::NormalizeSpoken(raw).toLower();
-    t.replace(QRegularExpression(QStringLiteral(R"([?!.,;:]+)")), QStringLiteral(" "));
+    static const QRegularExpression punctuation(QStringLiteral(R"([?!.,;:]+)"));
+    t.replace(punctuation, QStringLiteral(" "));
     t = t.simplified();
     if (t.isEmpty() || t.size() > 120) return {};
     static const QSet<QString> frame{
@@ -241,17 +262,17 @@ QString ReadObjectCanonical(const QString &raw)
         "has", "got", "been", "the", "a", "an", "all", "every", "my", "our", "list", "show", "display", "see", "give", "me",
         "tell", "pull", "up", "bring", "can", "could", "would", "please", "let", "us", "check", "of", "any", "currently",
         "right", "now", "so", "far", "in", "here", "available", "existing", "listed", "me", "just", "quickly", "kindly"};
-    struct Object { const char *rx; const char *canonical; };
+    struct Object { QRegularExpression rx; const char *canonical; };
     static const Object objects[] = {
-        {R"(\b(?:all|every|each)\s+(?:the\s+|of\s+the\s+)?pass(?:es)?\b|\bpasses\s+(?:are\s+)?(?:configured\s+)?including\s+disabled(?:\s+ones)?\b)", "list all passes"},
-        {R"(\b(?:tas|tas\s+files?|tases|scripts?)\b)", "list every tas"},
-        {R"(\bsaved\s+results?\b|\bresults?\s+(?:that\s+)?(?:have\s+been\s+|has\s+been\s+|are\s+|were\s+|got\s+)?saved\b)", "list saved results"},
-        {R"(\bbase(?:'s|\s+s)?\s+score\b|\bscore\s+(?:does\s+the\s+base\s+have|of\s+the\s+base)\b)", "show base score"},
-        {R"(\bcurrent\s+best(?:\s+result)?\b|\bbest\s+result(?:\s+(?:we\s+(?:have|ve)\s+got|so\s+far))?\b)", "show current best result"},
-        {R"(\b(?:current\s+)?condition\b)", "show the condition"},
-        {R"(\bsetups\b)", "list setups"},
-        {R"(\btabs\b)", "list tabs"},
-        {R"(\bcheckpoints\b)", "list checkpoints"}};
+        {QRegularExpression(QStringLiteral(R"(\b(?:all|every|each)\s+(?:the\s+|of\s+the\s+)?pass(?:es)?\b|\bpasses\s+(?:are\s+)?(?:configured\s+)?including\s+disabled(?:\s+ones)?\b)")), "list all passes"},
+        {QRegularExpression(QStringLiteral(R"(\b(?:tas|tas\s+files?|tases|scripts?)\b)")), "list every tas"},
+        {QRegularExpression(QStringLiteral(R"(\bsaved\s+results?\b|\bresults?\s+(?:that\s+)?(?:have\s+been\s+|has\s+been\s+|are\s+|were\s+|got\s+)?saved\b)")), "list saved results"},
+        {QRegularExpression(QStringLiteral(R"(\bbase(?:'s|\s+s)?\s+score\b|\bscore\s+(?:does\s+the\s+base\s+have|of\s+the\s+base)\b)")), "show base score"},
+        {QRegularExpression(QStringLiteral(R"(\bcurrent\s+best(?:\s+result)?\b|\bbest\s+result(?:\s+(?:we\s+(?:have|ve)\s+got|so\s+far))?\b)")), "show current best result"},
+        {QRegularExpression(QStringLiteral(R"(\b(?:current\s+)?condition\b)")), "show the condition"},
+        {QRegularExpression(QStringLiteral(R"(\bsetups\b)")), "list setups"},
+        {QRegularExpression(QStringLiteral(R"(\btabs\b)")), "list tabs"},
+        {QRegularExpression(QStringLiteral(R"(\bcheckpoints\b)")), "list checkpoints"}};
     static const QSet<QString> objectWords{"pass", "passes", "configured", "including", "disabled", "ones", "tas", "files",
         "file", "tases", "scripts", "script", "saved", "results", "result", "that", "base", "s", "score", "best", "current",
         "condition", "setups", "tabs", "checkpoints", "each", "ve"};
@@ -262,7 +283,7 @@ QString ReadObjectCanonical(const QString &raw)
     }
     QString found;
     for (const auto &o : objects) {
-        if (QRegularExpression(QString::fromLatin1(o.rx)).match(t).hasMatch()) {
+        if (o.rx.match(t).hasMatch()) {
             if (!found.isEmpty()) return {};  // two things named: not one request
             found = QString::fromLatin1(o.canonical);
         }
@@ -337,21 +358,21 @@ std::optional<LocalIntent> parseCommand(const QString &text, QString &problem)
     // A request to read or view something, framed by who it is for, where, or why: the request alone, only when it
     // reads or shows (a change is never made from a request the module had to cut down).
     if (!intent) {
-        if (const QString bare = WithoutFrame(text); !bare.isEmpty()) {
+        const QString bare = WithoutFrame(text);
+        if (!bare.isEmpty()) {
             QString why;
             if (auto framed = ParseLocalIntent(bare, why)) {
                 const LocalEffect e = LocalActionEffect(framed->action);
                 if (e == LocalEffect::Read || e == LocalEffect::View) { problem.clear(); intent = framed; }
             }
         }
-    }
-    if (!intent) {
-        const QString bare = WithoutFrame(text);
-        if (const QString canonical = ReadObjectCanonical(bare.isEmpty() ? text : bare); !canonical.isEmpty()) {
-            QString why;
-            if (auto read = ParseLocalIntent(canonical, why); read && LocalActionEffect(read->action) == LocalEffect::Read) {
-                problem.clear();
-                intent = read;
+        if (!intent) {
+            if (const QString canonical = ReadObjectCanonical(bare.isEmpty() ? text : bare); !canonical.isEmpty()) {
+                QString why;
+                if (auto read = ParseLocalIntent(canonical, why); read && LocalActionEffect(read->action) == LocalEffect::Read) {
+                    problem.clear();
+                    intent = read;
+                }
             }
         }
     }
