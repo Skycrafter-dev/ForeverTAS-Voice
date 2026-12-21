@@ -26,12 +26,12 @@ def modes(text,want):
 bare="Brute force distance to the finish at eight seconds."
 start="Start basic brute force for distance to the finish at 8 seconds."
 for t,want in [
- (bare,configure(8000)),
- ("Bruteforce distance to finish at 8 seconds",configure(8000)),
- ("Brute force distance to finish at 8.",configure(8000)),
- ("Basic brute force distance to finish at 8050 milliseconds.",configure(8050)),
- ("Bruteforce distance left to the finish as measured at 6.05 s.",configure(6050)),
- ("Brute-force the smallest remaining distance to finish at half a second.",configure(500)),
+ (bare,launched(8000)),
+ ("Bruteforce distance to finish at 8 seconds",launched(8000)),
+ ("Brute force distance to finish at 8.",launched(8000)),
+ ("Basic brute force distance to finish at 8050 milliseconds.",launched(8050)),
+ ("Bruteforce distance left to the finish as measured at 6.05 s.",launched(6050)),
+ ("Brute-force the smallest remaining distance to finish at half a second.",launched(500)),
  ("Set brute force to minimize distance remaining to the finish, measured at 8 seconds.",configure(8000)),
  ("Set the search to brute force to minimize the distance remaining to the finish at eight seconds.",configure(8000)),
  ("Set my strategy to basic bruteforce for distance to the finish at 8120 ms.",configure(8120)),
@@ -66,22 +66,22 @@ for t,want in [
  ]:modes(t,want)
 def beam(a,b,want,rank=-1.5,**kwargs):
  q(a,want,alternatives=[dict(text=a,logprob=-1),dict(text=b,logprob=rank)],**kwargs)
-beam(start,bare,"disagree")
+beam(start,bare,launched(8000))
 beam(start,"Start basic brute force for distance to the finish at 8 seconds?","disagree")
-beam(bare,start,"disagree")
+beam(bare,start,launched(8000))
 beam(start,bare,launched(8000),rank=-6)
-beam(bare,start,configure(8000),rank=-6)
-beam(start,bare,"disagree",preview_staged=True)
-beam(bare,"Bruteforce distance to finish at 8000 ms.",configure(8000))
+beam(bare,start,launched(8000),rank=-6)
+beam(start,bare,"blocked",preview_staged=True)
+beam(bare,"Bruteforce distance to finish at 8000 ms.",launched(8000))
 beam(bare,"Bruteforce distance to finish at 8040 ms.","disagree")
-beam(bare,"Set brute force to minimize distance remaining to the finish, measured at 8 seconds.",configure(8000))
+beam(bare,"Set brute force to minimize distance remaining to the finish, measured at 8 seconds.","disagree")
 beam(start,"Run basic brute force distance to finish at 8000 milliseconds.",launched(8000))
 beam(start,"Please stop the current search.","disagree")
 q(bare,"proposal",native_final=False,confidence=.5)
-q(bare,configure(8000),native_final=False,confidence=.96)
+q(bare,launched(8000),native_final=False,confidence=.96)
 q(bare,"no-search",final=False)
 q(bare,"blocked",preview_staged=True)
-q(bare,configure(8000),alternatives=[dict(text=bare,logprob=-1)]+[
+q(bare,"disagree",alternatives=[dict(text=bare,logprob=-1)]+[
    dict(text=t,logprob=-1.1-i/12) for i,t in enumerate([
      "Bruteforce distance to finish at 8000 ms.",
      "Brute force minimum distance left to finish at eight seconds.",

@@ -675,21 +675,15 @@ QString ExactDomainSurface(const QString &source) {
     if(evaluate.match(t).hasMatch()) return "evaluate the base";
     return source;
 }
-bool distanceLaunchHead(const QString &source) {
-    static const QRegularExpression lead(QStringLiteral(R"(^\s*(?:please\s+)?(?:start|run|launch)\b)"),
-                                        QRegularExpression::CaseInsensitiveOption);
-    return lead.match(source).hasMatch();
-}
-// This host transaction changes the strategy and target, then starts.
-// Require an explicit launch in the conversational forms: "set"/"use"
-// and bare target descriptions must not start a search as a side effect.
+// A closed affirmative “brute force distance to the finish at TIME” is
+// itself a launch verb on every host. Setup verbs and no-start suffixes
+// belong to the separate, capability-gated configuration path below.
 std::optional<QJsonObject> DistanceAtTime(const QString &source) {
-    if(source.size()>185 || source.contains('\n') || source.contains('\r') ||
+    if(source.size()>185 || source.contains('\n') || source.contains('\r') || source.contains(QChar::Null) ||
        !source.contains(QLatin1String("finish"),Qt::CaseInsensitive))return {};
     const auto text=language::NormalizeSpoken(source);
-    // Keep the existing terse command ("bruteforce distance to finish at …").
-    static const QRegularExpression legacy(QStringLiteral(
-        R"(^(?:(?:start|run) (?:basic )?)?(?:bruteforce|brute force) (?:the )?distance to (?:the )?finish at (\d{1,5}(?:\.\d{1,3})?)\s*(s|secs?|seconds?)?$)"));
+    static const QRegularExpression bare(QStringLiteral(
+        R"(^(?:please )?(?:(?:start|run|launch) )?(?:basic )?brute[- ]?force (?:the )?(?:smallest |minimum )?(?:remaining distance|distance(?: remaining| left)?) to (?:the )?finish (?:as )?(?:measured )?at ((?:\d{1,8}(?:\.\d{1,3})?|\.\d{1,3}))\s*(milliseconds?|ms|seconds?|secs?|s)?(?: please)?$)"));
     static const QString strategy=QStringLiteral(R"(basic brute[- ]?force)");
     static const QString distance=QStringLiteral(R"((?:the )?(?:(?:remaining )?distance|distance (?:remaining|left)) to (?:the )?finish)");
     static const QString clock=QStringLiteral(
@@ -703,7 +697,7 @@ std::optional<QJsonObject> DistanceAtTime(const QString &source) {
         R"((?: search)? to get as close to (?:the )?finish as possible)")+clock);
     static const QRegularExpression named(QStringLiteral(
         R"(^(?:start|run|launch) (?:a |the )?finish[- ]distance search (?:using|with) )")+strategy+clock);
-    auto m=legacy.match(text);
+    auto m=bare.match(text);
     if(!m.hasMatch() && text.contains(QLatin1String("basic"))) {
         m=launch.match(text);
         if(!m.hasMatch() && text.contains(QLatin1String(" as close ")))m=closest.match(text);
@@ -1351,9 +1345,6 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
             if (in.previewStaged) r.insert("restore_preview",true);
             return r;
         };
-        const bool setupCanBeSeparate = request.value(kPost052).toObject()
-                                            .value("setup.distance_to_finish_configure_v1").toBool();
-        if (setupCanBeSeparate && !distanceLaunchHead(in.text)) return conflict();
         const auto readings=request.value("alternatives").toArray();
         if (readings.size()>12) return conflict();
         double best=-std::numeric_limits<double>::infinity();
@@ -1364,22 +1355,18 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
             best=std::max(best,score.toDouble());
         }
         QSet<QString> verified;
-        const auto expected=distance->value("steps").toArray().first().toObject().value("args").toObject().value("at_ms").toInt();
+        const auto expected=distance->value("steps");
         for (const auto &row:readings) {
             const auto o=row.toObject();
             if (o.value("logprob").toDouble()<best-3.) continue;
             const auto text=o.value("text").toString();
             if (text==in.text || verified.contains(text)) continue;
-            // A bare distance setup is not agreement with a launch when
-            // the host supports both. Check this in the existing distinct
-            // witness loop rather than compiling the whole setup grammar twice.
-            if (setupCanBeSeparate && (!distanceLaunchHead(text) || writtenQuestion(text))) return conflict();
-            // Do not strip audience/quoted-command signals from witnesses:
-            // a possibly quoted or cancelled action is not agreement.
+            // Bare and explicit launches agree only with the same bound
+            // transaction, not a question, setup-only reading, or quote.
+            if (writtenQuestion(text) || IsQuestion(text)) return conflict();
             const auto other=DistanceAtTime(text);
             if (!other || other->value("kind").toString()!="program" ||
-                other->value("steps").toArray().first().toObject().value("args").toObject().value("at_ms").toInt()!=expected)
-                return conflict();
+                other->value("steps")!=expected) return conflict();
             verified.insert(text);
         }
         return decideSpeech(in);
@@ -2034,23 +2021,23 @@ std::optional<QJsonObject> post052Setup(const QString &source,const QJsonObject 
         static const QString time=QStringLiteral(
             R"( (?:as )?(?:measured )?at ((?:\d{1,8}(?:\.\d{1,3})?|\.\d{1,3}))\s*(milliseconds?|ms|seconds?|secs?|s))");
         static const QString noLaunch=QStringLiteral(
-            R"((?:,? (?:without (?:starting|running|launching)(?: (?:it|(?:the )?search))?|(?:do not|don't) (?:start|run|launch)(?: (?:it|(?:the )?search))?(?: yet)?|(?:leave|keep) (?:the )?search stopped))?$)");
+            R"(,? (?:without (?:starting|running|launching)(?: (?:it|(?:the )?search))?|(?:do not|don't) (?:start|run|launch)(?: (?:it|(?:the )?search))?(?: yet)?|(?:leave|keep) (?:the )?search stopped))");
+        static const auto optionalNoLaunch=QStringLiteral("(?:")+noLaunch+QStringLiteral(")?$");
         static const QRegularExpression target(QStringLiteral(
-            R"(^(?:(?:set|change|switch) (?:the |my |this )?(?:search )?(?:target|objective) to |(?:target|score by|configure|optimi[sz]e for|set up|use) ))")+
-            objective+time+noLaunch);
+            R"(^(?:(?:set|change|switch) (?:the |my |this )?(?:search )?(?:target|objective) to |(?:target|score by|configure|optimi[sz]e for|set up|prepare|use) ))")+
+            objective+time+optionalNoLaunch);
         static const QRegularExpression strategy(QStringLiteral(
-            R"(^(?:(?:configure|use|set|set up|select) (?:the )?|(?:set|change) (?:the |my )?(?:search|strategy|search strategy) to ))")+brute+
-            QStringLiteral(R"((?: search)?(?:,? (?:and aim for|minimizing|to minimi[sz]e|for))? )")+
-            objective+time+noLaunch);
-        // Historically this bare form was an implicit start. Where the app
-        // has a setup-only operation, require an actual start/run/launch for
-        // the search side-effect. Existing explicit launch forms are unchanged.
+            R"(^(?:(?:configure|prepare|use|set|set up|select) (?:the )?|(?:set|change) (?:the |my )?(?:search|strategy|search strategy) to ))")+
+            brute+QStringLiteral(R"((?: search)?(?:,? (?:and aim for|minimizing|to minimi[sz]e|for))? )")+
+            objective+time+optionalNoLaunch);
+        // The bare imperative configures only when a no-start suffix is
+        // present. An older host that lacks this capability must not start.
         static const QString bareTime=QStringLiteral(
             R"( (?:as )?(?:measured )?at ((?:\d{1,8}(?:\.\d{1,3})?|\.\d{1,3}))\s*(milliseconds?|ms|seconds?|secs?|s)?)");
-        static const QRegularExpression bare(QStringLiteral("^")+brute+QStringLiteral(R"( )")+
-            objective+bareTime+noLaunch);
+        static const QRegularExpression bareNoStart(QStringLiteral("^")+brute+QStringLiteral(" ")+
+            objective+bareTime+noLaunch+QStringLiteral("$"));
         auto m=strategy.match(text);
-        if(!m.hasMatch())m=bare.match(text);
+        if(!m.hasMatch())m=bareNoStart.match(text);
         const bool useBasic=m.hasMatch();
         if(!useBasic)m=target.match(text);
         if(m.hasMatch()){
@@ -2133,16 +2120,7 @@ std::optional<QJsonObject> post052Answer(const QJsonObject &request) {
     // Readings-only is the app's proposal path, never a new executable program.
     if(request.value("mode").toString()=="readings")return {};
     auto result=post052Setup(input.text,context,host);
-    if(!result) {
-        if(host.value("setup.distance_to_finish_configure_v1").toBool() &&
-           !distanceLaunchHead(input.text) && input.text.contains(QLatin1String("finish"),Qt::CaseInsensitive) &&
-           input.text.contains(QLatin1String("brute"),Qt::CaseInsensitive)) {
-            const auto legacy=DistanceAtTime(ExactDomainSurface(WithoutAudience(input.text)));
-            if(legacy && legacy->value("kind").toString()=="program")
-                return post052Envelope(clarify(QStringLiteral("Set the finish-distance target, or start a search?")),request);
-        }
-        return {};
-    }
+    if(!result)return {};
     if(input.previewStaged)return post052Envelope(preserveStagedChoice(*result,request),request);
     if(input.speech && result->value("kind").toString()=="program") {
         const auto score=input.confidence;
