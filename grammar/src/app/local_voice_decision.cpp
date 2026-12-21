@@ -658,16 +658,39 @@ QString ExactDomainSurface(const QString &source) {
     if(evaluate.match(t).hasMatch()) return "evaluate the base";
     return source;
 }
-// One complete, domain-specific goal. Do not recover "Vootfalls ..." as
-// an imperative: the actual recognizer must establish the verb.
+// This host transaction changes the strategy and target, then starts.
+// Require an explicit launch in the conversational forms: "set"/"use"
+// and bare target descriptions must not start a search as a side effect.
 std::optional<QJsonObject> DistanceAtTime(const QString &source) {
+    if(source.size()>185 || source.contains('\n') || source.contains('\r') ||
+       !source.contains(QLatin1String("finish"),Qt::CaseInsensitive))return {};
     const auto text=language::NormalizeSpoken(source);
-    if(source.size()>140 || source.contains('\n') || source.contains('\r'))return {};
-    static const QRegularExpression phrase(QStringLiteral(
-        R"(^(?:(?:start|run) (?:basic )?)?(?:bruteforce|brute force) (?:the )?distance to (?:the )?finish at (\d{1,5}(?:\.\d{1,3})?)\s*(?:s|secs?|seconds?)?$)"));
-    const auto m=phrase.match(text);
+    // Keep the existing terse command ("bruteforce distance to finish at …").
+    static const QRegularExpression legacy(QStringLiteral(
+        R"(^(?:(?:start|run) (?:basic )?)?(?:bruteforce|brute force) (?:the )?distance to (?:the )?finish at (\d{1,5}(?:\.\d{1,3})?)\s*(s|secs?|seconds?)?$)"));
+    static const QString strategy=QStringLiteral(R"(basic brute[- ]?force)");
+    static const QString distance=QStringLiteral(R"((?:the )?(?:(?:remaining )?distance|distance (?:remaining|left)) to (?:the )?finish)");
+    static const QString clock=QStringLiteral(
+        R"( (?:as )?(?:measured )?at ((?:\d{1,8}(?:\.\d{1,3})?|\.\d{1,3}))\s*(milliseconds?|ms|seconds?|secs?|s)$)");
+    static const QRegularExpression launch(QStringLiteral(
+        R"(^(?:start|run|launch) (?:(?:the |my )?search (?:with|using) |(?:a |the )?))")
+        +strategy+QStringLiteral(R"((?: search)?(?:,? (?:to minimize|minimizing|for(?: the smallest)?))? )")
+        +distance+clock);
+    static const QRegularExpression closest(QStringLiteral(
+        R"(^(?:start|run|launch) (?:a |the )?)")+strategy+QStringLiteral(
+        R"((?: search)? to get as close to (?:the )?finish as possible)")+clock);
+    static const QRegularExpression named(QStringLiteral(
+        R"(^(?:start|run|launch) (?:a |the )?finish[- ]distance search (?:using|with) )")+strategy+clock);
+    auto m=legacy.match(text);
+    if(!m.hasMatch() && text.contains(QLatin1String("basic"))) {
+        m=launch.match(text);
+        if(!m.hasMatch() && text.contains(QLatin1String(" as close ")))m=closest.match(text);
+        if(!m.hasMatch() && text.contains(QLatin1String("distance search")))m=named.match(text);
+    }
     if(!m.hasMatch())return {};
-    const auto value=m.captured(1).toDouble()*1000.;
+    const auto unit=m.captured(2);
+    const auto scale=unit==QLatin1String("ms") || unit.startsWith(QLatin1String("millisecond"))?1.:1000.;
+    const auto value=m.captured(1).toDouble()*scale;
     const auto at=std::round(value);
     if(at<10 || at>36000000 || std::abs(at-value)>1e-6 || std::fmod(at,10.)!=0)
         return refuse(QStringLiteral("Use a positive time on the race's 10 ms clock."),"invalid");
@@ -776,7 +799,14 @@ QJsonObject decideSpeech(const LocalVoiceInput &in, const LocalSearchPlan *confi
     // a repeated partial left almost every spoken change as a proposal (2 of 252 real clips were "stable").
     (void)pureView;
     const bool accepted = calibrated || in.nativeFinal;
-    if(const auto exact=DistanceAtTime(text))return accepted?*exact:proposal();
+    if(const auto exact=DistanceAtTime(text)) {
+        if (in.previewStaged) {
+            auto r=refuse(QStringLiteral("The staged checkpoint plan changed. Nothing ran."),"blocked");
+            r.insert("restore_preview",true);
+            return r;
+        }
+        return accepted?*exact:proposal();
+    }
     if (intent && IsQuestion(text) && Changes(intent->action)) return asked();
     if (intent && VerblessReviewed(text, intent->action)) return verbless();
     // Standalone windows have their own final, independently checked text route.
@@ -1244,6 +1274,43 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
             } else if (++repairedReadings>3 || !ConfirmLocalSearchSpeech(in.text,witness)) return conflict();
         }
         return decideSpeech(in,&*primary);
+    }
+    // A finish-distance plan bypasses the catalog's single-action binder,
+    // but that is not permission to launch at the primary reading's time.
+    // Compare the entire transaction for each plausible acoustic reading.
+    const auto distance=in.text.contains(QLatin1String("finish"),Qt::CaseInsensitive)?
+        DistanceAtTime(ExactDomainSurface(WithoutAudience(in.text))):std::nullopt;
+    if (distance && distance->value("kind").toString()=="program") {
+        const auto conflict=[&in] {
+            auto r=refuse(QStringLiteral("The readings disagree about the finish-distance search. Nothing ran."),"disagree");
+            if (in.previewStaged) r.insert("restore_preview",true);
+            return r;
+        };
+        const auto readings=request.value("alternatives").toArray();
+        if (readings.size()>12) return conflict();
+        double best=-std::numeric_limits<double>::infinity();
+        for (const auto &row:readings) {
+            const auto o=row.toObject();
+            const auto score=o.value("logprob");
+            if (!score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString()) return conflict();
+            best=std::max(best,score.toDouble());
+        }
+        QSet<QString> verified;
+        const auto expected=distance->value("steps").toArray().first().toObject().value("args").toObject().value("at_ms").toInt();
+        for (const auto &row:readings) {
+            const auto o=row.toObject();
+            if (o.value("logprob").toDouble()<best-3.) continue;
+            const auto text=o.value("text").toString();
+            if (text==in.text || verified.contains(text)) continue;
+            // Do not strip audience/quoted-command signals from witnesses:
+            // a possibly quoted or cancelled action is not agreement.
+            const auto other=DistanceAtTime(text);
+            if (!other || other->value("kind").toString()!="program" ||
+                other->value("steps").toArray().first().toObject().value("args").toObject().value("at_ms").toInt()!=expected)
+                return conflict();
+            verified.insert(text);
+        }
+        return decideSpeech(in);
     }
     if (const auto ordered=DecideScopedSpeech(request,in)) return *ordered;
     // A standalone exact angle predicate isn't an action-catalog row.
