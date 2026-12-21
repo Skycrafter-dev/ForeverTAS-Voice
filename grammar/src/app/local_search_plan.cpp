@@ -23,12 +23,18 @@ QString Normalize(QStringView view) {
         auto digits = integral.captured();
         text.replace(integral.capturedStart(), integral.capturedLength(), digits.remove(u','));
     }
-    text.replace(QRegularExpression(QStringLiteral(R"((?:pick-up|pick up))")), QStringLiteral("pickup"));
-    text.replace(QRegularExpression(QStringLiteral(R"((?:brute-force|brute force))")), QStringLiteral("bruteforce"));
-    text.replace(QRegularExpression(QStringLiteral(R"((?:km\s*/\s*h|kilomet(?:re|er)s per hour))")), QStringLiteral(" kph "));
-    text.replace(QRegularExpression(QStringLiteral(R"((?<=\d)(?=(?:kph|seconds?|secs?|s|ms|meters?|metres?|m)(?:\W|$)))")), QStringLiteral(" "));
-    text.replace(QRegularExpression(QStringLiteral(R"([.,?!;:](?!\d))")), QStringLiteral(" "));
-    text.replace(QRegularExpression(QStringLiteral(R"(\bc p u\b)")), QStringLiteral("cpu"));
+    static const QRegularExpression pickup(QStringLiteral(R"((?:pick-up|pick up))"));
+    static const QRegularExpression bruteForce(QStringLiteral(R"((?:brute-force|brute force))"));
+    static const QRegularExpression speedUnit(QStringLiteral(R"((?:km\s*/\s*h|kilomet(?:re|er)s per hour))"));
+    static const QRegularExpression attachedUnit(QStringLiteral(R"((?<=\d)(?=(?:kph|seconds?|secs?|s|ms|meters?|metres?|m)(?:\W|$)))"));
+    static const QRegularExpression punctuation(QStringLiteral(R"([.,?!;:](?!\d))"));
+    static const QRegularExpression cpu(QStringLiteral(R"(\bc p u\b)"));
+    text.replace(pickup, QStringLiteral("pickup"));
+    text.replace(bruteForce, QStringLiteral("bruteforce"));
+    text.replace(speedUnit, QStringLiteral(" kph "));
+    text.replace(attachedUnit, QStringLiteral(" "));
+    text.replace(punctuation, QStringLiteral(" "));
+    text.replace(cpu, QStringLiteral("cpu"));
     text.replace(u'+', QStringLiteral(" plus "));
     return text.simplified();
 }

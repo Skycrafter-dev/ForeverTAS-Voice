@@ -501,6 +501,18 @@ QString ExactDomainSurface(const QString &source) {
         if (const auto m=comparedTicks.match(t);m.hasMatch() && rightNow.match(source).hasMatch())
             return QStringLiteral("step ")+(m.captured(2)==QLatin1String("earlier")?"backward ":"forward ")+m.captured(1)+" ticks";
     }
+    if (t.startsWith(QLatin1String("fork "))) {
+        // "Looking at" is a complete reference to the current tick here,
+        // not an unfinished command ending on a preposition.
+        static const QRegularExpression forkHere(R"(^fork (?:my|the|this) run from (?:the )?tick i(?:['’]m| am) looking at[.!]?$)",QRegularExpression::CaseInsensitiveOption);
+        if (forkHere.match(source.simplified()).hasMatch()) return QStringLiteral("branch a new tas here");
+    }
+    if (t.endsWith(QLatin1String(" earlier than")) && t.contains(QLatin1String("second"))) {
+        static const QRegularExpression current(R"(\bthan (?:right )?now[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression earlier(R"(^(?:put (?:me|the replay|the playhead)|move (?:me|the replay|the playhead)) ((?:\d{1,4}(?:\.\d{1,3})?|\.\d{1,3})) (seconds?|milliseconds?) earlier than$)");
+        if (const auto m=earlier.match(t);m.hasMatch() && current.match(source).hasMatch())
+            return QStringLiteral("rewind ")+m.captured(1)+u' '+m.captured(2);
+    }
     static const QRegularExpression continuousSearch(R"(^(?:it|(?:my |the )?search) should just keep going without auto ?restarts?$)");
     if (continuousSearch.match(t).hasMatch()) return QStringLiteral("turn off automatic restarts");
     if (t.startsWith(QLatin1String("not see")) && t.contains(QLatin1String("drawings"))) {
@@ -537,6 +549,21 @@ std::optional<QJsonObject> DistanceAtTime(const QString &source) {
         QJsonObject{{"capability","setup.distance_to_finish_v1"},{"args",QJsonObject{{"at_ms",at}}}},
         intentStep(LocalIntent{A::Start})});
 }
+// A long checkpoint/search/watch utterance is an atomic plan, not a
+// pile of standalone commands. Don't exhaust the ordinary program parser
+// trying each possible command/partition before checking the plan grammar.
+// Short marker seeks, input-window edits and replay-open sequences still
+// go through their more precise standalone routing.
+bool ExplicitCheckpointSearchPlan(const QString &text) {
+    if (text.size()<90 || text.size()>750) return false;
+    const auto has=[&text](const char *part){return text.contains(QLatin1String(part),Qt::CaseInsensitive);};
+    return has("checkpoint") && (has("modify") || has("change inputs") || has("modification") ||
+           has("input window") || has("mutations")) &&
+           (has("speed") || has("velocity")) &&
+           (has("start") || has("launch") || has("run ")) &&
+           (has("ping") || has("notify") || has("alert me"));
+}
+
 // The command field (LocalControl::submit, unchanged order).
 QJsonObject decideTyped(const QString &said)
 {
@@ -546,9 +573,15 @@ QJsonObject decideTyped(const QString &said)
     if (QString rest; Reported(text, &rest)) return addressedElsewhere(rest);
     if(const auto exact=DistanceAtTime(text))return *exact;
     if (const auto question = language::ClarifyStructure(text); !question.isEmpty()) return clarify(question);
+    const bool atomicPlan=ExplicitCheckpointSearchPlan(text);
+    if (atomicPlan) {
+        const auto plan=ParseLocalSearchPlan(text);
+        if (plan.plan) return planAnswer(*plan.plan);
+        if (plan.state!=PlanParseState::Other) return refuse(plan.problem,"blocked");
+    }
     QString problem;
     const auto intent = parseCommand(text, problem);
-    if (!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) {
+    if (!atomicPlan && (!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek))) {
         const auto plan = ParseLocalSearchPlan(text);
         if (plan.plan) return planAnswer(*plan.plan);
         if (plan.state != PlanParseState::Other) return refuse(plan.problem, "blocked");
@@ -598,6 +631,16 @@ QJsonObject decideSpeech(const LocalVoiceInput &in, const LocalSearchPlan *confi
         r.insert("restore_preview",true);
         return r;
     }
+    const bool atomicPlan=ExplicitCheckpointSearchPlan(text);
+    if (atomicPlan) {
+        const auto plan=ParseLocalSearchPlan(text);
+        if (in.previewStaged || plan.state!=PlanParseState::Other) {
+            if (plan.plan && (calibrated || (in.nativeFinal && in.stable))) return planAnswer(*plan.plan);
+            auto r=refuse(plan.problem.isEmpty()?kNoPlan:plan.problem,"blocked");
+            r.insert(QStringLiteral("restore_preview"),true);
+            return r;
+        }
+    }
     QString problem;
     const auto intent = parseCommand(text, problem);
     const bool pureView = intent && (LocalActionEffect(intent->action) == LocalEffect::Read ||
@@ -611,8 +654,8 @@ QJsonObject decideSpeech(const LocalVoiceInput &in, const LocalSearchPlan *confi
     if (intent && IsQuestion(text) && Changes(intent->action)) return asked();
     if (intent && VerblessReviewed(text, intent->action)) return verbless();
     // Standalone windows have their own final, independently checked text route.
-    if (in.previewStaged || ((!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) &&
-        text.contains(QLatin1String("checkpoint"), Qt::CaseInsensitive) && text.size() > 45)) {
+    if (!atomicPlan && (in.previewStaged || ((!intent || (intent->action != A::PassWindow && !intent->openedReplaySeek)) &&
+        text.contains(QLatin1String("checkpoint"), Qt::CaseInsensitive) && text.size() > 45))) {
         const auto plan = ParseLocalSearchPlan(text);
         if (in.previewStaged || plan.state != PlanParseState::Other) {
             if (!plan.plan || !(calibrated || (in.nativeFinal && in.stable))) {
@@ -821,7 +864,8 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         return decideSpeech(in,&*primary);
     }
     QJsonObject readings{{"transcript", in.text}, {"alternatives", request.value(QLatin1String("alternatives"))},
-                         {"bindings", request.value(QLatin1String("bindings"))}, {"permit_navigation", true},
+                         {"bindings", request.value(QLatin1String("bindings"))},
+                         {"permit_navigation", !request.value("grounded_checkpoint_cue").toBool()},
                          {"rank_only", false}};
     const QJsonObject r = decideReadings(readings);
     const QString kind = r.value(QLatin1String("kind")).toString();
@@ -929,6 +973,18 @@ QJsonObject DecideLocalVoicePrefix(const QString &partial)
 
 namespace {
 enum class RequestShape { Direct, Question, Tentative };
+// A referential navigation request may start with a question. Only an
+// explicit imperative in the same complete utterance can bind "there".
+QString GroundCheckpointCue(QString text) {
+    if (text.size()>140 || !text.contains(QLatin1String("there"),Qt::CaseInsensitive)) return {};
+    text=text.simplified().toLower();
+    text.replace(QChar(0x2019),u'\'');
+    static const QRegularExpression cue(R"(^(?:where is|where's|when is|when's) (?:the )?(next|previous|last|first|current) (?:checkpoint|check point|cp)(?: time)?(?:\s*[?.,;]\s*| )(?:and |then )?(?:put me there|take me there|go there|jump there)[.!]?$)");
+    if (const auto m=cue.match(text);m.hasMatch())
+        return QStringLiteral("go to the ")+m.captured(1)+" checkpoint";
+    return {};
+}
+
 RequestShape classifyQuestion(const QString &source) {
     auto t=source.toLower().simplified(); t.replace(QChar(0x2019),u'\'');
     if(t.isEmpty() || t.size()>1200) return RequestShape::Direct;
@@ -944,7 +1000,8 @@ RequestShape classifyQuestion(const QString &source) {
         R"((?:(?:,|;)\s*(?:right|correct|yes|no|yeah|true|isn't it|aren't they|is it|are they)\b|(?:^| )(?:(?:is|are|was|were|should|do|does|did|has|have)(?:n't| not) (?:it|they|that|this|we|i)|or not))\s*[?.!]*$)"));
     if(tag.match(t).hasMatch()) return RequestShape::Question;
     static const QRegularExpression pickFolder(R"(^can i (?:choose|pick) (?:another|a different|a new) (?:search )?results? folder[.!?]?$)");
-    if (pickFolder.match(t).hasMatch() || FreshTabRequest(t)) return RequestShape::Direct;
+    if (pickFolder.match(t).hasMatch() || FreshTabRequest(t) || !GroundCheckpointCue(t).isEmpty())
+        return RequestShape::Direct;
     if(polite.match(t).hasMatch()) {
         // "Can you tell me whether ...?" is a query; "Can you turn ... on?"
         // is the same instruction as the unpunctuated second-person imperative.
@@ -973,6 +1030,15 @@ QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
     auto shape=classifyQuestion(text);
     const auto kind=r.value("kind").toString();
     const auto steps=r.value("steps").toArray();
+    if (shape==RequestShape::Question && kind=="program" && steps.size()==1 &&
+        steps.first().toObject().value("capability").toString()=="setup.input_window" &&
+        !text.trimmed().endsWith(u'?')) {
+        // "Do the input changes only from X to Y" is an imperative, not
+        // auxiliary "do". The complete typed interval must already exist;
+        // a question or an extra action does not get this exception.
+        static const QRegularExpression applyWindow(R"(^do (?:the |my )?input (?:changes|modifications) only (?:from|between) [0-9.].{1,100}$)");
+        if (applyWindow.match(language::NormalizeSpoken(text)).hasMatch()) shape=RequestShape::Direct;
+    }
     if (shape==RequestShape::Question && kind=="program" && steps.size()==1 &&
         text.trimmed().startsWith(QLatin1String("can i see "),Qt::CaseInsensitive)) {
         // This pair of fully grounded view requests asks to *show* a
@@ -1068,12 +1134,40 @@ QJsonObject groundCurrentDevices(const QJsonObject &request) {
     }
     return r;
 }
+QJsonObject groundCheckpointCue(const QJsonObject &request) {
+    auto r=request;
+    r.remove("grounded_checkpoint_cue");
+    if (!request.value("final").toBool(true) || request.value("context").toObject().value("pending_choice").toBool())
+        return r;
+    bool grounded=false;
+    const auto primary=GroundCheckpointCue(request.value("transcript").toString());
+    if (!primary.isEmpty()) { r.insert("transcript",primary); grounded=true; }
+    const auto alternatives=request.value("alternatives").toArray();
+    if (!alternatives.isEmpty()) {
+        QJsonArray rows;
+        for (const auto &row:alternatives) {
+            auto item=row.toObject();
+            const auto heard=GroundCheckpointCue(item.value("text").toString());
+            if (!heard.isEmpty()) { item.insert("text",heard); grounded=true; }
+            rows.append(item);
+        }
+        r.insert("alternatives",rows);
+    }
+    // A plausible next vs previous reading belongs on a choice card;
+    // a known playhead doesn't make either ambiguous reference correct.
+    if (grounded) {
+        r.insert("grounded_checkpoint_cue",true);
+        r.insert("permit_navigation",false);
+    }
+    return r;
+}
+
 }
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
     ProgramMemo().clear();
     const QString transcript = request.value(QLatin1String("transcript")).toString();
-    const auto grounded=groundCurrentDevices(request);
+    const auto grounded=groundCheckpointCue(groundCurrentDevices(request));
     if (request.value(QLatin1String("mode")).toString() == QLatin1String("readings")) {
         QJsonObject r = enforceQuestion(request,decideReadings(grounded));
         r.insert(QStringLiteral("interface"), 1);

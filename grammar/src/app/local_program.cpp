@@ -726,10 +726,11 @@ std::optional<std::pair<double,double>> ConversationalWindow(const QString &c) {
         QStringLiteral(R"((?:(?: should| must| needs to)? (?:be|go|run|cover|touch(?:ing)? (?:the )?run|change inputs|modified)| (?:back )?to(?: be(?:ing)?| cover)?| from)? (?:only )?)")+interval+QStringLiteral("$"));
     static const auto byVerb=Rx(QStringLiteral(
         R"(^(?:it should |i want to )?(?:only )?(?:touch|change|modify|alter) (?:my |the )?inputs?(?: to be (?:modified|changed))? )")+interval+QStringLiteral("$"));
+    static const auto changeInterval=Rx(QStringLiteral(R"(^(?:do|allow|apply) (?:the |my )?input (?:changes|modifications) only )")+interval+QStringLiteral("$"));
     static const auto byRange=Rx(QStringLiteral(R"(^(?:use |set )?)")+interval+
         QStringLiteral(R"( (?:(?:as|for|on)(?: the| my)? (?:input changes|input modifications|pass window|passes)|(?:only )?(?:modify|change) (?:my |the )?inputs)$)"));
     QRegularExpressionMatch m;
-    for(const auto &pattern:{bySubject,byVerb,byRange}){m=pattern.match(c);if(m.hasMatch())break;}
+    for(const auto &pattern:{bySubject,byVerb,byRange,changeInterval}){m=pattern.match(c);if(m.hasMatch())break;}
     if(!m.hasMatch())return {};
     const auto separator=m.captured(4),intro=m.captured(1);
     if((intro=="between")!=(separator=="and"))return {};
