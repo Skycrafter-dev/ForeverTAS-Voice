@@ -275,6 +275,12 @@ bool ExplicitWitnessConflict(const LocalSearchPlan &selected, const QString &hea
     const auto alert = alertIntro.match(heard, engineEnd);
     if (!alert.hasMatch()) return false;
     const auto watch = heard.mid(alert.capturedEnd()).trimmed();
+    // The fallback may tolerate garbling elsewhere, but a closed trigger
+    // policy must agree too. A one-shot OR watch cannot represent AND,
+    // "whichever comes last", or a deadline *before* a threshold.
+    static const QRegularExpression incompatibleWatch(QStringLiteral(
+        R"(\b(?:and (?:then )?(?:only )?(?:at|if|when|once|after)|or only (?:at|if|when|once|after)|(?:if|when|once) both|whichever (?:comes|happens) last)\b|^before\b|\b(?:kph|kmh|base|baseline|iterations?|attempts?) (?:speed )?and (?=\d|one\b|two\b|three\b|four\b|five\b|six\b|seven\b|eight\b|nine\b))"));
+    if (incompatibleWatch.match(watch).hasMatch()) return true;
     static const QRegularExpression gain(QStringLiteral(
         R"(\bbase(?:line)? (?:by |plus )?(.{1,30}?) (?:kph|kmh)\b)"));
     for (auto matches = gain.globalMatch(watch); matches.hasNext();) {
@@ -283,13 +289,14 @@ bool ExplicitWitnessConflict(const LocalSearchPlan &selected, const QString &hea
             speed && std::abs(*speed - selected.improvementKph) > 1e-10) return true;
     }
 
-    // A gain before its reference is the same quantity; preserve its
-    // acoustic disagreement check even when another clause was garbled.
+    // Accept a closed quantity just before a speed unit followed by
+    // "above base" regardless of what leads the trigger (including a
+    // bare second OR leg). A malformed number is not agreement or veto.
     static const QRegularExpression gainBeforeBase(QStringLiteral(
-        R"(\b(?:if|when|at) (?:it (?:gets|reaches|finds) )?(.{1,30}?) (?:kph|kmh) (?:above|over) (?:the )?base(?:line)?\b)"));
+        R"(\b(?:kph|kmh) (?:above|over) (?:the )?base(?:line)?\b)"));
     for (auto matches = gainBeforeBase.globalMatch(watch); matches.hasNext();) {
         const auto clause = matches.next();
-        if (const auto speed = Number(clause.captured(1));
+        if (const auto speed = EdgeNumber(QStringView(watch).left(clause.capturedStart()), false);
             speed && std::abs(*speed - selected.improvementKph) > 1e-10) return true;
     }
 
@@ -509,18 +516,40 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
     if (!goalNamedStrategy && !launch.captured().contains(QLatin1String("bruteforce")))
         return Bad(QStringLiteral("Name Basic bruteforce as the strategy. Nothing ran."), PlanParseState::Incomplete);
 
-    static const QString tell=QStringLiteral(R"(^(?:(?:and|then|and then) )?(?:notify(?: me)?(?: with a ping)?|ping(?: me)?|alert me|tell me) (?:if|when|at) (?:it (?:gets|reaches|finds|beats) )?)");
-    static const QString count=QStringLiteral(R"( or (?:after |at |(?:when|once) it (?:reaches|completes) )?(.{1,36}?) (?:iterations?|attempts?)(?: (?:and|then|and then) keep searching after (?:the |that )?ping)?$)");
-    static const QRegularExpression ping(tell+QStringLiteral(
-        R"((?:the )?base(?:line)? (?:by |plus )?(.{1,30}?) (?:kph|kmh)(?: speed)?)")+count);
-    static const QRegularExpression gainFirst(tell+QStringLiteral(
-        R"((.{1,30}?) (?:kph|kmh) (?:above|over) (?:the )?base(?:line)?)")+count);
+    static const QString tell=QStringLiteral(
+        R"(^(?:(?:and|then|and then) )?(?:notify(?: me)?(?: with a ping)?|ping(?: me)?|alert me|tell me) )");
+    static const QString timeCue=QStringLiteral(R"((?:if|when|at|once|as soon as) )");
+    static const QString subject=QStringLiteral(R"((?:it (?:gets|reaches|finds|beats|completes) )?)");
+    static const QString baseline=QStringLiteral(
+        R"((?:(?:the )?base(?:line)? (?:by |plus )?(.{1,30}?) (?:kph|kmh)(?: speed)?))");
+    static const QString beforeBaseline=QStringLiteral(
+        R"((?:(.{1,30}?) (?:kph|kmh) (?:above|over) (?:the )?base(?:line)?))");
+    static const QString tail=QStringLiteral(
+        R"((?: whichever (?:comes|happens) first)?(?: (?:and|then|and then) keep searching after (?:the |that )?ping)?$)");
+    static const QString count=QStringLiteral(
+        R"((?:after |at |(?:when|once) it (?:reaches|completes) )?(.{1,36}?) (?:iterations?|attempts?))");
+    static const QRegularExpression ping(tell+timeCue+subject+baseline+QStringLiteral(" or ")+count+tail);
+    static const QRegularExpression gainFirst(tell+timeCue+subject+beforeBaseline+QStringLiteral(" or ")+count+tail);
+    // Two exact predicates joined by OR. Either order maps to the
+    // host's single watch; changing the syntax never changes the policy.
+    static const QString leadingCount=QStringLiteral(
+        R"((?:after |at |(?:if|when|once) it (?:reaches|completes) )(.{1,36}?) (?:iterations?|attempts?) or )");
+    static const QRegularExpression countFirst(tell+leadingCount+QStringLiteral("(?:")+timeCue+
+        QStringLiteral(")?")+subject+baseline+tail);
+    static const QRegularExpression countBeforeGain(tell+leadingCount+QStringLiteral("(?:")+timeCue+
+        QStringLiteral(")?")+subject+beforeBaseline+tail);
     auto alert = Take(remaining, ping);
     if (!alert.hasMatch()) alert = Take(remaining, gainFirst);
+    bool reverse = false;
+    if (!alert.hasMatch()) {
+        reverse = true;
+        alert = Take(remaining, countFirst);
+        if (!alert.hasMatch()) alert = Take(remaining, countBeforeGain);
+    }
     if (!alert.hasMatch() || !remaining.isEmpty())
         return Bad(QStringLiteral("Give both ping thresholds: gain over base in km/h or completed attempts."),
                    PlanParseState::Incomplete);
-    const auto speed = Number(alert.captured(1)), attempts = Number(alert.captured(2));
+    const auto speed = Number(alert.captured(reverse?2:1)), attempts = Number(alert.captured(reverse?1:2));
     if (!speed || *speed <= 0 || *speed > 500 || !attempts || *attempts < 1 ||
         *attempts > 1000000000 || std::trunc(*attempts) != *attempts)
         return Bad(QStringLiteral("Use a positive speed gain and a positive whole attempt limit."));
