@@ -1230,6 +1230,8 @@ std::optional<QJsonObject> UnsettledPassSpeech(const QJsonObject &request,const 
 // The readings settle the text (agreement, a card of real alternatives, a seek every reading names, or a
 // disagreement); then the final is accepted when the readings agree (policy 1: a native final whose N-best
 // readings within the margin are one command), else it is decided as before. Bind rounds as for "readings".
+QJsonObject GuardWriteAgreement(QJsonObject answer,const QJsonObject &request,const LocalVoiceInput &in);
+
 QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput &in)
 {
     // A long composed plan is not a single 256-character hypothesis.
@@ -1390,18 +1392,18 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         agreed.stable = true;  // the readings are the evidence
         QJsonObject out = decideSpeech(agreed);
         if (agreed.text != in.text) out.insert(QStringLiteral("text"), agreed.text);
-        return out;
+        return GuardWriteAgreement(out,request,in);
     }
     if (status == QLatin1String("navigate")) {
         QJsonObject out = decideTyped(r.value(QLatin1String("chosen_text")).toString());
         out.insert(QStringLiteral("text"), r.value(QLatin1String("chosen_text")));
-        return out;
+        return GuardWriteAgreement(out,request,in);
     }
     if (status == QLatin1String("disagree"))
         return QJsonObject{{"kind", "refuse"}, {"status_hint", "disagree"},
                            {"reason", QStringLiteral("I heard that more than one way: %1 Nothing ran.").arg(r.value(QLatin1String("reason")).toString())}};
-    // No reading is one available command (a compound program, a plan, or not a command): the final as before.
-    return decideSpeech(in);
+    // Unavailable acoustic hypotheses still constrain a write.
+    return GuardWriteAgreement(decideSpeech(in),request,in);
 }
 
 // Words answering a card (choiceResponse): the option they choose, a cancel, or why not. Voice
@@ -1743,6 +1745,119 @@ QJsonObject StartDisagreement(bool restore) {
     return r;
 }
 
+
+bool IsAuditedWrite(const QString &capability) {
+    // Launches have their dedicated agreement, and the condition review
+    // step only stages a card. Never reinterpret a pure read as a write.
+    if (capability=="search.start" || capability==kApplyPlan || capability=="setup.review_condition_v1")return false;
+    if (capability.startsWith(QLatin1String("setup.")))return true;
+    const auto action=VoiceCapabilityAction(capability);
+    if (!action || LocalActionEffect(*action)==LocalEffect::Read)return false;
+    if (LocalActionEffect(*action)!=LocalEffect::View)return true;
+    // Some View actions open/replace a document/tab, change a persistent
+    // preference/layout, or write a local clipboard/export selection.
+    return capability.startsWith(QLatin1String("tabs.")) || capability.startsWith(QLatin1String("replay.")) ||
+        capability.startsWith(QLatin1String("settings.")) || capability.startsWith(QLatin1String("history.")) ||
+        capability.startsWith(QLatin1String("results.")) || capability.startsWith(QLatin1String("setups.")) ||
+        capability==QLatin1String("app.show_panel") || capability==QLatin1String("app.hide_panel") ||
+        capability==QLatin1String("app.hide_all_panels") || capability==QLatin1String("viewer.select_run") ||
+        capability==QLatin1String("analysis.preview_attempts") || capability==QLatin1String("map.drawings_visible");
+}
+
+QJsonObject WriteDisagreement(bool restore) {
+    auto r=refuse(QStringLiteral("The readings disagree about what to change. Nothing changed."),"disagree");
+    if (restore)r.insert("restore_preview",true);
+    return r;
+}
+
+bool WriteReadingsAgree(const QJsonObject &request,const QString &acceptedText,const QJsonArray &expected,
+                        const LocalVoiceInput *pendingInput=nullptr,int expectedChoice=-1) {
+    const auto rows=request.value("alternatives").toArray();
+    if (rows.isEmpty())return true;
+    if (rows.size()>12 || expected.isEmpty())return false;
+    double best=-std::numeric_limits<double>::infinity();
+    for(const auto &row:rows) {
+        const auto o=row.toObject();
+        const auto rank=o.value("logprob");
+        if (o.value("nonfinite").toBool() || !rank.isDouble() || !std::isfinite(rank.toDouble()) ||
+            !o.value("text").isString())return false;
+        best=std::max(best,rank.toDouble());
+    }
+    const auto first=expected.first().toObject();
+    const auto singleAction=expected.size()==1?VoiceCapabilityAction(first.value("capability").toString()):std::nullopt;
+    const auto bindings=request.value("bindings").toArray();
+    const auto boundSignature=[&bindings](const QJsonObject &step) {
+        const auto args=QJsonDocument(step.value("args").toObject()).toJson(QJsonDocument::Compact);
+        for (const auto &row:bindings) {
+            const auto o=row.toObject();
+            if (!o.value("bound").isObject() ||
+                QJsonDocument(o.value("intent").toObject()).toJson(QJsonDocument::Compact)!=args) continue;
+            const auto bound=DecodeLocalIntent(o.value("bound").toObject(),nullptr);
+            if (bound && VoiceCapabilityName(bound->action)==step.value("capability").toString())
+                return QJsonDocument(EncodeLocalIntent(*bound)).toJson(QJsonDocument::Compact);
+        }
+        return QByteArray{};
+    };
+    const auto signature=QJsonDocument(expected).toJson(QJsonDocument::Compact);
+    QSet<QString> verified;
+    const int distinctLimit=pendingInput || singleAction ? 12 : 3;
+    const auto agree=[&](const QString &heard) {
+        if (heard==acceptedText || verified.contains(heard))return true;
+        if (verified.size()>=distinctLimit || heard.size()>256 || heard.trimmed().isEmpty() ||
+            heard.contains(u'\n') || heard.contains(u'\r') || heard.contains(QChar::Null))return false;
+        verified.insert(heard);
+        if (pendingInput) {
+            auto answer=*pendingInput;
+            answer.text=heard;
+            const auto v=decideChoiceAnswer(answer);
+            return v.value("kind").toString()=="program" && v.value("choice").toInt(-1)==expectedChoice;
+        }
+        if (singleAction) {
+            const auto text=ExactDomainSurface(WithoutAudience(heard));
+            if (IsQuestion(text) || IsNarration(text))return false;
+            if (QString rest; ToSomeoneElse(text,&rest) || Reported(text,&rest))return false;
+            QString problem;
+            const auto intent=parseCommand(text,problem);
+            // The retained mic fixture heard a grammatical inflection of
+            // the same Finish Time target. Approve only that whole acoustic
+            // witness; don't turn an unsupported typed command into an alias.
+            if (!intent && *singleAction==A::SetTarget &&
+                first.value("args").toObject().value("argument").toString()=="finish time" &&
+                language::NormalizeSpoken(text)==QLatin1String("change the target to finished time"))return true;
+            if (!intent || intent->action!=*singleAction || VerblessReviewed(text,*singleAction))return false;
+            const auto other=intentStep(*intent);
+            if (QJsonDocument(other).toJson(QJsonDocument::Compact)==
+                QJsonDocument(first).toJson(QJsonDocument::Compact))return true;
+            const auto bound=boundSignature(first);
+            return !bound.isEmpty() && boundSignature(other)==bound;
+        }
+        const auto answer=decideTyped(heard);
+        return answer.value("kind").toString()=="program" &&
+               QJsonDocument(answer.value("steps").toArray()).toJson(QJsonDocument::Compact)==signature;
+    };
+    const auto witness=request.value("transcript").toString();
+    if (!witness.isEmpty() && !agree(witness))return false;
+    for(const auto &row:rows) {
+        const auto o=row.toObject();
+        if (o.value("logprob").toDouble()>=best-3. && !agree(o.value("text").toString()))return false;
+    }
+    return true;
+}
+
+QJsonObject GuardWriteAgreement(QJsonObject answer,const QJsonObject &request,const LocalVoiceInput &in) {
+    if (answer.value("kind").toString()!="program" || request.value("alternatives").toArray().isEmpty())return answer;
+    const auto steps=answer.value("steps").toArray();
+    if (HasSearchStart(steps) || steps.isEmpty() || steps.first().toObject().value("capability").toString()==kApplyPlan)
+        return answer;
+    const bool writes=std::any_of(steps.begin(),steps.end(),[](const QJsonValue &step){
+        return IsAuditedWrite(step.toObject().value("capability").toString());
+    });
+    if (writes && !WriteReadingsAgree(request,answer.value("text").toString(in.text),steps,in.pending?&in:nullptr,
+                                     answer.value("choice").toInt(-1)))
+        return WriteDisagreement(in.previewStaged);
+    return answer;
+}
+
 }
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
@@ -1754,6 +1869,11 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
         if (r.value("status_hint").toString()=="agree" && r.value("command").toString()=="search.start" &&
             !StartReadingsAgree(grounded,r.value("chosen_text").toString(),QJsonArray{intentStep(LocalIntent{A::Start})}))
             r=StartDisagreement(false);
+        if (r.value("status_hint").toString()=="agree" && IsAuditedWrite(r.value("command").toString())) {
+            const auto chosen=r.value("chosen_text").toString();
+            const auto expected=decideTyped(chosen).value("steps").toArray();
+            if (!WriteReadingsAgree(grounded,chosen,expected))r=WriteDisagreement(false);
+        }
         r=enforceQuestion(request,r);
         r.insert(QStringLiteral("interface"), 1);
         r.insert(QStringLiteral("id"), request.value(QLatin1String("id")));
@@ -1779,6 +1899,8 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
                 r=StartDisagreement(input.previewStaged);
         }
     }
+    if (input.speech && input.pending && request.value("final").toBool(true))
+        r=GuardWriteAgreement(r,grounded,input);
     // "the first one" answers a choice the app offered; with none pending (context.pending_choice) it answers nothing.
     if (r.value(QLatin1String("kind")) == QLatin1String("program") &&
         !request.value(QLatin1String("context")).toObject().value(QLatin1String("pending_choice")).toBool()) {
