@@ -20,7 +20,7 @@ f="At the first pickup, how far ahead was the selected History result versus the
 g="Which was ahead at the first checkpoint, the selected History result or the Comparison car?"
 h="Compare the selected history run at the first checkpoint."
 direct=[
-    (a,intent()),(b,intent()),(c,None),(d,None),(e,None),(f,intent()),(g,intent()),(h,intent(0)),
+    (a,intent()),(b,intent()),(c,intent()),(d,None),(e,None),(f,intent()),(g,intent()),(h,intent(0)),
     ("At the first split, compare the highlighted History run with the loaded comparison car.",intent()),
     ("How much time was there between the comparison car and the selected History result at its first split?",intent()),
     ("Which one was faster at the first pickup, the comparison car or the selected History result?",intent()),

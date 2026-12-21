@@ -2158,6 +2158,85 @@ std::optional<QJsonObject> checkpointKeepingBasic(const QJsonObject &request) {
     }
     return post052Envelope(program(QJsonArray{setupStep(cap,args)}),request);
 }
+// The native first-pickup readback requires one ordinary checkpoint
+// slot, rejects multilap courses and binds both actual sampled clocks.
+// Only that runtime-checked route is suitable for the CP1 shorthand.
+// Keep numbered wording separate from ordinals in acoustic agreement.
+bool numberedHistoryComparison(const QString &source) {
+    if(source.size()>175 || !source.contains("history",Qt::CaseInsensitive) ||
+       !source.contains("comparison car",Qt::CaseInsensitive) || IsNarration(source) ||
+       source.contains(u'\n') || source.contains(u'\r') || source.contains(QChar::Null)) return false;
+    QString other;
+    if (ToSomeoneElse(source,&other) || Reported(source,&other)) return false;
+    const auto text=language::NormalizeSpoken(ExactDomainSurface(WithoutAudience(source)));
+    static const QString cpOne=QStringLiteral(R"((?:(?:cp|c p) ?(?:1|one)|checkpoint (?:one|1)))");
+    static const QString picked=QStringLiteral(
+        R"((?:(?:the )?selected |this )(?:completed )?history (?:run|result|preview))");
+    static const QString against=QStringLiteral(
+        R"( (?:with|against|versus) (?:the )?(?:loaded )?comparison car)");
+    static const QRegularExpression leading(QStringLiteral(R"(^(?:please )?at (?:the )?)")+cpOne+
+        QStringLiteral(R"(,? compare )")+picked+against+u'$');
+    static const QRegularExpression trailing(QStringLiteral(R"(^(?:please )?compare )")+picked+against+
+        QStringLiteral(R"( at (?:the )?)")+cpOne+u'$');
+    return leading.match(text).hasMatch() || trailing.match(text).hasMatch();
+}
+std::optional<QJsonObject> numberedHistoryAnswer(const QJsonObject &request) {
+    if (!request.value("final").toBool(true) || request.value("pending").isObject() ||
+        request.value("mode").toString()=="readings" ||
+        !numberedHistoryComparison(request.value("transcript").toString())) return {};
+    const auto input=LocalVoiceInputFromRequest(request);
+    if (input.previewStaged) return post052Envelope(preserveStagedChoice(QJsonObject{},request),request);
+    if (input.speech) {
+        const auto confidence=input.confidence;
+        if (!input.nativeFinal && !(std::isfinite(confidence) && confidence>=.92 && confidence<=1.))
+            return post052Envelope(proposal(),request);
+        if (!verifiedPost052Readings(request.value("alternatives").toArray(),numberedHistoryComparison))
+            return post052Envelope(refuse(QStringLiteral("The readings disagree about which split or runs to compare."),"disagree"),request);
+    }
+    LocalIntent intent{A::CompareFirstPickup,{}};
+    intent.pickupReference=LocalPickupReference::LoadedComparisonCar;
+    return post052Envelope(intentAnswer(intent),request);
+}
+// The observed top-1 spellings are not launch commands by themselves.
+// Recover only with an independent, plausible, fully explicit reading
+// for the exact same atomic Basic-and-Start operation. No synthetic
+// readiness/strategy values and no partial operation on legacy hosts.
+std::optional<QJsonObject> corroboratedBasicSpeech(const QJsonObject &request) {
+    if (!request.value("final").toBool(true) || request.value("pending").isObject() ||
+        request.value("mode").toString()=="readings") return {};
+    const auto text=request.value("transcript").toString();
+    if (!(text.contains("bruteful",Qt::CaseInsensitive) || text.contains("brute-full",Qt::CaseInsensitive) ||
+          text.contains("brute full",Qt::CaseInsensitive) || text.contains("brute fools",Qt::CaseInsensitive))) return {};
+    static const QRegularExpression noisy(QStringLiteral(
+        R"(^(?:please )?(?:start|run|launch) (?:the |a )?(?:bruteful|brute[- ]full|brute fools)(?: search)?(?: now)?$)"));
+    const auto heard=setupText(text);
+    if (!noisy.match(heard).hasMatch()) return {};
+    const auto input=LocalVoiceInputFromRequest(request);
+    if (input.previewStaged) return post052Envelope(preserveStagedChoice(QJsonObject{},request),request);
+    const auto cap=QStringLiteral("setup.basic_start_v1");
+    const auto host=request.value(kPost052).toObject();
+    if (!host.value(cap).toBool()) {
+        return post052Envelope(refuse(QStringLiteral(
+            "Automatic Basic-and-Start needs a newer ForeverTAS. No search started."),"blocked"),request);
+    }
+    const auto question=clarify(QStringLiteral("Did you mean ‘Start Basic brute force’? Say the full command to start."));
+    const bool calibrated=std::isfinite(input.confidence) && input.confidence>=.92 && input.confidence<=1.;
+    if (!input.speech || !(calibrated || (input.nativeFinal && input.stable)))
+        return post052Envelope(question,request);
+    const auto expected=QJsonArray{setupStep(cap),intentStep(LocalIntent{A::Start})};
+    bool explicitMatch=false;
+    const auto context=request.value("context").toObject();
+    const bool all=verifiedPost052Readings(request.value("alternatives").toArray(),[&](const QString &said) {
+        if (said==text || noisy.match(setupText(said)).hasMatch()) return true;
+        const auto candidate=post052Setup(said,context,host);
+        if (!candidate || candidate->value("kind").toString()!="program" ||
+            candidate->value("steps").toArray()!=expected) return false;
+        explicitMatch=true;
+        return true;
+    });
+    if (!all) return post052Envelope(refuse(QStringLiteral("The readings disagree about starting Basic. Nothing ran."),"disagree"),request);
+    return post052Envelope(explicitMatch?program(expected):question,request);
+}
 std::optional<QJsonObject> post052Answer(const QJsonObject &request) {
     if(!request.value("final").toBool(true))return {};
     const auto surface=request.value("transcript").toString();
@@ -2214,6 +2293,8 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
     ProgramMemo().clear();
     if (const auto next=checkpointKeepingBasic(request)) return *next;
+    if (const auto next=numberedHistoryAnswer(request)) return *next;
+    if (const auto next=corroboratedBasicSpeech(request)) return *next;
     if (const auto next=post052Answer(request)) return *next;
     const QString transcript = request.value(QLatin1String("transcript")).toString();
     const auto grounded=groundCheckpointCue(groundCurrentDevices(request));
