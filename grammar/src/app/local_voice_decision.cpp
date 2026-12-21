@@ -155,6 +155,17 @@ std::optional<LocalProgram> rewrittenProgram(const QString &text)
 // A question is not a request to change something: "is pass 3 enabled?", "can I delete pass 3?", "disable pass 3?".
 // Polite requests stay requests ("could you disable pass 3?", "would it be possible to ..."). Read and view answers
 // may still answer a question ("is the search running?").
+// An ASR or keyboard may end a question with a punctuation cluster.
+// Never let the last exclamation point undo the question marker.
+bool writtenQuestion(const QString &source) {
+    const auto text=source.trimmed();
+    for(auto i=text.size();i>0;--i) {
+        const auto c=text.at(i-1);
+        if(c==u'?')return true;
+        if(c!=u'.' && c!=u'!')return false;
+    }
+    return false;
+}
 bool IsQuestion(const QString &text)
 {
     // After the discourse words ("chat,", "right,", "I am not sure what it is called, but"): a question starts with a
@@ -182,7 +193,7 @@ bool IsQuestion(const QString &text)
     if (const auto m = conditionThen.match(t); m.hasMatch() && (wh.match(m.captured(1)).hasMatch() || aux.match(m.captured(1)).hasMatch()))
         return true;
     if (whAsk.match(t).hasMatch()) return true;
-    return wh.match(t).hasMatch() && (t.endsWith(u'?') || !t.contains(u','));
+    return wh.match(t).hasMatch() && (writtenQuestion(t) || !t.contains(u','));
 }
 // A request with no verb ("the optimized cpu simulation", "our speed setup") names a thing; it may show or select it, but
 // a change that needs review is not made from a name alone.
@@ -669,10 +680,6 @@ bool distanceLaunchHead(const QString &source) {
                                         QRegularExpression::CaseInsensitiveOption);
     return lead.match(source).hasMatch();
 }
-bool writtenQuestion(const QString &source) {
-    static const QRegularExpression tail(QStringLiteral(R"(\?[.!?]*\s*$)"));
-    return tail.match(source).hasMatch();
-}
 // This host transaction changes the strategy and target, then starts.
 // Require an explicit launch in the conversational forms: "set"/"use"
 // and bare target descriptions must not start a search as a side effect.
@@ -753,8 +760,10 @@ QJsonObject decideTyped(const QString &said)
     if (!intent) {
         // A compound request: one program, applied all or nothing.
         QString programProblem;
-        if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
-        if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (programProblem.startsWith(QLatin1String("Say if this is a scoring-time rule.")))
+            return IsQuestion(text) ? asked() : refuse(programProblem,"blocked");
+        if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
         // A viewer request in free word order ("play it back at half speed"): the command its value names.
         if (const QString viewer = LocalViewerCanonical(text); !viewer.isEmpty()) {
             QString again;
@@ -839,8 +848,10 @@ QJsonObject decideSpeech(const LocalVoiceInput &in, const LocalSearchPlan *confi
     }
     if (!intent && (calibrated || in.nativeFinal)) {
         QString programProblem;
-        if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
-        if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && text.trimmed().endsWith(u'?') && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
+        if (programProblem.startsWith(QLatin1String("Say if this is a scoring-time rule.")))
+            return IsQuestion(text) ? asked() : refuse(programProblem,"blocked");
+        if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
         // A viewer request in free word order ("play it back at half speed"): the command its value names.
         if (const QString viewer = LocalViewerCanonical(text); !viewer.isEmpty()) {
             QString again;
@@ -1583,10 +1594,10 @@ RequestShape classifyQuestion(const QString &source) {
         return RequestShape::Direct;
     }
     static const QRegularExpression causative(QStringLiteral(R"(^have (?:my|the|our) (?:input )?passes (?:go|run|work|change inputs|cover)\b)"));
-    if(causative.match(t).hasMatch() && !t.endsWith(u'?'))return RequestShape::Direct;
+    if(causative.match(t).hasMatch() && !writtenQuestion(t))return RequestShape::Direct;
     if(query.match(t).hasMatch() || query.match(bare).hasMatch() ||
        indirect.match(t).hasMatch() || IsQuestion(t)) return RequestShape::Question;
-    return t.endsWith(u'?')?RequestShape::Tentative:RequestShape::Direct;
+    return writtenQuestion(t)?RequestShape::Tentative:RequestShape::Direct;
 }
 bool readSteps(const QJsonArray &steps) {
     if(steps.isEmpty())return false;
@@ -1606,7 +1617,7 @@ QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
     const auto steps=r.value("steps").toArray();
     if (shape==RequestShape::Question && kind=="program" && steps.size()==1 &&
         steps.first().toObject().value("capability").toString()=="setup.input_window" &&
-        !text.trimmed().endsWith(u'?')) {
+        !writtenQuestion(text)) {
         // "Do the input changes only from X to Y" is an imperative, not
         // auxiliary "do". The complete typed interval must already exist;
         // a question or an extra action does not get this exception.
@@ -1696,7 +1707,7 @@ QJsonObject groundCurrentDevices(const QJsonObject &request) {
     auto r=request;
     const auto canonical=QStringLiteral("use ")+id+" search";
     const auto ground=[&](const QString &text){
-        return localGpuRequest(text).isEmpty()?text:canonical+(text.trimmed().endsWith(u'?')?"?":"");
+        return localGpuRequest(text).isEmpty()?text:canonical+(writtenQuestion(text)?"?":"");
     };
     r.insert("transcript",ground(request.value("transcript").toString()));
     if(request.contains("alternatives")){

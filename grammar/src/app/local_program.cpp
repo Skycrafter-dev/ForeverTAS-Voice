@@ -1268,6 +1268,30 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
     bool retracted = false;
     auto normalized=language::PrepareSpoken(spoken, true);
+    // A leading physical-state clause qualifies what follows. It is not
+    // an extra AND restriction, and cannot defer an ordinary command to
+    // execute later. Only an explicit scoring-time implication is supported.
+    static const auto conditionalState=Rx(
+        R"(^(?:if|when|whenever|while) (?:the )?(?:car )?(?:is )?(airborne|in the air|off the ground|on the ground|grounded|sliding|drifting|skidding|falling|dropping|free falling)(?: (at scoring|at evaluation(?: time)?|when scoring))?\s*(?:,\s*(?:then )?| then )(.+)$)");
+    if (const auto scoped=conditionalState.match(normalized);scoped.hasMatch()) {
+        const auto scope=QStringLiteral("Say if this is a scoring-time rule. No conditions or actions were applied.");
+        if (scoped.captured(2).isEmpty() || normalized.startsWith(QLatin1String("while "))) {
+            problem=scope; return {};
+        }
+        const auto requirement=scoped.captured(3);
+        static const auto require=Rx(R"(^(?:require|ensure|make sure)(?: that)?\s+)");
+        if (!require.match(requirement).hasMatch()) {problem=scope;return {};}
+        Parsed consequent;
+        const auto guard=Condition(scoped.captured(1), true);
+        if(guard.isEmpty() || !Clause(requirement,consequent) || consequent.steps.size()!=1 ||
+           consequent.steps.front().kind!=QLatin1String("condition")) {problem=scope;return {};}
+        const auto expr=consequent.steps.front().fields.value(QStringLiteral("expr")).toString();
+        if(expr.isEmpty()) {problem=scope;return {};}
+        // A implies B is (not A) OR B. These closed guards already have
+        // exact negated forms in the condition catalog. No temporal/state
+        // history claim or automatic command is implied.
+        return LocalProgram{{LocalProgramStep{"condition",{{"expr","("+guard+") or ("+expr+")"}},{}}}};
+    }
     // A named finish-time objective together with an explicit input edit
     // interval is one setup, not an instruction to start looking for a run.
     static const auto wantFinish=Rx(R"(^(?:i want|use) (?:the )?finish time and (.+)$)");
