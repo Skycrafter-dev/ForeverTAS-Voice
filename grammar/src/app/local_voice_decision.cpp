@@ -1042,6 +1042,13 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
         return t.size()<=175 && t.contains("history",Qt::CaseInsensitive) &&
             t.contains("comparison car",Qt::CaseInsensitive);
     };
+    const auto scoringCue=[](const QString &t) {
+        if(t.size()>390) return false;
+        static const QRegularExpression head(R"(^(?:at scoring|at evaluation|when scoring|if |when |whenever ))",
+                                              QRegularExpression::CaseInsensitiveOption);
+        return (t.contains("at scoring",Qt::CaseInsensitive) || t.contains("at evaluation",Qt::CaseInsensitive) ||
+                t.contains("when scoring",Qt::CaseInsensitive)) && head.match(t).hasMatch();
+    };
     const auto choices=request.value("alternatives").toArray();
     const auto numberedFirst=[](const QString &t) {
         if (t.size()>170 || !t.contains(QLatin1String("pick"),Qt::CaseInsensitive) ||
@@ -1072,7 +1079,7 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
         return move.match(t).hasMatch() && marker.match(t).hasMatch();
     };
     const auto hasShape=[&](const QString &t) {
-        return namedSeekCue(t)||replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t)||historyCue(t)||pickupComparisonCue(t);
+        return namedSeekCue(t)||replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t)||historyCue(t)||pickupComparisonCue(t)||scoringCue(t);
     };
     const bool primaryCue=hasShape(in.text);
     if (!primaryCue && (choices.size()>12 || std::none_of(choices.begin(),choices.end(),[&](const QJsonValue &v){
@@ -1124,6 +1131,13 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             if (intent && intent->action==A::CompareFirstPickup &&
                 intent->pickupReference==LocalPickupReference::LoadedComparisonCar)
                 return QStringLiteral("comparison:first-loaded-history");
+        }
+        if (scoringCue(text) && !writtenQuestion(text) && !IsQuestion(surface) && !IsNarration(surface)) {
+            const auto rule=ParseProgramOnce(surface,problem);
+            if (rule && rule->steps.size()==1 && rule->steps.front().kind=="condition") {
+                const auto expr=rule->steps.front().fields.value("expr").toString();
+                if(!expr.isEmpty()) return QStringLiteral("scoring:")+expr;
+            }
         }
         const bool absolute=absoluteCue(text), posture=postureCue(text);
         if (!absolute && !posture) return {};
@@ -1184,7 +1198,9 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
                             ?QStringLiteral("The readings disagree about what to do with the History result. Nothing changed.")
                             :heard.startsWith("comparison:")
                                 ?QStringLiteral("The readings disagree about which split or runs to compare.")
-                                :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+                                :heard.startsWith("scoring:")
+                                    ?QStringLiteral("The readings disagree about the scoring rule. Nothing changed.")
+                                    :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
         if (in.previewStaged) r.insert("restore_preview",true);
         return r;
     };

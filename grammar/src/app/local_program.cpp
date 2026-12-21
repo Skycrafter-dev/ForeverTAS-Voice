@@ -1236,6 +1236,54 @@ bool Clause(const QString &clause, Parsed &out) {
     return false;
 }
 
+// The native condition language has no general Boolean 'not'. Invert
+// each closed numeric comparison, then apply De Morgan to one connector
+// kind. A bare scope, nested grouping, or mixed AND/OR is never guessed.
+QString ScoringNumericComplement(QString body) {
+    body=body.simplified();
+    body.replace(u'’',u'\'');
+    static const auto world=Rx(R"(^(?:(?:the )?car(?:'s)? )?world ([xyz])(?: (?:coordinate|position))? (.+)$)");
+    if (const auto m=world.match(body);m.hasMatch())
+        body=m.captured(1)+u' '+m.captured(2);
+    static const auto justSpeed=Rx(R"(^(?:(?:the )?car is )((?:above|below|under|over|at least|at most) .+ (?:kph|kmh|km/h|mph))$)");
+    if (const auto m=justSpeed.match(body);m.hasMatch()) body=m.captured(1);
+    static const auto exactAngle=Rx(R"(^(.*\b(?:roll|pitch|yaw)) is exactly (.+)$)");
+    if (const auto m=exactAngle.match(body);m.hasMatch())
+        body=m.captured(1)+QStringLiteral(" equals ")+m.captured(2);
+    const auto expr=Condition(body,false);
+    static const auto closed=Rx(R"(^((?:car\.(?:position\.[xyz]|velocity\.[xyz]|speed|roll|pitch|yaw)|kmh\(car\.speed\)|deg\(car\.(?:roll|pitch|yaw)\))) (>=|<=|!=|=|>|<) (-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)$)");
+    const auto m=closed.match(expr);
+    if (!m.hasMatch()) return {};
+    bool ok=false;
+    const auto value=m.captured(3).toDouble(&ok);
+    if (!ok || !std::isfinite(value) || std::abs(value)>1000000.) return {};
+    return m.captured(1)+u' '+Flip(m.captured(2))+u' '+m.captured(3);
+}
+
+QString ScoringGuardComplement(const QString &guard) {
+    if (const auto atom=ScoringNumericComplement(guard);!atom.isEmpty()) return atom;
+    // Keep comparison phrases such as 'less than or equal to' and
+    // '82 or more' inside their atomic condition during the split.
+    static const auto connector=Rx(R"(\s+(and|or)\s+(?!equal to\b|(?:more|less|higher|lower|above|below|greater|fewer)(?:\s|$)))");
+    int start=0;
+    QString connective;
+    QStringList terms;
+    for (auto it=connector.globalMatch(guard);it.hasNext();) {
+        const auto m=it.next();
+        if (terms.size()>=2 || (!connective.isEmpty() && connective!=m.captured(1))) return {};
+        connective=m.captured(1);
+        const auto term=ScoringNumericComplement(guard.mid(start,m.capturedStart()-start));
+        if (term.isEmpty()) return {};
+        terms << QStringLiteral("(")+term+u')';
+        start=static_cast<int>(m.capturedEnd());
+    }
+    if (terms.isEmpty()) return {};
+    const auto last=ScoringNumericComplement(guard.mid(start));
+    if (last.isEmpty()) return {};
+    terms << QStringLiteral("(")+last+u')';
+    return terms.join(connective=="and"?QStringLiteral(" or "):QStringLiteral(" and "));
+}
+
 int Rank(const QString &kind) {
     if (kind == u"point_place_v1" || kind == u"target_translate_v1" || kind == u"target_resize_v1" || kind == u"target_radial_v1") return 3;
     static const QStringList order{"target", "box_place", "box_size", "window", "condition", "command"};
@@ -1291,6 +1339,36 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         // exact negated forms in the condition catalog. No temporal/state
         // history claim or automatic command is implied.
         return LocalProgram{{LocalProgramStep{"condition",{{"expr","("+guard+") or ("+expr+")"}},{}}}};
+    }
+    // Numeric scoring guards are point-in-time implications only. Do not
+    // fall through to splitting the requirement into unconditional edits
+    // if the clock or any part of the antecedent was not understood.
+    if ((normalized.startsWith("if ") || normalized.startsWith("when ") ||
+         normalized.startsWith("whenever ") || normalized.startsWith("while ") ||
+         normalized.startsWith("at ")) &&
+        (normalized.contains("at scoring") || normalized.contains("at evaluation") ||
+         normalized.contains("when scoring"))) {
+        static const auto prefix=Rx(R"(^(?:at scoring(?: time)?|at evaluation(?: time)?|when scoring)\s*,?\s+(?:if|when|whenever) ([^,;(){}]{1,190}?)(?:\s*,\s*(?:then )?| then )(.+)$)");
+        static const auto suffix=Rx(R"(^(?:if|when|whenever) ([^,;(){}]{1,190}?) (?:at scoring(?: time)?|at evaluation(?: time)?|when scoring)(?:\s*,\s*(?:then )?| then )(.+)$)");
+        static const auto scopedLead=Rx(R"(^(?:(?:at scoring(?: time)?|at evaluation(?: time)?|when scoring)\s*,?\s+)?(?:if|when|whenever|while)\s+)");
+        static const auto require=Rx(R"(^(?:require|ensure|make sure)(?: that)?\s+)");
+        static const auto blockedPunctuation=Rx(R"([;(){}\[\]])");
+        const auto scope=QStringLiteral("Say if this is a scoring-time rule. No conditions or actions were applied.");
+        if (normalized.size()>390) {problem=scope; return {};}
+        auto match=prefix.match(normalized);
+        if (!match.hasMatch()) match=suffix.match(normalized);
+        if (match.hasMatch()) {
+            const auto guard=ScoringGuardComplement(match.captured(1));
+            const auto body=match.captured(2);
+            Parsed consequent;
+            if (guard.isEmpty() || blockedPunctuation.match(body).hasMatch() || !require.match(body).hasMatch() ||
+                !Clause(body,consequent) || consequent.steps.size()!=1 ||
+                consequent.steps.front().kind!="condition") { problem=scope; return {}; }
+            const auto expr=consequent.steps.front().fields.value("expr").toString();
+            if (expr.isEmpty()) { problem=scope; return {}; }
+            return LocalProgram{{LocalProgramStep{"condition",{{"expr","("+guard+") or ("+expr+")"}},{}}}};
+        }
+        if (scopedLead.match(normalized).hasMatch()) {problem=scope; return {};}
     }
     // A named finish-time objective together with an explicit input edit
     // interval is one setup, not an instruction to start looking for a run.
