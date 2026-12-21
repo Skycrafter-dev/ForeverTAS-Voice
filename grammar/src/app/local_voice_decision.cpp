@@ -501,6 +501,35 @@ QString RelativeReplaySurface(const QString &source,const QString &normalized) {
     return QStringLiteral("go to +")+QString::number(static_cast<int>(ms))+"ms";
 }
 
+// The host's History setup route copies saved search settings into
+// this tab. The selected row is pinned in the host, not named by
+// this module. It never replaces the base input script.
+QString SelectedHistorySetupSurface(const QString &t) {
+    if (t.size()>145 || !(t.contains("selected") || t.contains("highlighted")) ||
+        !(t.contains("settings") || t.contains("setup"))) return {};
+    QString text=t;
+    static const QRegularExpression preserveBase(
+        R"((?:(?:,? (?:and|but))? (?:leave|keep) (?:the |my )?base (?:inputs|input script) (?:unchanged|as is|as they are)| without (?:changing|replacing) (?:the |my )?base (?:inputs|input script))$)");
+    // Only the explicit promise already made by applyShareSettings.
+    // "Keep the passes" is *not* this promise and is never stripped.
+    text.remove(preserveBase);
+    static const QString selection=QStringLiteral(
+        R"((?:(?:the|my|this) )?(?:(?:currently )?selected|highlighted) (?:(?:saved|history|search) )?(?:result|history row|saved run|history run))");
+    static const QRegularExpression match(QStringLiteral(
+        R"(^(?:make (?:my|the|this) (?:search )?setup (?:match|like)|(?:match|align) (?:my|the|this) (?:search )?setup (?:to|with)) )")+selection+u'$');
+    static const QRegularExpression applyPossessive(QStringLiteral(
+        R"(^(?:use|restore|reuse|reapply|load) )")+selection+
+        QStringLiteral(R"((?:'s)? (?:search )?(?:settings|setup)(?: again| (?:as|for) (?:my|the|this) (?:(?:current|search) )?setup)?$)"));
+    static const QRegularExpression applyFrom(QStringLiteral(
+        R"(^(?:restore|reapply|reuse|bring back|apply|load|use) (?:the )?(?:search )?(?:settings|setup) (?:from|of) )")+selection+u'$');
+    if (match.match(text).hasMatch() || applyFrom.match(text).hasMatch() || applyPossessive.match(text).hasMatch())
+        return QStringLiteral("use the setup of the selected history result");
+    static const QRegularExpression asSetup(QStringLiteral(R"(^(?:set|apply) )")+selection+
+        QStringLiteral(R"((?:'s)? (?:search )?settings as (?:my|the) (?:current |search )?setup$)"));
+    if (asSetup.match(text).hasMatch()) return QStringLiteral("use the setup of the selected history result");
+    return {};
+}
+
 QString ExactDomainSurface(const QString &source) {
     static const QRegularExpression tabDirection(QStringLiteral(R"(^(?:go )?(?:1|one) tab to the (left|right)[.!]?$)"));
     if(const auto nav=tabDirection.match(source.trimmed().toLower());nav.hasMatch())
@@ -510,6 +539,7 @@ QString ExactDomainSurface(const QString &source) {
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
     if (const auto relative=RelativeReplaySurface(source,t);!relative.isEmpty()) return relative;
+    if (const auto history=SelectedHistorySetupSurface(t);!history.isEmpty()) return history;
     if (t==QLatin1String("use a stationary highlight instead of the moving cursor"))
         return QStringLiteral("use still highlights");
     static const QRegularExpression seeReplay(R"(^(?:let['’]s|let us) see it run[.!]?$)",QRegularExpression::CaseInsensitiveOption);
@@ -898,8 +928,14 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             R"(\b(?:rewind|earlier than|later than|go back|jump back)\b|\b(?:go|jump|skip|seek)(?: to)? [+-][0-9.])",QRegularExpression::CaseInsensitiveOption);
         return cue.match(t).hasMatch();
     };
+    const auto historyCue=[](const QString &t) {
+        if (t.size()>145 || !(t.contains("settings",Qt::CaseInsensitive) || t.contains("setup",Qt::CaseInsensitive))) return false;
+        static const QRegularExpression selection(
+            R"(\b(?:selected|highlighted) (?:[a-z]+ ){0,2}(?:result|row|run)\b)",QRegularExpression::CaseInsensitiveOption);
+        return selection.match(t).hasMatch();
+    };
     const auto hasShape=[&](const QString &t) {
-        return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t);
+        return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t)||historyCue(t);
     };
     const auto choices=request.value("alternatives").toArray();
     const bool primaryCue=hasShape(in.text);
@@ -936,6 +972,10 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
                         return QStringLiteral("relative-seek:")+m.captured(1)+QString::number(static_cast<int>(ms));
                 }
             }
+        }
+        if (historyCue(text) && !IsQuestion(surface) && !IsNarration(surface)) {
+            const auto intent=parseCommand(surface,problem);
+            if (intent && intent->action==A::UseHistorySetup) return QStringLiteral("history:use-setup");
         }
         const bool absolute=absoluteCue(text), posture=postureCue(text);
         if (!absolute && !posture) return {};
@@ -990,7 +1030,9 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
                     ?QStringLiteral("The readings disagree about when to restart. Nothing changed.")
                     :heard.startsWith("relative-")
                         ?QStringLiteral("The readings disagree about how far to move the replay. Nothing changed.")
-                        :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+                        :heard.startsWith("history:")
+                            ?QStringLiteral("The readings disagree about what to do with the History result. Nothing changed.")
+                            :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
         if (in.previewStaged) r.insert("restore_preview",true);
         return r;
     };
