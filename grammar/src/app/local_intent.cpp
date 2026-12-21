@@ -2561,7 +2561,12 @@ static std::optional<LocalIntent> ConversationalReadback(const QString &text) {
 static std::optional<LocalIntent> ScopedOffWording(const QString &raw, QString &problem) {
     if (raw.contains(QLatin1String("brake"),Qt::CaseInsensitive)) {
         const auto text=language::NormalizeSpoken(raw);
-        static const QRegularExpression brake(R"(^(?:turn off anything that can (?:write to|modify|change) (?:the |my )?brake inputs|leave acceleration alone\s*[,;]\s*(?:switch|turn) off (?:the )?(?:brake (?:changing|writing) passes|passes that (?:change|modify|write) brake(?: inputs?)?)|i (?:don't|do not) want any active pass (?:editing|changing|writing|modifying) (?:the |my )?brakes?)$)");
+        static const QRegularExpression preserveAcceleration(R"(^leave acceleration alone\s*[,;]\s*(?:switch|turn) off (?:the )?(?:brake (?:changing|writing) passes|passes that (?:change|modify|write) brake(?: inputs?)?)$)");
+        if (preserveAcceleration.match(text).hasMatch()) {
+            problem=QStringLiteral("A pass can change both brake and acceleration. I can't preserve acceleration while disabling its brake changes. Nothing changed.");
+            return {};
+        }
+        static const QRegularExpression brake(R"(^(?:turn off anything that can (?:write to|modify|change) (?:the |my )?brake inputs|i (?:don't|do not) want any active pass (?:editing|changing|writing|modifying) (?:the |my )?brakes?)$)");
         if (brake.match(text).hasMatch())
             return ParseLegacyIntent(QStringLiteral("disable all passes that modify brake inputs"),problem);
     }
@@ -2629,7 +2634,9 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(raw.size()>256||raw.contains(u'\n')||raw.contains(u'\r')||raw.contains(QChar::Null)||
        raw.contains(QChar::LineSeparator)||raw.contains(QChar::ParagraphSeparator))
         return ParseLegacyIntent(raw,problem);
-    if(auto off=ScopedOffWording(raw,problem)) return off;
+    QString offProblem;
+    if(auto off=ScopedOffWording(raw,offProblem)) return off;
+    if(!offProblem.isEmpty()) { problem=offProblem; return {}; }
     static const QRegularExpression retract(R"(\b(?:do not|don't|never mind|forget (?:it|that)|cancel that|instead of|what if|suppose|what would happen if|do not actually)\b)",QRegularExpression::CaseInsensitiveOption);
     if(retract.match(raw).hasMatch()) {problem=QStringLiteral("Nothing changed.");return {};}
     // These are only read paths. Resolve an actual question about what

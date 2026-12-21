@@ -40,7 +40,7 @@ case("Which passes actually read my steering?","passes.list",argument="steering"
 case("What in this setup reads the steering channel?","passes.list",argument="steering",predicate=[0,0])
 case("Turn off anything that can write to my brake inputs.","passes.disable",argument="brake",predicate=[2,1])
 case("I don’t want any active pass editing the brakes.","passes.disable",argument="brake",predicate=[2,1])
-case("Leave acceleration alone; switch off the brake-changing passes.","passes.disable",argument="brake",predicate=[2,1])
+case("Leave acceleration alone; switch off the brake-changing passes.")
 case("Uncheck my second pass.","passes.set_one",argument="off",integer=2)
 case("Leave the pass in the list, but deactivate number two.","passes.set_one",argument="off",integer=2)
 case("The second pass, sorry, the third pass should be disabled.","passes.set_one",argument="off",integer=3)
