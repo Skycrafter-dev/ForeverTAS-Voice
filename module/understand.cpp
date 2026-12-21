@@ -61,7 +61,8 @@ std::string Understand(const std::string &request) {
     q.remove(QStringLiteral("_fv_advertised_post052"));
     QJsonObject post052;
     for (const auto &name : {QStringLiteral("setup.gpu_basic_v1"), QStringLiteral("setup.basic_start_v1"),
-                            QStringLiteral("setup.distance_to_finish_configure_v1")}) {
+                            QStringLiteral("setup.distance_to_finish_configure_v1"),
+                            QStringLiteral("search.apply_plan_if_basic_v1")}) {
         if (Capabilities().contains(name)) post052.insert(name, true);
     }
     for (const auto &name : {QStringLiteral("local_gpu_setter_v1"), QStringLiteral("choice_reply_readings_v1")}) {

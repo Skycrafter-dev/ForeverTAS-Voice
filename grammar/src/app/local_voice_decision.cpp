@@ -2087,6 +2087,77 @@ QJsonObject post052Envelope(QJsonObject answer,const QJsonObject &request) {
     }
     return answer;
 }
+// An omitted strategy is not permission to change strategies. Legacy
+// hosts need a restated plan; the new capability binds and checks Basic
+// in the live controller, not in an untrusted request-context flag.
+std::optional<QJsonObject> checkpointKeepingBasic(const QJsonObject &request) {
+    if (!request.value("final").toBool(true) || request.value("pending").isObject() ||
+        request.value("mode").toString()=="readings") return {};
+    const auto requestText=request.value("transcript").toString();
+    if (requestText.size()<70 || requestText.size()>620 ||
+        !(requestText.contains("checkpoint",Qt::CaseInsensitive) ||
+          requestText.contains("check point",Qt::CaseInsensitive)) ||
+        !requestText.contains("speed",Qt::CaseInsensitive) ||
+        !(requestText.contains("inputs from",Qt::CaseInsensitive) ||
+          requestText.contains("window from",Qt::CaseInsensitive) ||
+          requestText.contains("modifications from",Qt::CaseInsensitive) ||
+          requestText.contains("mutations from",Qt::CaseInsensitive) ||
+          requestText.contains("inputs between",Qt::CaseInsensitive)) ||
+        !(requestText.contains(" ping ",Qt::CaseInsensitive) ||
+          requestText.contains(" notify ",Qt::CaseInsensitive) ||
+          requestText.contains(" tell me ",Qt::CaseInsensitive) ||
+          requestText.contains(" alert me ",Qt::CaseInsensitive)) ||
+        requestText.contains("brute",Qt::CaseInsensitive)) return {};
+    const auto parse=[](const QString &said) {
+        if (said.size()>620 || said.contains(u'\n') || said.contains(u'\r') ||
+            said.contains(QChar::Null) || setupQuestion(said) || IsNarration(said)) return PlanParseResult{};
+        const auto text=ExactDomainSurface(WithoutAudience(said));
+        QString other;
+        if (ToSomeoneElse(text,&other) || Reported(text,&other)) return PlanParseResult{};
+        return ParseLocalSearchPlan(text,true);
+    };
+    const auto parsed=parse(requestText);
+    if (parsed.state==PlanParseState::Other) return {};
+    const auto input=LocalVoiceInputFromRequest(request);
+    if (!parsed.plan) {
+        // This is a recognized compound checkpoint command. Do not retry
+        // its fragments as unrelated commands (or do the expensive generic
+        // repair pass) after the complete transaction failed validation.
+        auto r=refuse(parsed.problem,"blocked");
+        if (input.speech || input.previewStaged) r.insert("restore_preview",true);
+        return post052Envelope(r,request);
+    }
+    if (!parsed.strategyMissing) return {};
+    const auto cap=QStringLiteral("search.apply_plan_if_basic_v1");
+    if (!request.value(kPost052).toObject().value(cap).toBool()) {
+        const auto prompt=QStringLiteral(
+            "This checkpoint plan uses Basic brute force. Use Basic, or keep your current setup? "
+            "To run it, say the full plan with Basic brute force.");
+        auto r=input.previewStaged ? refuse(prompt,"blocked") : clarify(prompt);
+        if (input.previewStaged) r.insert("restore_preview",true);
+        return post052Envelope(r,request);
+    }
+    const auto args=EncodeLocalSearchPlan(*parsed.plan);
+    if (input.speech) {
+        const bool calibrated=std::isfinite(input.confidence) && input.confidence>=.92 && input.confidence<=1.;
+        if (!(calibrated || (input.nativeFinal && input.stable))) {
+            if (!input.previewStaged) return post052Envelope(proposal(),request);
+            auto r=refuse(kNoPlan,"blocked");
+            r.insert("restore_preview",true);
+            return post052Envelope(r,request);
+        }
+        if (!verifiedPost052Readings(request.value("alternatives").toArray(),[&](const QString &said) {
+            if (said==requestText) return true;
+            const auto other=parse(said);
+            return other.plan && other.strategyMissing && EncodeLocalSearchPlan(*other.plan)==args;
+        })) {
+            auto r=refuse(QStringLiteral("The readings disagree about this search plan. Nothing ran."),"disagree");
+            if (input.previewStaged) r.insert("restore_preview",true);
+            return post052Envelope(r,request);
+        }
+    }
+    return post052Envelope(program(QJsonArray{setupStep(cap,args)}),request);
+}
 std::optional<QJsonObject> post052Answer(const QJsonObject &request) {
     if(!request.value("final").toBool(true))return {};
     const auto surface=request.value("transcript").toString();
@@ -2142,6 +2213,7 @@ std::optional<QJsonObject> post052Answer(const QJsonObject &request) {
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
     ProgramMemo().clear();
+    if (const auto next=checkpointKeepingBasic(request)) return *next;
     if (const auto next=post052Answer(request)) return *next;
     const QString transcript = request.value(QLatin1String("transcript")).toString();
     const auto grounded=groundCheckpointCue(groundCurrentDevices(request));

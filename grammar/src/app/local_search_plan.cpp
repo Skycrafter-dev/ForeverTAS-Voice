@@ -523,20 +523,30 @@ std::optional<LocalSearchPrefix> ClosedLocalSearchPrefix(QStringView text) {
     return result;
 }
 
-PlanParseResult ParseLocalSearchPlan(QStringView text) {
+PlanParseResult ParseLocalSearchPlan(QStringView text, bool inspectMissingStrategy) {
     // Normalization does not manufacture "checkpoint". Avoid the plan
     // normalizer entirely on ordinary unrelated commands.
     const auto raw = text.toString();
     if (!raw.contains(QLatin1String("checkpoint"), Qt::CaseInsensitive) &&
         !raw.contains(QLatin1String("check point"), Qt::CaseInsensitive)) return {};
     auto remaining = Normalize(raw);
+    // "Search for max speed ... on optimized CPU" is an explicit
+    // imperative with a joined launch. "Max speed ... optimized CPU"
+    // without the verb is not. Keep this to the no-switch route.
+    const bool hasNotification=remaining.contains(QLatin1String("ping")) ||
+        remaining.contains(QLatin1String("notify")) || remaining.contains(QLatin1String("tell me")) ||
+        remaining.contains(QLatin1String("alert me"));
+    const bool mayBeJoined=inspectMissingStrategy && remaining.contains(QLatin1String("search for ")) &&
+        remaining.contains(QLatin1String("speed")) && hasNotification;
+    const bool mayHaveBadDevice=inspectMissingStrategy && hasNotification &&
+        remaining.contains(QLatin1String("maximize")) && remaining.contains(QLatin1String("start"));
     // Keep ordinary short checkpoint queries on their existing narrow paths.
     if (!remaining.contains(QStringLiteral("checkpoint")) ||
         (!remaining.contains(QStringLiteral("mutations")) &&
          !remaining.contains(QStringLiteral("modifications")) &&
          !remaining.contains(QStringLiteral(" window")) &&
          // Avoid treating an ordinary checkpoint-bound pass edit as a plan.
-         !((remaining.contains(QStringLiteral("bruteforce")) ||
+         !((mayBeJoined || mayHaveBadDevice || remaining.contains(QStringLiteral("bruteforce")) ||
             (remaining.contains(QStringLiteral("maximize")) &&
              remaining.contains(QStringLiteral("start")) && remaining.contains(QStringLiteral("cpu")) &&
              (remaining.contains(QStringLiteral("ping")) || remaining.contains(QStringLiteral("notify")) ||
@@ -562,11 +572,19 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
     if (!ms) return Bad(QStringLiteral("Use a start time aligned to 10 ms."));
     plan.modificationStartMs = *ms;
 
-    const auto objective = Take(remaining, MaximumSpeed());
+    static const QRegularExpression joinedGoal(QStringLiteral(
+        R"(^(?:(?:and|then|and then) )?search for (?:the )?(?:maximum|max|top) speed(?:\b|$))"));
+    auto objective = Take(remaining, MaximumSpeed());
+    const bool joined = !objective.hasMatch() && mayBeJoined && (objective=Take(remaining,joinedGoal)).hasMatch();
     if (!objective.hasMatch())
         return Bad(QStringLiteral("This plan supports Basic bruteforce for maximum speed."), PlanParseState::Incomplete);
 
-    const auto condition = Take(remaining, MinimumWorldY());
+    static const QRegularExpression joinedDevice(QStringLiteral(R"(^(?:on|using|with) )")
+        +PlanCpu()+QStringLiteral(R"((?:\b|$))"));
+    static const QRegularExpression joinedMinimum(u'^'+PlanYLead()+QStringLiteral(
+        R"( (?:(?:condition )?(?:to be |is )?(?:at least|>=)|minimum of) (.{1,36}?)(?: (?:metres?|meters?|m))?(?= )")
+        +joinedDevice.pattern().mid(1)+u')');
+    const auto condition = Take(remaining, joined ? joinedMinimum : MinimumWorldY());
     if (condition.hasMatch()) {
         auto minimum = Number(condition.captured(1));
         if (!minimum || std::abs(*minimum) > 10000)
@@ -577,11 +595,12 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
             return Bad(QStringLiteral("Use a world Y minimum: Y at least a number in metres."));
     }
 
-    const auto launch = Take(remaining, OptimizedStart());
+    const auto launch = Take(remaining, joined ? joinedDevice : OptimizedStart());
     if (!launch.hasMatch())
         return Bad(QStringLiteral("Name the local optimized CPU as the search device."), PlanParseState::Incomplete);
     const bool goalNamedStrategy=objective.captured().contains(QLatin1String("bruteforce"));
-    if (!goalNamedStrategy && !launch.captured().contains(QLatin1String("bruteforce")))
+    const bool strategyMissing=!goalNamedStrategy && !launch.captured().contains(QLatin1String("bruteforce"));
+    if (strategyMissing && !inspectMissingStrategy)
         return Bad(QStringLiteral("Name Basic bruteforce as the strategy. Nothing ran."), PlanParseState::Incomplete);
 
     static const QString tell=QStringLiteral(
@@ -623,7 +642,7 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
         return Bad(QStringLiteral("Use a positive speed gain and a positive whole attempt limit."));
     plan.improvementKph = *speed;
     plan.attemptsLimit = static_cast<std::uint64_t>(*attempts);
-    return {PlanParseState::Complete, plan, {}, !goalNamedStrategy};
+    return {PlanParseState::Complete, plan, {}, !goalNamedStrategy && !strategyMissing, strategyMissing};
 }
 
 LocalSearchWatch::LocalSearchWatch(double baseMps, double improvementKph, std::uint64_t attemptLimit)

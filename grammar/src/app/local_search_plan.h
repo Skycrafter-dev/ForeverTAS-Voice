@@ -41,9 +41,10 @@ struct PlanParseResult {
     std::optional<LocalSearchPlan> plan;
     QString problem;
     bool strategyOnlyInLaunch = false;  // Needed for independent acoustic evidence.
+    bool strategyMissing = false;  // Consumed only by the versioned no-switch route.
 };
 
-PlanParseResult ParseLocalSearchPlan(QStringView text);
+PlanParseResult ParseLocalSearchPlan(QStringView text, bool inspectMissingStrategy=false);
 // The unrestricted transcript must independently name the same safe engine.
 bool ConfirmLocalSearchSpeech(QStringView curved, QStringView independent);
 // Interim facts are only for a reversible display. Lookahead belongs to
