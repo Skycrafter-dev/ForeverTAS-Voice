@@ -838,7 +838,7 @@ QJsonObject decideReadings(const QJsonObject &request)
 // These intents cannot use the ordinary single-action live binder. If all
 // near hypotheses are unavailable there, generic speech falls back to the
 // primary text. Resolve their semantic agreement *before* that fallback.
-std::optional<QJsonObject> DecideScopedTimingSpeech(const QJsonObject &request,const LocalVoiceInput &in) {
+std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const LocalVoiceInput &in) {
     const auto replayCue=[](const QString &t) {
         if (t.size()>256) return false;
         static const QRegularExpression marker(R"(\b(?:checkpoint|check point|pick ?up|finish|cp[0-9]*)\b)",
@@ -855,7 +855,14 @@ std::optional<QJsonObject> DecideScopedTimingSpeech(const QJsonObject &request,c
                                               QRegularExpression::CaseInsensitiveOption);
         return shape.match(t).hasMatch();
     };
-    const auto hasShape=[&](const QString &t) {return replayCue(t)||absoluteCue(t);};
+    const auto postureCue=[](const QString &t) {
+        if (t.size()>170) return false;
+        static const QRegularExpression cue(
+            R"(\b(?:upside down|right side up|belly up|inverted|upright|up (?:direction|vector|axis)|(?:flipped|rolled) (?:onto|on to) (?:its|the) roof|on its roof)\b)",
+            QRegularExpression::CaseInsensitiveOption);
+        return cue.match(t).hasMatch();
+    };
+    const auto hasShape=[&](const QString &t) {return replayCue(t)||absoluteCue(t)||postureCue(t);};
     const auto choices=request.value("alternatives").toArray();
     const bool primaryCue=hasShape(in.text);
     if (!primaryCue && (choices.size()>12 || std::none_of(choices.begin(),choices.end(),[&](const QJsonValue &v){
@@ -871,9 +878,28 @@ std::optional<QJsonObject> DecideScopedTimingSpeech(const QJsonObject &request,c
                             intent->replayFollowup!=LocalReplayFollowup::None))
                 return QStringLiteral("replay:")+QString::fromUtf8(QJsonDocument(EncodeLocalIntent(*intent)).toJson(QJsonDocument::Compact));
         }
-        if (!absoluteCue(text)) return {};
+        const bool absolute=absoluteCue(text), posture=postureCue(text);
+        if (!absolute && !posture) return {};
         const auto program=ParseProgramOnce(surface,problem);
-        if (!program || program->steps.empty() || program->steps.size()>2) return {};
+        if (!program || program->steps.empty()) return {};
+        if (posture && program->steps.size()<=3 && !IsQuestion(surface) && !IsNarration(surface)) {
+            QStringList conditions;
+            bool vertical=false;
+            for (const auto &step:program->steps) {
+                if (step.kind!="condition") { conditions.clear(); break; }
+                const auto expr=step.fields.value("expr").toString();
+                if (expr.isEmpty()) { conditions.clear(); break; }
+                vertical=vertical || (expr.contains("deg(car.roll)") && expr.contains("deg(car.pitch)"));
+                conditions << expr;
+            }
+            // Separate native condition steps are conjoined; the order
+            // of those whole clauses isn't a change in meaning.
+            if (vertical && !conditions.empty()) {
+                std::sort(conditions.begin(),conditions.end());
+                return QStringLiteral("posture:")+conditions.join(u'\n');
+            }
+        }
+        if (!absolute || program->steps.size()>2) return {};
         QJsonObject typed;
         for (const auto &step:program->steps) {
             if (step.kind=="window" && !typed.contains("from_ms")) {
@@ -899,7 +925,9 @@ std::optional<QJsonObject> DecideScopedTimingSpeech(const QJsonObject &request,c
     const auto disagree=[&in](const QString &heard) {
         auto r=refuse(heard.startsWith("window:")
             ?QStringLiteral("The readings disagree about the input interval or condition. Nothing changed.")
-            :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+            :heard.startsWith("posture:")
+                ?QStringLiteral("The readings disagree about the car's orientation or another condition. Nothing changed.")
+                :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
         if (in.previewStaged) r.insert("restore_preview",true);
         return r;
     };
@@ -1046,7 +1074,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         }
         return decideSpeech(in,&*primary);
     }
-    if (const auto ordered=DecideScopedTimingSpeech(request,in)) return *ordered;
+    if (const auto ordered=DecideScopedSpeech(request,in)) return *ordered;
     // A standalone exact angle predicate isn't an action-catalog row.
     // In-margin alternatives must preserve its typed condition before
     // accepting a final, not fall back to a possibly opposite primary.

@@ -305,6 +305,18 @@ QString Flip(const QString &op) {
     return f.value(op);
 }
 
+// Native Y-up orientation. CarAnglesFromRotation sets cosRoll's
+// denominator to Ryy and pitch in [-pi/2, pi/2]; outside gimbal lock
+// the sign of the physical up vector's world-Y equals cos(roll).
+QString UpDirection(bool up,bool negated) {
+    if (up) return negated
+        ? QStringLiteral("(abs(deg(car.roll)) >= 90 or abs(deg(car.pitch)) >= 90)")
+        : QStringLiteral("(abs(deg(car.roll)) < 90 and abs(deg(car.pitch)) < 90)");
+    return negated
+        ? QStringLiteral("(abs(deg(car.roll)) <= 90 or abs(deg(car.pitch)) >= 90)")
+        : QStringLiteral("(abs(deg(car.roll)) > 90 and abs(deg(car.pitch)) < 90)");
+}
+
 // One condition clause -> condition-language expression, or empty.
 QString Condition(QString c, bool negated) {
     c = c.simplified();
@@ -312,14 +324,11 @@ QString Condition(QString c, bool negated) {
     c.replace(negativeWord, QStringLiteral("-"));
     auto posture=c;
     if(posture.startsWith("be "))posture=posture.mid(3);
-    if(posture=="upside down" || posture=="inverted" || posture=="belly up" || posture=="on its roof" || posture=="upright" || posture=="right side up") {
-        // The published Euler roll is atan2(rollNumerator, Ryy).
-        // Away from pitch gimbal lock, Ryy = cos(pitch) * cos(roll).
-        // Strictly horizontal is not upside down.
-        const bool upright=(posture=="upright" || posture=="right side up")!=negated;
-        return upright?QStringLiteral("(abs(deg(car.roll)) <= 90 or abs(deg(car.pitch)) >= 90)")
-                      :QStringLiteral("(abs(deg(car.roll)) > 90 and abs(deg(car.pitch)) < 90)");
-    }
+    else if (posture.startsWith("to be ")) posture=posture.mid(6);
+    static const auto roofOrientation=Rx(R"(^(?:(?:has |is )?(?:flipped|rolled) (?:onto|on to) (?:its|the) roof|(?:has |is )?flipped upside down)$)");
+    if (posture=="upside down" || posture=="inverted" || posture=="belly up" || posture=="on its roof" ||
+        roofOrientation.match(posture).hasMatch()) return UpDirection(false,negated);
+    if (posture=="upright" || posture=="right side up") return UpDirection(false,!negated);
     static const auto attitude=Rx(R"(^(?:(?:the |my )?car(?:'s)? )?(roll|pitch|yaw)(?: (?:of (?:(?:the|my|our) )?car|angle(?: of (?:(?:the|my|our) )?car)?))? (?:(?:should|must|has to|needs to) be |(?:is|stays|sits|remains) )?(strictly above|strictly below|above|below|over|under|greater than|higher than|less than|smaller than|lower than|at least|at most|no more than|no less than|exceeds?|equal to|not equal to|equals|[<>]=?|!?=) (-?\d+(?:\.\d+)?)(?: (degrees?|deg|radians?|rad))?$)");
     // A named signed Euler angle is not an inverted-car predicate.
     // Preserve the host's raw radians and strict zero boundary.
@@ -1107,9 +1116,9 @@ bool Clause(const QString &clause, Parsed &out) {
     if (c.isEmpty()) return matched;
     // Strip only a complete restriction lead (nothing after the comparison
     // may be dropped), then preserve its exact inclusive/strict operator.
-    static const auto acceptance=Rx(R"(^(?:only (?:accept|take|count)(?: it)? (?:if|when)|count it only (?:if|when)) )");
-    if(const auto m=acceptance.match(c);m.hasMatch())
-        c=c.mid(m.capturedLength());
+    static const auto acceptance=Rx(R"(^(?:only (?:accept|take|count)(?: it| (?:an |the )?attempts?)? (?:if|when|where)|count it only (?:if|when)) )");
+    const auto acceptedIf=acceptance.match(c);
+    if (acceptedIf.hasMatch()) c=c.mid(acceptedIf.capturedLength());
     static const auto minimumY=Rx(R"(^(?:make|set) (?:my |the )?(minimum|maximum) (?:allowed )?([xyz]) (?:to |be )?(-?\d+(?:\.\d+)?)$)");
     static const auto dimensionRule=Rx(R"(^(?:set|change) (?:my |the )?([xyz]) (?:condition|rule) (?:to |to be )?(strictly under|strictly over|at least|at most|above|below|under|over) (-?\d+(?:\.\d+)?)$)");
     static const auto includedLimit=Rx(R"(^(?:now )?(?:the |my )?car(?:'s)? ([xyz])(?: coordinate)? (?:should be|must be|has to be|is) (-?\d+(?:\.\d+)?) or (above|higher|below|lower)$)");
@@ -1131,7 +1140,10 @@ bool Clause(const QString &clause, Parsed &out) {
     static const auto conditionWords = Rx(R"(\b(?:condition|conditions|constraint|must|should|has to|needs to|while|only when|only if|the car is|the car must|car must|car should|ensure|enforce|make sure|require|requires|required|requirement|need|needs)\b|^(?:car\s+)?(?:x|y|z|speed|velocity|height|roll|pitch|yaw)\b|[<>=]|^(?:after|past|before)\s+(?:the\s+)?(?:checkpoint|cp|\d))");
     const bool setupContext = std::any_of(out.steps.begin(), out.steps.end(),
                                           [](const LocalProgramStep &s) { return s.kind != u"command"; });
+    static const auto upVector=Rx(R"(^(?:(?:require|ensure|make sure)(?: that)? )?(?:the |my )?car(?:'s)? (?:local )?up (?:direction|axis|vector) (?:(?:should|must|to) )?(?:(not) )?(?:points? |is pointed |faces? )(down(?:wards?)?|up(?:wards?)?|below horizontal|above horizontal)$)");
     const auto asCondition = [&]() -> QString {
+        if (const auto m=upVector.match(c);m.hasMatch())
+            return UpDirection(m.captured(2).startsWith("up") || m.captured(2)=="above horizontal",!m.captured(1).isEmpty());
         static const auto restated = Rx(R"(\s*\([^()]{1,30}\))");  // "moving downwards (falling)": the same said again
         QString body = QString(c).remove(restated).remove(condLead).simplified();
         static const auto personalAngle=Rx(R"(^i (?:want|need) (?:the |my )?(roll|pitch|yaw)(?: angle)? to be (.+)$)");
@@ -1146,7 +1158,8 @@ bool Clause(const QString &clause, Parsed &out) {
         return Condition(body, negated);
     };
     static const auto personalAngleRequest=Rx(R"(^i (?:want|need) (?:the |my )?(?:roll|pitch|yaw)(?: angle)? to be )");
-    if (conditionWords.match(c).hasMatch() || personalAngleRequest.match(c).hasMatch() || matched || setupContext) {
+    if (acceptedIf.hasMatch() || upVector.match(c).hasMatch() || conditionWords.match(c).hasMatch() ||
+        personalAngleRequest.match(c).hasMatch() || matched || setupContext) {
         QString expr;
         static const auto orWord = Rx(R"(\s+or\s+(?!equal\s+to\b|(?:more|less|greater|higher|lower|above|below|over|under|bigger|smaller|fewer)(?:\s*$)))");
         if (orWord.match(c).hasMatch()) {
