@@ -148,7 +148,7 @@ const QRegularExpression &WindowRange() {
 
 const QRegularExpression &MaximumSpeed() {
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(?:(?:and|then|and then) )?(?:bruteforce (?:for )?(?:maximum|max|top) speed|(?:use|run) (?:basic )?bruteforce (?:for|to find) (?:maximum|max|top) speed|maximize (?:the )?speed (?:with|using) (?:basic )?bruteforce)(?:\b|$))"));
+        R"(^(?:(?:and|then|and then) )?(?:bruteforce (?:for )?(?:maximum|max|top) speed|(?:use|run) (?:basic )?bruteforce (?:for|to find) (?:maximum|max|top) speed|maximize (?:the )?speed (?:with|using) (?:basic )?bruteforce|maximize (?:the )?speed)(?:\b|$))"));
     return pattern;
 }
 
@@ -166,7 +166,7 @@ const QRegularExpression &WorldYClause() {
 
 const QRegularExpression &OptimizedStart() {
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(?:(?:and|then|and then) )?(?:start|launch|run) (?:(?:the )?(?:search|bruteforce) )?(?:on|using|with) (?:the )?(?:optimi[sz]ed (?:local )?cpu|local optimi[sz]ed cpu|(?:local )?cpu optimi[sz]ed)(?: (?:backend|engine))?(?:\b|$))"));
+        R"(^(?:(?:and|then|and then) )?(?:start|launch|run) (?:(?:the )?(?:search|(?:basic )?bruteforce) )?(?:on|using|with) (?:the )?(?:optimi[sz]ed (?:local )?cpu|local optimi[sz]ed cpu|(?:local )?cpu optimi[sz]ed)(?: (?:backend|engine))?(?:\b|$))"));
     return pattern;
 }
 
@@ -308,9 +308,13 @@ bool ConfirmLocalSearchSpeech(QStringView constrained, QStringView independent) 
     static const QRegularExpression incompatible(QStringLiteral(
         R"(\b(?:gpu|g p (?:u|you)|gp (?:u|you)|gee (?:p|pee) (?:u|you)|graphics(?: card)?|video card|cuda|hip|reference|remote|other computers|miles per hour|mph|meters per second|metres per second|feet|export|upload|delete|less than|at most|above only|minutes?|minimum speed|tree search|adaptive escalation|and after|or before|minus|wait|hold on|scratch that|changed my mind)\b)"));
     static const QRegularExpression engine(QStringLiteral(
-        R"(\b(?:start|launch|run) (?:(?:the )?(?:search|bruteforce) )?(?:on|using|with) (?:the )?(?:local )?optimi[sz]ed (?:local )?cpu(?: (?:backend|engine))?\b)"));
+        R"(\b(?:start|launch|run) (?:(?:the )?(?:search|(?:basic )?bruteforce) )?(?:on|using|with) (?:the )?(?:local )?optimi[sz]ed (?:local )?cpu(?: (?:backend|engine))?\b)"));
     const auto namedDevice = engine.match(heard);
     if (UnsafeOrUnknown(heard) || incompatible.match(heard).hasMatch() || !namedDevice.hasMatch()) return false;
+    // The strategy moved to the launch clause in this form, so an
+    // independent reading naming only the CPU is no longer sufficient.
+    static const QRegularExpression bareMax(R"(\bmaximize (?:the )?speed\b(?! (?:with|using) (?:basic )?bruteforce))");
+    if (!heard.contains(QLatin1String("bruteforce")) && bareMax.match(Normalize(constrained)).hasMatch()) return false;
     const auto independentPlan = ParseLocalSearchPlan(heard);
     if (independentPlan.plan) {
         const auto &a = *parsed.plan, &b = *independentPlan.plan;
@@ -333,6 +337,7 @@ QStringList LocalSearchVoiceFragments() {
         "and brute force for maximum speed|use basic brute force for top speed|maximize speed using brute force|"
         "though add why condition to be at least|with world why at least|"
         "start the search on optimized c p u|launch search using local optimized c p u|"
+        "start basic brute force on optimized c p u|run basic brute force on optimized c p u|maximize speed with y at least|"
         "then start the search using local optimized c p u|"
         "notify me with a ping if it gets|ping me when it reaches|alert me when it gets|"
         "base plus|baseline plus|by two kilometers per hour speed|kilometers per hour|"
@@ -377,22 +382,30 @@ std::optional<LocalSearchPrefix> ClosedLocalSearchPrefix(QStringView text) {
         R"(^(?:(?:and|then|and then) )?(?:(?:use|run) (?:basic )?bruteforce|bruteforce|maximize (?:the )?speed)(?:\b|$))"));
     if (!range.hasMatch() || !speedIntro.match(rest).hasMatch()) return result;
     result.modificationStartMs = WindowStartMilliseconds(range);
-    if (!result.modificationStartMs || !Take(rest, MaximumSpeed()).hasMatch()) return result;
+    if (!result.modificationStartMs) return result;
+    const auto objective = Take(rest, MaximumSpeed());
+    if (!objective.hasMatch()) return result;
 
     static const QRegularExpression startIntro(QStringLiteral(
-        R"(^(?:(?:and|then|and then) )?(?:start|launch|run) (?:the )?(?:search|bruteforce|on|using|with)(?:\b|$))"));
+        R"(^(?:(?:and|then|and then) )?(?:start|launch|run) (?:the )?(?:search|(?:basic )?bruteforce|on|using|with)(?:\b|$))"));
     static const QRegularExpression pingIntro(QStringLiteral(
         R"(^(?:(?:and|then|and then) )?(?:notify me|ping me|alert me)(?:\b|$))"));
     if (!WorldYClause().match(rest).hasMatch() && !startIntro.match(rest).hasMatch()) return result;
-    result.maximumSpeed = true;
+    const bool namedInGoal = objective.captured().contains(QLatin1String("bruteforce"));
+    result.maximumSpeed = namedInGoal;
+    std::optional<double> statedY;
     const auto y = Take(rest, MinimumWorldY());
     if (y.hasMatch() && startIntro.match(rest).hasMatch()) {
         const auto min = Number(y.captured(1));
         if (!min || std::abs(*min) > 10000) return result;
-        result.minimumWorldY = min;
+        statedY = min;
     }
     else if (WorldYClause().match(rest).hasMatch()) return result;
-    result.optimizedCpu = Take(rest, OptimizedStart()).hasMatch() && pingIntro.match(rest).hasMatch();
+    const auto launch = Take(rest, OptimizedStart());
+    const bool namedInLaunch = launch.hasMatch() && launch.captured().contains(QLatin1String("bruteforce"));
+    result.maximumSpeed = namedInGoal || namedInLaunch;
+    if (result.maximumSpeed) result.minimumWorldY = statedY;
+    result.optimizedCpu = result.maximumSpeed && launch.hasMatch() && pingIntro.match(rest).hasMatch();
     return result;
 }
 
@@ -408,7 +421,10 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
          !remaining.contains(QStringLiteral("modifications")) &&
          !remaining.contains(QStringLiteral(" window")) &&
          // Avoid treating an ordinary checkpoint-bound pass edit as a plan.
-         !(remaining.contains(QStringLiteral("bruteforce")) &&
+         !((remaining.contains(QStringLiteral("bruteforce")) ||
+            (remaining.contains(QStringLiteral("maximize")) &&
+             remaining.contains(QStringLiteral("start")) && remaining.contains(QStringLiteral("cpu")) &&
+             (remaining.contains(QStringLiteral("ping")) || remaining.contains(QStringLiteral("notify"))))) &&
            (remaining.contains(QStringLiteral("modify inputs")) ||
             remaining.contains(QStringLiteral("change inputs")))))) return {};
     // A box target is a setup program ("..., window 1.6 to 9.3, before checkpoint 4" is its condition), never a plan.
@@ -429,7 +445,8 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
     if (!ms) return Bad(QStringLiteral("Use a start time aligned to 10 ms."));
     plan.modificationStartMs = *ms;
 
-    if (!Take(remaining, MaximumSpeed()).hasMatch())
+    const auto objective = Take(remaining, MaximumSpeed());
+    if (!objective.hasMatch())
         return Bad(QStringLiteral("This plan supports Basic bruteforce for maximum speed."), PlanParseState::Incomplete);
 
     const auto condition = Take(remaining, MinimumWorldY());
@@ -443,8 +460,12 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
             return Bad(QStringLiteral("Use a world Y minimum: Y at least a number in metres."));
     }
 
-    if (!Take(remaining, OptimizedStart()).hasMatch())
+    const auto launch = Take(remaining, OptimizedStart());
+    if (!launch.hasMatch())
         return Bad(QStringLiteral("Name the local optimized CPU as the search device."), PlanParseState::Incomplete);
+    if (!objective.captured().contains(QLatin1String("bruteforce")) &&
+        !launch.captured().contains(QLatin1String("bruteforce")))
+        return Bad(QStringLiteral("Name Basic bruteforce as the strategy. Nothing ran."), PlanParseState::Incomplete);
 
     static const QRegularExpression ping(QStringLiteral(
         R"(^(?:(?:and|then|and then) )?(?:notify(?: me)?(?: with a ping)?|ping(?: me)?|alert me) (?:if|when|at) (?:it (?:gets|reaches|finds|beats) )?(?:the )?base(?:line)? (?:by |plus )?(.{1,30}?) (?:kph|kmh)(?: speed)? or (?:after |at |when it (?:reaches|completes) )?(.{1,36}?) (?:iterations?|attempts?)$)"));

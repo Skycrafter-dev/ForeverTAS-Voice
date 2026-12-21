@@ -474,12 +474,24 @@ QJsonObject narrated()
 // Bind only complete setting/state idioms. Never strip a generic negative:
  // "don't start the search" is not "stop the search". The normal command
  // path still checks the engine confidence, question scope, and host binding.
+bool FreshTabRequest(const QString &source) {
+    if (source.size()>40 || !source.startsWith(QLatin1String("can i get "),Qt::CaseInsensitive)) return false;
+    static const QRegularExpression freshTab(R"(^can i get (?:a|another) (?:fresh|new) tab[?!.]?$)",QRegularExpression::CaseInsensitiveOption);
+    return freshTab.match(source).hasMatch();
+}
+
 QString ExactDomainSurface(const QString &source) {
     static const QRegularExpression tabDirection(QStringLiteral(R"(^(?:go )?(?:1|one) tab to the (left|right)[.!]?$)"));
     if(const auto nav=tabDirection.match(source.trimmed().toLower());nav.hasMatch())
         return nav.captured(1)=="right"?QStringLiteral("next tab"):QStringLiteral("previous tab");
+
+    if (FreshTabRequest(source.trimmed())) return QStringLiteral("open a new tab");
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
+    if (t==QLatin1String("use a stationary highlight instead of the moving cursor"))
+        return QStringLiteral("use still highlights");
+    static const QRegularExpression seeReplay(R"(^(?:let['’]s|let us) see it run[.!]?$)",QRegularExpression::CaseInsensitiveOption);
+    if (seeReplay.match(source.trimmed()).hasMatch()) return QStringLiteral("play the replay");
     // Here "right now" completes the comparison and "just" qualifies
     // continuous search, not a narrated event. Preserve these complete
     // requests before the generic discourse and completeness filters.
@@ -932,7 +944,7 @@ RequestShape classifyQuestion(const QString &source) {
         R"((?:(?:,|;)\s*(?:right|correct|yes|no|yeah|true|isn't it|aren't they|is it|are they)\b|(?:^| )(?:(?:is|are|was|were|should|do|does|did|has|have)(?:n't| not) (?:it|they|that|this|we|i)|or not))\s*[?.!]*$)"));
     if(tag.match(t).hasMatch()) return RequestShape::Question;
     static const QRegularExpression pickFolder(R"(^can i (?:choose|pick) (?:another|a different|a new) (?:search )?results? folder[.!?]?$)");
-    if (pickFolder.match(t).hasMatch()) return RequestShape::Direct;
+    if (pickFolder.match(t).hasMatch() || FreshTabRequest(t)) return RequestShape::Direct;
     if(polite.match(t).hasMatch()) {
         // "Can you tell me whether ...?" is a query; "Can you turn ... on?"
         // is the same instruction as the unpunctuated second-person imperative.
@@ -1023,9 +1035,10 @@ namespace {
 QString localGpuRequest(const QString &source) {
     if(source.size()>140 || source.contains('\n') || source.contains('\r'))return {};
     const auto text=language::NormalizeSpoken(source);
-    // Keep requests narrow: "GPU controls" may mean a panel, not the search.
+    // Ground an exact backend-only request. "GPU brute force" also
+    // names a strategy: never discard that half and change the backend alone.
     static const QRegularExpression gpu(QStringLiteral(
-        R"(^(?:(?:enable|turn on|use|switch to|choose|select) (?:the )?gpu (?:search|searching|backend|bruteforce|brute force)|search (?:on|using) (?:the )?gpu)$)"));
+        R"(^(?:(?:enable|turn on|use|switch to|choose|select) (?:the )?(?:gpu|graphics card) (?:search|searching|backend|for (?:the )?search|to search)|search (?:on|using) (?:the )?(?:gpu|graphics card)|(?:put|move|switch) (?:my |the )?search (?:on|to) (?:the )?(?:gpu|graphics card))$)"));
     return gpu.match(text).hasMatch()?text:QString{};
 }
 QJsonObject groundCurrentDevices(const QJsonObject &request) {

@@ -2578,6 +2578,23 @@ static std::optional<LocalIntent> ConversationalPassEdits(const QString &text, Q
         if (a && b==a+1 && c==b+1)
             return LocalIntent{A::PassRange,QStringLiteral("off:")+QString::number(c),a};
     }
+    static const QRegularExpression singleState(R"(^(?:(?:change|set|put) (?:my |the )?pass (?:number )?([a-z0-9 -]{1,17}?) (?:back )?to (?:be )?(disabled|enabled|off|on)|i want (?:my |the )?([a-z0-9 -]{1,17}) input pass to (not )?run)$)");
+    if (const auto m=singleState.match(text);m.hasMatch()) {
+        const auto n=SpokenPassIndex(m.captured(1).isEmpty()?m.captured(3):m.captured(1));
+        const auto state=m.captured(2);
+        if (n) {
+            const bool on=state.isEmpty()?m.captured(4).isEmpty():state=="enabled"||state=="on";
+            return LocalIntent{A::PassSetOne,on?QStringLiteral("on"):QStringLiteral("off"),n};
+        }
+    }
+    static const QRegularExpression writerState(R"(^(?:my |the )?pass(?:es)? that (?:modify|edit|write|change) (?:my |the )?(steering|brake|gas|acceleration)(?: inputs?)? should be (disabled|enabled|turned on|turned off)$)");
+    if (const auto m=writerState.match(text);m.hasMatch()) {
+        const bool on=m.captured(2)=="enabled" || m.captured(2)=="turned on";
+        return ParseLegacyIntent((on?QStringLiteral("enable all passes that modify "):QStringLiteral("disable all passes that modify "))+m.captured(1)+" inputs",problem);
+    }
+    static const QRegularExpression drop(R"(^(?:drop|remove|delete) (?:my |the )?pass (?:number )?([a-z0-9 -]{1,17}) entirely\s*,?\s+not just disable it$)");
+    if (const auto m=drop.match(text);m.hasMatch())
+        if (const auto n=SpokenPassIndex(m.captured(1));n) return LocalIntent{A::PassRemove,{},n};
     static const QRegularExpression reset(R"(^(?:give (?:the |my )?([a-z0-9 -]{1,22}) (?:pass|modifier) its (?:stock|default) settings(?: again)?|restore (?:the )?default values on pass (?:number )?([a-z0-9 -]{1,22}?)(?: only)?|put pass (?:number )?([a-z0-9 -]{1,22}) back the way it comes)$)");
     static const QRegularExpression duplicate(R"(^(?:give me (?:the )?same ([a-z0-9 -]{1,22}) (?:pass|modifier) twice|clone (?:the |my )?([a-z0-9 -]{1,22}) (?:pass|modifier) with its current settings)$)");
     for (const auto *form : {&reset,&duplicate})
@@ -2619,7 +2636,7 @@ static std::optional<LocalIntent> ConversationalTasEdits(const QString &text, QS
         if (fresh.match(text).hasMatch()) return LocalIntent{A::TasFromStart};
         static const QRegularExpression branch(R"(^(?:make (?:a )?branch right here on (?:the )?timeline|fork (?:the |my )?run from (?:the )?tick i(?:'m| am) looking at)$)");
         if (branch.match(text).hasMatch()) return LocalIntent{A::TasBranchHere};
-        static const QRegularExpression restore(R"(^(?:bring back (?:the |my )?previous base inputs|put (?:the |my )?base script back one revision)$)");
+        static const QRegularExpression restore(R"(^(?:bring back (?:the |my )?previous base inputs|put (?:the |my )?base script back (?:one|1) revision)$)");
         if (restore.match(text).hasMatch()) return LocalIntent{A::UndoBase};
         static const QRegularExpression keep(R"(^(?:make (?:this|the) setup (?:the |my )?tas default|keep (?:these|the) settings with (?:the |my )?current tas)$)");
         if (keep.match(text).hasMatch()) return LocalIntent{A::SetupToTas};
@@ -2657,6 +2674,22 @@ static std::optional<LocalIntent> ConversationalTasEdits(const QString &text, QS
             if ((!bare || text.endsWith(QLatin1String(" should be removed"))) &&
                 (!preamble || text.endsWith(QLatin1String(" deleted"))))
                 return ParseLegacyIntent("delete inputs between "+m.captured(1)+" and "+m.captured(2)+" seconds",problem);
+        }
+        static const auto keepThrough=QRegularExpression(QStringLiteral(R"(^(?:keep|retain) through )")+seconds+
+            QStringLiteral(R"( ?(?:s|seconds?)?\s*,?\s+(?:remove|delete) all later inputs$)"));
+        if (const auto m=keepThrough.match(text);m.hasMatch())
+            return ParseLegacyIntent("delete all inputs after "+m.captured(1)+" seconds",problem);
+        static const auto moveAfter=QRegularExpression(QStringLiteral(R"(^(?:(?:my |the )?inputs after|change (?:my |the )?inputs after|i want (?:every|all) inputs? after) )")+seconds+
+            QStringLiteral(R"( (?:s|seconds?) (?:should be|to be|to happen) (.+?) (later|earlier)(?: again)?$)"));
+        if (const auto m=moveAfter.match(text);m.hasMatch()) {
+            const auto quantity=m.captured(2);
+            static const QRegularExpression numeric(R"(^([0-9]{1,4}(?:\.[0-9]{1,3})?) (ms|milliseconds?|s|seconds?)$)");
+            static const QRegularExpression fifth(R"(^(?:a |one |1 )?(?:fifth|5th) of (?:a|one|1) second$)");
+            const QString dir=m.captured(3)=="earlier"?QStringLiteral(" earlier by "):QStringLiteral(" later by ");
+            if (numeric.match(quantity).hasMatch())
+                return ParseLegacyIntent("shift inputs after "+m.captured(1)+" seconds"+dir+quantity,problem);
+            if (fifth.match(quantity).hasMatch())
+                return ParseLegacyIntent("shift inputs after "+m.captured(1)+" seconds"+dir+"0.2 seconds",problem);
         }
         static const auto eraseAt=QRegularExpression(QStringLiteral(R"(^(?:remove|delete) (?:the )?input events? exactly at )")+seconds+QStringLiteral(R"((?: ?(?:s|seconds?))?$)"));
         static const auto eraseAtLeading=QRegularExpression(QStringLiteral(R"(^at )")+seconds+QStringLiteral(R"((?: ?(?:s|seconds?))?\s*,? clear (?:the |my )?inputs on that tick$)"));
@@ -2815,6 +2848,10 @@ static std::optional<LocalIntent> ConversationalSearch(const QString &text, QStr
         if (noRestarts.match(text).hasMatch()) return LocalIntent{A::RestartsOff};
         static const QRegularExpression disableRestarts(R"(^(?:my search should not restart by itself|change (?:my |the )?automatic restarts? to be off|i want (?:my |the )?auto ?restart back to disabled|it should just keep going without auto ?restarts?)$)");
         if (disableRestarts.match(text).hasMatch()) return LocalIntent{A::RestartsOff};
+        static const QRegularExpression goalRule(R"(^(?:(?:my |the )?search should restart when (?:my |the )?best (?:gets to|reaches)|i want (?:my |the )?restart back at (?:a )?best score of|it should restart again if (?:my |the )?best reaches) (-?[0-9]{1,8}(?:\.[0-9]{1,6})?)$)");
+        if (const auto m=goalRule.match(text);m.hasMatch())
+            return ParseLegacyIntent("restart when the best reaches "+m.captured(1),problem);
+
         static const QRegularExpression attemptRule(R"(^(?:(?:set (?:my |the )?restart limit to|each search restart should get|(?:my |the )?search should restart after|put (?:my |the )?restart back at|i want a fresh restart once (?:my |the )?search has done) ([a-z0-9 -]{1,30}) (?:attempts|iterations|tries))$)");
         if (const auto m=attemptRule.match(text);m.hasMatch()) {
             bool ok=false;
@@ -3055,6 +3092,47 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(pickFolder.match(spoken).hasMatch()) return ParseLegacyIntent(QStringLiteral("choose the results folder"),problem);
     if(const auto m=saveUnder.match(raw.trimmed().toLower());m.hasMatch() && !m.captured(1).contains(QRegularExpression(QStringLiteral(R"(\b(?:if|unless|but|and|then|except|instead)\b)"))))
         return ParseLegacyIntent(QStringLiteral("save this setup as ")+m.captured(1),problem);
+    if (spoken.contains(QLatin1String("history"))) {
+        static const QRegularExpression historyPane(R"(^(?:get (?:my |the )?history (?:pane|panel) back|(?:my |the )?history (?:panel|pane) should be visible|change (?:my |the )?history (?:panel|pane) to be open|have (?:my |the )?history open again)$)");
+        if (historyPane.match(spoken).hasMatch()) return LocalIntent{A::ShowPanel,QStringLiteral("history")};
+    }
+    if (spoken.contains(QLatin1String("far")) && spoken.contains(QLatin1String("camera"))) {
+        static const QRegularExpression farPreset(R"(^(?:pull back to (?:the |my )?far camera preset|(?:my |the )?camera should be (?:the )?far (?:one|1|preset))$)");
+        if (farPreset.match(spoken).hasMatch()) return LocalIntent{A::Camera,{},1};
+    }
+    if (spoken.contains(QLatin1String("comparison")) || spoken.contains(QLatin1String("comparing against"))) {
+        static const QRegularExpression removeGhost(R"(^(?:get (?:the |my )?comparison ghost off (?:the |my )?track|take out (?:the |my )?replay i was comparing against)$)");
+        if (removeGhost.match(spoken).hasMatch()) return LocalIntent{A::RemoveComparison};
+    }
+    if (spoken.contains(QLatin1String("packs"))) {
+        static const QRegularExpression packs(R"(^(?:let me choose (?:the )?(?:game |trackmania )?packs (?:directory|folder)|open (?:the )?folder picker for (?:the )?(?:game |trackmania )?packs)$)");
+        if (packs.match(spoken).hasMatch()) return LocalIntent{A::PacksPicker};
+    }
+    if (spoken.contains(QLatin1String("highlight"))) {
+        static const QRegularExpression still(R"(^switch to still highlights for (?:the |my )?action cue$)");
+        if (still.match(spoken).hasMatch()) return LocalIntent{A::CueMode,{},1};
+    }
+    if (spoken.contains(QLatin1String("input")) &&
+        (spoken.startsWith(QLatin1String("save ")) || spoken.startsWith(QLatin1String("export ")))) {
+        static const QRegularExpression exportNamed(R"(^(?:save (?:the |my )?winning inputs with (?:the )?label|export (?:my |the )?top input script under (?:the )?name) ([a-z0-9][a-z0-9 ()+/'-]{0,39})$)");
+        if (const auto m=exportNamed.match(spoken);m.hasMatch()) return LocalIntent{A::ExportBest,m.captured(1).trimmed()};
+    }
+    if (spoken.contains(QLatin1String("adaptive escalation"))) {
+        static const QRegularExpression explainAdaptive(R"(^(?:what does adaptive escalation actually do|tell me what adaptive escalation means here)$)");
+        if (explainAdaptive.match(spoken).hasMatch()) return LocalIntent{A::Explain,QStringLiteral("adaptive escalation")};
+    }
+    if (spoken==QLatin1String("describe how this track is laid out") || spoken==QLatin1String("give me an overview of the course"))
+        return LocalIntent{A::InspectLayout};
+    if (spoken==QLatin1String("see it run")) return LocalIntent{A::Play};
+    if (spoken==QLatin1String("call off the search")) return LocalIntent{A::Stop};
+    if (spoken==QLatin1String("are we still searching or not")) return LocalIntent{A::Search};
+    if (spoken==QLatin1String("what else is open in this session")) return LocalIntent{A::Tabs};
+    if (spoken==QLatin1String("can i get a fresh tab")) return LocalIntent{A::TabNew};
+    if (spoken==QLatin1String("undo the change you just made")) return LocalIntent{A::UndoVoiceEdit};
+    if (spoken==QLatin1String("put back the voice edit i just undid")) return LocalIntent{A::RedoVoiceEdit};
+    if (spoken==QLatin1String("tell me about this track's checkpoints")) return LocalIntent{A::Checkpoints};
+    if (spoken==QLatin1String("all set start looking for improvements") ||
+        spoken==QLatin1String("all set, start looking for improvements")) return LocalIntent{A::Start};
     if (auto read=ConversationalReadback(spoken)) return read;
     if (auto edits=ConversationalPassEdits(spoken,problem)) return edits;
     if (auto tas=ConversationalTasEdits(spoken,problem)) return tas;
