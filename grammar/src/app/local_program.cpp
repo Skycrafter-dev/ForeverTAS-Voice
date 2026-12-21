@@ -1298,6 +1298,16 @@ QString RepairSpoken(const QString &spoken) {
     return retracted ? QString() : t.join(u' ');
 }
 
+namespace {
+// A scored restriction ("only when speed exceeds 150") is not a guard
+// on a second imperative. Keep it on the ordinary condition/setup route.
+const QRegularExpression &OnlyWhenLead() {
+    static const auto lead=QRegularExpression(
+        R"(^(?:please\s+)?only\s+when\s+)", QRegularExpression::CaseInsensitiveOption);
+    return lead;
+}
+}  // namespace
+
 bool LooksLikeLocalNumericScope(const QString &spoken) {
     if (spoken.size()>1200)return false;
     static const auto lead=QRegularExpression(
@@ -1318,7 +1328,9 @@ bool LooksLikeLocalNumericScope(const QString &spoken) {
         R"(^(?:(?:the |my )?car(?:'s)? (?:world |local )?|world )?(?:[xyz]|yaw|pitch|roll|height|speed|velocity|car[.][a-z]+)\b)",
         QRegularExpression::CaseInsensitiveOption);
     const auto body=source.mid(match.capturedEnd());
-    return requirement.match(body).hasMatch() || state.match(body).hasMatch();
+    const bool hasConsequent=requirement.match(body).hasMatch();
+    if (!hasConsequent && OnlyWhenLead().match(source).hasMatch()) return false;
+    return hasConsequent || state.match(body).hasMatch();
 }
 
 std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem, std::optional<LocalIntent> *single) {
@@ -1409,7 +1421,9 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     // require the guard on every scored tick. "Once" can mean latch after
     // the first occurrence; the pointwise condition language cannot do
     // that, so ask rather than turning it into two permanent restrictions.
-    if (LooksLikeLocalNumericScope(normalized)) {
+    const bool scopedNumeric=LooksLikeLocalNumericScope(normalized);
+    const bool scoreRestriction=!scopedNumeric && OnlyWhenLead().match(normalized).hasMatch();
+    if (scopedNumeric) {
         const auto scope=QStringLiteral("Say if this is a scoring-time rule. No conditions or actions were applied.");
         static const auto state=Rx(R"(^(?:when|whenever|while|as long as) ([^,;(){}]{1,190}?)(?:\s*,\s*(?:then )?| then |\s+(?=(?:require|ensure|make sure)\b))(.+)$)");
         static const auto tail=Rx(R"(^(?<need>(?:require|ensure|make sure) .+?) (?<!only )(?:while|when|whenever|as long as) (?<guard>[^,;(){}]{1,190})$)");
@@ -1549,6 +1563,23 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         return {};
     }
     if (parsed.steps.isEmpty()) { problem = QStringLiteral("Nothing to do."); return {}; }
+    if (scoreRestriction) {
+        // Preserve independent setup edits alongside the score restriction;
+        // never run an action now that could be meant to wait for the state.
+        const bool hasCondition=std::any_of(parsed.steps.begin(),parsed.steps.end(),
+            [](const LocalProgramStep &step) { return step.kind==u"condition"; });
+        const bool onlySetup=std::all_of(parsed.steps.begin(),parsed.steps.end(),[](const LocalProgramStep &step) {
+            if (step.kind!=u"command") return true;
+            if (!step.command) return false;
+            const auto action=step.command->action;
+            return action==LocalAction::SetTarget || action==LocalAction::SetStrategy ||
+                   action==LocalAction::UseCpu || action==LocalAction::SetBackend || action==LocalAction::CpuWorkers;
+        });
+        if (!hasCondition || !onlySetup) {
+            problem=QStringLiteral("Say if this is a scoring-time rule. No conditions or actions were applied.");
+            return {};
+        }
+    }
     // A contiguous chain of condition atoms joined by spoken AND must keep
     // normal Boolean precedence regardless of unrelated surrounding actions.
     // A sequencing marker (comma/then) instead starts an independent rule.
