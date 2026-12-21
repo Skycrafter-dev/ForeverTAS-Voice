@@ -17,6 +17,7 @@ void ClearFramesMemo();
 namespace fvoice {
 namespace {
 QSet<QString> &Capabilities() { static QSet<QString> names; return names; }
+QSet<QString> &ContextFields() { static QSet<QString> names; return names; }
 bool &Initialized() { static bool done = false; return done; }
 
 std::string Dump(const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString(); }
@@ -39,6 +40,9 @@ std::string Init(const std::string &capabilities) {
     Capabilities().clear();
     for (const auto &c : o.value(QStringLiteral("capabilities")).toArray())
         Capabilities().insert(c.toObject().value(QStringLiteral("name")).toString());
+    ContextFields().clear();
+    for (const auto &c : o.value(QStringLiteral("context")).toArray())
+        ContextFields().insert(c.toObject().value(QStringLiteral("name")).toString());
     Initialized() = true;
     return Dump({{"ok", true}});
 }
@@ -53,7 +57,17 @@ std::string Understand(const std::string &request) {
     forevertas::language::ClearNumberNormalizationMemo();
     forevertas::language::ClearFramesMemo();
 #endif
-    const auto q = QJsonDocument::fromJson(QByteArray::fromStdString(request)).object();
+    auto q = QJsonDocument::fromJson(QByteArray::fromStdString(request)).object();
+    q.remove(QStringLiteral("_fv_advertised_post052"));
+    QJsonObject post052;
+    for (const auto &name : {QStringLiteral("setup.gpu_basic_v1"), QStringLiteral("setup.basic_start_v1"),
+                            QStringLiteral("setup.distance_to_finish_configure_v1")}) {
+        if (Capabilities().contains(name)) post052.insert(name, true);
+    }
+    for (const auto &name : {QStringLiteral("local_gpu_setter_v1"), QStringLiteral("choice_reply_readings_v1")}) {
+        if (ContextFields().contains(name)) post052.insert(name, true);
+    }
+    if (!post052.isEmpty()) q.insert(QStringLiteral("_fv_advertised_post052"), post052);
     QJsonObject r = AnswerLocalVoiceRequest(q);
     if (Initialized()) {
         bool missing = r.value(QStringLiteral("kind")).toString() == u"program" && !Supported(r.value(QStringLiteral("steps")).toArray());
@@ -68,6 +82,10 @@ std::string Understand(const std::string &request) {
     }
     r.insert(QStringLiteral("module"), QString::fromLatin1(kModuleVersion));
     return Dump(r);
+}
+
+bool HasAdvertisedCapability(const std::string &name) {
+    return Initialized() && Capabilities().contains(QString::fromStdString(name));
 }
 
 std::string Info() {

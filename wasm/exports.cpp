@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include "selftest_cases.inc"  // generated: const char kSelftestCases[] (JSON Lines)
 
@@ -31,7 +33,24 @@ std::string Selftest() {
         const std::size_t n = e ? std::size_t(e - p) : std::strlen(p);
         if (n) {
             if (!first) out += ',';
-            out.append(p, n);
+            // Keep the old exact refusal in these fixtures. On a host that
+            // advertises its replacement, assert the exact new setup-only
+            // result instead. This uses the fixed init surface, never the
+            // command parser and never a field from the test request.
+            // The optional key is first in its fixture. Do not scan or
+            // parse the other ~1.4 MiB inside the 20M self-test list budget.
+            static constexpr char advertisedKey[] = "{\"advertised_expect\":";
+            if (n >= sizeof(advertisedKey)-1 && p[2] == 'a' &&
+                std::memcmp(p, advertisedKey, sizeof(advertisedKey)-1) == 0) {
+                auto c = QJsonDocument::fromJson(QByteArray(p, n)).object();
+                const auto alternate = c.value(QStringLiteral("advertised_expect")).toObject();
+                c.remove(QStringLiteral("advertised_expect"));
+                if (fvoice::HasAdvertisedCapability(alternate.value(QStringLiteral("capability")).toString().toStdString()))
+                    c.insert(QStringLiteral("expect"), alternate.value(QStringLiteral("expect")));
+                out += QJsonDocument(c).toJson(QJsonDocument::Compact).toStdString();
+            } else {
+                out.append(p, n);
+            }
             first = false;
         }
         p += n + (e ? 1 : 0);

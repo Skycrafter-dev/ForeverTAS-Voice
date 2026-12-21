@@ -1444,7 +1444,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
 
 // Words answering a card (choiceResponse): the option they choose, a cancel, or why not. Voice
 // answers need the engine's evidence: a native final or a calibrated confidence.
-QJsonObject decideChoiceAnswer(const LocalVoiceInput &in)
+QJsonObject decideChoiceAnswer(const LocalVoiceInput &in, bool explicitOptionNumber = false)
 {
     const LocalVoicePending &pending = *in.pending;
     QList<BeamChoice> choices;
@@ -1460,7 +1460,7 @@ QJsonObject decideChoiceAnswer(const LocalVoiceInput &in)
     const auto unrelated = [](const QString &why) {
         return QJsonObject{{"kind", "refuse"}, {"reason", why}, {"status_hint", "unrelated"}};
     };
-    const ChoiceSelection answer = ResolveChoiceAnswer(in.text, choices);
+    const ChoiceSelection answer = ResolveChoiceAnswer(in.text, choices, explicitOptionNumber);
     if (answer.action == ChoiceAnswer::Cancel && allowCancel)
         return QJsonObject{{"kind", "refuse"}, {"reason", QStringLiteral("Nothing changed.")}, {"status_hint", "cancelled"}};
     if (!allowSelect) return unrelated(QStringLiteral("Choose an option or cancel."));
@@ -1895,9 +1895,214 @@ QJsonObject GuardWriteAgreement(QJsonObject answer,const QJsonObject &request,co
 }
 
 }
+namespace {
+
+// Only fv_init can enable these. The module entry point removes caller-supplied
+// feature flags before rebuilding them from the host's immutable advertised surface.
+const auto kPost052 = QStringLiteral("_fv_advertised_post052");
+QString setupText(const QString &source) {
+    if(source.size()>200 || source.contains(u'\n') || source.contains(u'\r') ||
+       source.contains(QChar::Null) || IsQuestion(source) || IsNarration(source)) return {};
+    QString other;
+    if(ToSomeoneElse(source,&other) || Reported(source,&other)) return {};
+    return language::NormalizeSpoken(ExactDomainSurface(WithoutAudience(source)));
+}
+QJsonObject setupStep(const QString &id,const QJsonObject &args={}) {
+    return {{"capability",id},{"args",args}};
+}
+QJsonObject preserveStagedChoice(QJsonObject answer,const QJsonObject &request) {
+    if(request.value("preview_staged").toBool()) {
+        answer=refuse(QStringLiteral("The staged checkpoint plan changed. Nothing ran."),"blocked");
+        answer.insert("restore_preview",true);
+    }
+    return answer;
+}
+std::optional<QJsonObject> post052Setup(const QString &source,const QJsonObject &context,const QJsonObject &host) {
+    const auto mentions=[&](const char *term){return source.contains(QLatin1String(term),Qt::CaseInsensitive);};
+    if (!mentions("gpu") && !mentions("graphics") && !mentions("cuda") && !mentions("hip") &&
+        !mentions("nvidia") && !mentions("amd") && !mentions("brute") && !mentions("basic") && !mentions("finish"))
+        return {};
+    auto text=setupText(source);
+    if(text.startsWith("please "))text=text.mid(7);
+    if(text.endsWith(" please"))text.chop(7);
+    if(text.isEmpty())return {};
+    const auto gpuCap=QStringLiteral("setup.gpu_basic_v1");
+    const auto basicCap=QStringLiteral("setup.basic_start_v1");
+    const auto distanceCap=QStringLiteral("setup.distance_to_finish_configure_v1");
+    static const QString device=QStringLiteral(
+        R"((gpu|graphics card|graphics processor|cuda|nvidia(?: gpu| graphics card)?|hip|amd(?: gpu| graphics card)?))");
+    static const QString basic=QStringLiteral(R"(basic brute[- ]?force)");
+    static const QString brute=QStringLiteral(R"((?:basic )?brute[- ]?force)");
+    static const QRegularExpression gpuSetter(QStringLiteral(
+        R"(^(?:use|enable|choose|select|switch to|turn on) (?:the )?)")+device+QStringLiteral(
+        R"((?: (?:search|searching|backend)(?: for (?:this|the current) search)?| (?:for (?:the )?search(?:es)?|to search))$)"));
+    static const QRegularExpression gpuFirst(QStringLiteral(
+        R"(^(?:use|enable|choose|select|switch to|turn on|set up) (?:the )?)")+device+
+        QStringLiteral(R"((?: (?:for|with)(?: the)?)? )")+brute+QStringLiteral(R"((?: search(?:ing)?)?$)"));
+    static const QRegularExpression strategyFirst(QStringLiteral(
+        R"(^(?:use|set up|configure|select|switch to|enable) (?:the )?)")+brute+
+        QStringLiteral(R"((?: search)? (?:on|using|with) (?:the )?)")+device+QStringLiteral("$"));
+    static const QRegularExpression setBoth(QStringLiteral(
+        R"(^(?:set|change|switch) (?:the )?(?:search )?strategy to )")+basic+
+        QStringLiteral(R"((?:,? and (?:set|change|switch) (?:the )?(?:search )?backend to (?:the )?))")+device+QStringLiteral("$"));
+    static const QRegularExpression useDevice(QStringLiteral(
+        R"(^(?:put|move|switch) (?:my |the )?search (?:on|to) (?:the )?)")+device+QStringLiteral("$"));
+    if(text.contains("gpu") || text.contains("graphics") || text.contains("cuda") ||
+       text.contains("hip") || text.contains("nvidia") || text.contains("amd")) {
+        const auto first=gpuFirst.match(text), second=strategyFirst.match(text), both=setBoth.match(text);
+        const auto setter=gpuSetter.match(text), move=useDevice.match(text);
+        const bool pair=first.hasMatch() || second.hasMatch() || both.hasMatch();
+        // Older requests can carry the former flat GPU choices even when
+        // evaluated by a newer host. Preserve that contract; only use the
+        // versioned setter readiness when the new context is actually present.
+        if(host.value("local_gpu_setter_v1").toBool() && context.value("local_gpu_setter_v1").isObject() &&
+           ((pair && host.value(gpuCap).toBool()) ||
+            (!pair && (setter.hasMatch() || move.hasMatch() || !localGpuRequest(text).isEmpty())))) {
+            const auto gpu=context.value("local_gpu_setter_v1").toObject();
+            if(!gpu.value("editable").toBool())
+                return refuse(QStringLiteral("The search setup is not editable right now."),"blocked");
+            QStringList available;
+            for(const auto &row:gpu.value("available").toArray()) {
+                const auto id=row.toString();
+                if((id=="cuda" || id=="hip") && !available.contains(id))available.append(id);
+            }
+            const auto name=(first.hasMatch()?first:second.hasMatch()?second:both.hasMatch()?both:setter.hasMatch()?setter:move).captured(1);
+            QString id;
+            if(name=="cuda" || name.startsWith("nvidia")) id=QStringLiteral("cuda");
+            else if(name=="hip" || name.startsWith("amd")) id=QStringLiteral("hip");
+            else if(available.size()==1) id=available.front();
+            else if(available.contains(gpu.value("selected").toString())) id=gpu.value("selected").toString();
+            if(id.isEmpty() && available.size()>1)
+                return clarify(QStringLiteral("Which graphics card, NVIDIA or AMD?"));
+            if(!available.contains(id))
+                return refuse(QStringLiteral("That GPU isn't available for search."),"blocked");
+            if(pair) return program(QJsonArray{setupStep(gpuCap,{{"backend",id}})});
+            return program(QJsonArray{intentStep(LocalIntent{A::SetBackend,id})});
+        }
+    }
+
+    if(host.value(basicCap).toBool() && (text.contains("brute") || text.contains("basic"))) {
+        static const QRegularExpression launch(QStringLiteral(
+            R"(^(?:start|run|launch) (?:(?:the |my )?search (?:with|using) |(?:a |the )?))")+
+            basic+QStringLiteral(R"((?: search)?(?: now)?$)"));
+        static const QRegularExpression configureAndLaunch(QStringLiteral(
+            R"(^(?:(?:set|change|switch) (?:the )?(?:search )?strategy to |(?:use|select) (?:the )?))")+
+            basic+QStringLiteral(R"((?:,? (?:and|then|and then) (?:start|run|launch) (?:it|(?:the |my )?search)(?: now)?)$)"));
+        static const QRegularExpression verb(QStringLiteral(
+            R"(^brute[- ]?force (?:this|this run|this setup|it)(?: now)?$)"));
+        static const QRegularExpression explicitlyNow(QStringLiteral(R"(\bnow\s*[.!]?\s*$)"),
+                                                       QRegularExpression::CaseInsensitiveOption);
+        if(launch.match(text).hasMatch() || configureAndLaunch.match(text).hasMatch() ||
+           (verb.match(text).hasMatch() && explicitlyNow.match(source).hasMatch()))
+            return program(QJsonArray{setupStep(basicCap),intentStep(LocalIntent{A::Start})});
+    }
+
+    if(host.value(distanceCap).toBool() && text.contains("finish")) {
+        static const QString objective=QStringLiteral(
+            R"((?:the )?(?:smallest |minimum )?(?:remaining distance|distance(?: remaining| left)?) to (?:the )?finish)");
+        static const QString time=QStringLiteral(
+            R"( (?:as )?(?:measured )?at ((?:\d{1,8}(?:\.\d{1,3})?|\.\d{1,3}))\s*(milliseconds?|ms|seconds?|secs?|s))");
+        static const QString noLaunch=QStringLiteral(
+            R"((?:,? (?:without (?:starting|running|launching)(?: (?:it|(?:the )?search))?|(?:do not|don't) (?:start|run|launch)(?: (?:it|(?:the )?search))?(?: yet)?|(?:leave|keep) (?:the )?search stopped))?$)");
+        static const QRegularExpression target(QStringLiteral(
+            R"(^(?:(?:set|change|switch) (?:the |my |this )?(?:search )?(?:target|objective) to |(?:target|score by|configure|optimi[sz]e for|set up|use) ))")+
+            objective+time+noLaunch);
+        static const QRegularExpression strategy(QStringLiteral(
+            R"(^(?:(?:configure|use|set up|select) (?:the )?))")+brute+
+            QStringLiteral(R"((?: search)?(?:,? (?:and aim for|minimizing|to minimi[sz]e|for))? )")+
+            objective+time+noLaunch);
+        auto m=strategy.match(text);
+        const bool useBasic=m.hasMatch();
+        if(!useBasic)m=target.match(text);
+        if(m.hasMatch()){
+            const auto unit=m.captured(2);
+            const auto raw=m.captured(1).toDouble()*(unit=="ms" || unit.startsWith("millisecond")?1.:1000.);
+            const auto at=std::round(raw);
+            if(at<10 || at>36000000 || std::abs(at-raw)>1e-6 || std::fmod(at,10.)!=0)
+                return refuse(QStringLiteral("Use a positive time on the race's 10 ms clock."),"invalid");
+            return program(QJsonArray{setupStep(distanceCap,{{"at_ms",at},{"basic",useBasic}})});
+        }
+    }
+    return {};
+}
+
+// One selected intent for the whole final. A different, malformed or
+// ungrounded plausible reading must not turn a setup request into a launch,
+// or an explicitly named GPU into whichever device happens to be ready.
+template<typename Agrees>
+bool verifiedPost052Readings(const QJsonArray &rows,Agrees agrees) {
+    if(rows.size()>12)return false;
+    double best=-std::numeric_limits<double>::infinity();
+    for(const auto &row:rows){
+        const auto o=row.toObject();
+        const auto score=o.value("logprob"), words=o.value("text");
+        if(o.value("nonfinite").toBool() || !score.isDouble() || !std::isfinite(score.toDouble()) ||
+           !words.isString() || words.toString().trimmed().isEmpty() || words.toString().size()>256 ||
+           words.toString().contains(u'\n') || words.toString().contains(u'\r') || words.toString().contains(QChar::Null))
+            return false;
+        best=std::max(best,score.toDouble());
+    }
+    for(const auto &row:rows) {
+        const auto o=row.toObject();
+        if(o.value("logprob").toDouble()>=best-3. && !agrees(o.value("text").toString()))return false;
+    }
+    return true;
+}
+QJsonObject post052Envelope(QJsonObject answer,const QJsonObject &request) {
+    answer.insert("interface",1); answer.insert("id",request.value("id"));
+    if(request.contains("context_revision"))answer.insert("context_revision",request.value("context_revision"));
+    if(answer.value("kind").toString()=="clarify") {
+        answer.insert("question_id",QStringLiteral("q-")+request.value("id").toString());
+        if(!answer.contains("options"))answer.insert("options",QJsonArray{});
+    }
+    return answer;
+}
+std::optional<QJsonObject> post052Answer(const QJsonObject &request) {
+    const auto host=request.value(kPost052).toObject();
+    if(host.isEmpty() || !request.value("final").toBool(true))return {};
+    const auto context=request.value("context").toObject();
+    const auto input=LocalVoiceInputFromRequest(request);
+    const auto rows=request.value("alternatives").toArray();
+    if(input.pending) {
+        if(!input.speech || !host.value("choice_reply_readings_v1").toBool() ||
+           !context.value("choice_reply_readings_v1").toBool())return {};
+        const auto choice=decideChoiceAnswer(input,true);
+        const auto status=choice.value("status_hint").toString();
+        if(status=="choice" || status=="cancelled") {
+            if(!verifiedPost052Readings(rows,[&](const QString &word){
+                auto alternative=input; alternative.text=word;
+                const auto pick=decideChoiceAnswer(alternative,true);
+                return pick.value("status_hint")==status && pick.value("choice")==choice.value("choice");
+            })) return post052Envelope(refuse(QStringLiteral("I heard more than one choice. Say its number or click it."),"unrelated"),request);
+        }
+        return post052Envelope(choice,request);
+    }
+    // Readings-only is the app's proposal path, never a new executable program.
+    if(request.value("mode").toString()=="readings")return {};
+    auto result=post052Setup(input.text,context,host);
+    if(!result)return {};
+    if(input.previewStaged)return post052Envelope(preserveStagedChoice(*result,request),request);
+    if(input.speech && result->value("kind").toString()=="program") {
+        const auto score=input.confidence;
+        if(!input.nativeFinal && !(std::isfinite(score) && score>=.92 && score<=1.))
+            return post052Envelope(proposal(),request);
+        const auto expected=result->value("steps");
+        if(!verifiedPost052Readings(rows,[&](const QString &word){
+            if(word==input.text)return true;
+            const auto other=post052Setup(word,context,host);
+            // An explicit CUDA/HIP setter and its generic wording may name
+            // the same bound device. Exact program, not a shared first verb.
+            return other && other->value("kind").toString()=="program" && other->value("steps")==expected;
+        }))return post052Envelope(refuse(QStringLiteral("The readings disagree about this search setup. Nothing ran."),"disagree"),request);
+    }
+    return post052Envelope(*result,request);
+}
+} // namespace
+
 QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
 {
     ProgramMemo().clear();
+    if (const auto next=post052Answer(request)) return *next;
     const QString transcript = request.value(QLatin1String("transcript")).toString();
     const auto grounded=groundCheckpointCue(groundCurrentDevices(request));
     if (request.value(QLatin1String("mode")).toString() == QLatin1String("readings")) {
