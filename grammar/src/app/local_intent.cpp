@@ -2426,7 +2426,14 @@ static std::optional<LocalIntent> ConversationalPassWindow(const QString &text, 
         return QStringLiteral("checkpoint");
     };
     if (bareClock.match(from).hasMatch()) from+=" seconds";
-    if (const auto bound=event(from);!bound.isEmpty()) from=bound;
+    static const QRegularExpression strictlyAfter(R"(^(?:(?:just|immediately) )?after (.{1,55})$)");
+    if (const auto late=strictlyAfter.match(from);late.hasMatch()) {
+        const auto bound=event(late.captured(1));
+        if (bound.isEmpty() || bound==QLatin1String("finish")) return {};
+        // "After the pickup" excludes that tick; "from the pickup"
+        // includes it. Even in speech don't round one into the other.
+        from=QStringLiteral("just after ")+bound;
+    } else if (const auto bound=event(from);!bound.isEmpty()) from=bound;
     else if (!PassWindowStart(from)) return {};
     if (const auto bound=event(to);!bound.isEmpty()) to=bound;
     else return {};

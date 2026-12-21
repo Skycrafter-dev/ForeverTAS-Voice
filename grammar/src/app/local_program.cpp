@@ -537,8 +537,15 @@ QString GroundGeometryWording(const QString &c) {
             const auto dim=!m.captured(2).isEmpty()?m.captured(2):!m.captured(3).isEmpty()?m.captured(3):m.captured(6);
             return QStringLiteral("make the box ")+amount(n)+" m "+dim;
         }
-        if (c.contains(QLatin1String(" by ")) || c.contains(QLatin1String(" long ")) || c.contains(QLatin1String(" wide "))) {
-            static const auto footprint=Rx(R"(^(?:give (?:the |my )?box (?:a )?|(?:i want )?(?:the |my )?box (?:to be |(?:should|must) be )?|make it )(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (?:by|x) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?(?: footprint| again for (?:the |my )?target box|\s*,?\s*(?:same height as before|with the same height|keeping (?:the )?height the same))$)");
+        // A footprint edit has two named axes and an explicitly retained
+        // height. Don't infer a third dimension or a new target.
+        static const auto namedFootprint=Rx(R"(^(?:set|change) (?:the |my )?(?:selected |current )?(?:target )?box(?:'s)? (length|width) to (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s*[,;]? (?:and )?(?:the )?(length|width) to (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?\s*[,;]? (?:without changing (?:the |its )?height|keep (?:the |its )?height (?:unchanged|the same)|keeping (?:the |its )?height (?:unchanged|the same))$)");
+        if (const auto m=namedFootprint.match(c);m.hasMatch() && m.captured(1)!=m.captured(3)) {
+            const bool lengthFirst=m.captured(1)==QLatin1String("length");
+            return QStringLiteral("resize the box to ")+m.captured(lengthFirst?2:4)+" by "+m.captured(lengthFirst?4:2);
+        }
+        if (c.contains(QLatin1String(" by ")) || c.contains(QLatin1String(" x ")) || c.contains(QLatin1String(" long ")) || c.contains(QLatin1String(" wide "))) {
+            static const auto footprint=Rx(R"(^(?:give (?:the |my )?box (?:a )?|(?:i want )?(?:the |my )?box (?:to be |(?:should|must) be )?|make it |(?:set|resize) (?:the |my )?(?:selected |current )?(?:target )?box to )(\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (?:by|x) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)?(?: footprint| again for (?:the |my )?target box|\s*,?\s*(?:same height(?: as before)?|with the same height|keeping (?:the )?height the same))$)");
             if (const auto m=footprint.match(c);m.hasMatch())
                 return "resize the box to "+m.captured(1)+" by "+m.captured(2);
             static const auto orthogonal=Rx(R"(^(?:(?:i want )?(?:the |my )?box(?: to be| should be| must be)?|make (?:the |my )?box) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (long|wide) (?:and|by) (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)? (long|wide)(?:\s*,?\s+(?:keeping|with) (?:the )?same height)?$)");
@@ -611,7 +618,7 @@ bool CoreGeometry(const QString &source, Parsed &out) {
     static const auto heightAdjective=Rx(R"(^make (it|(?:the |my )?(?:selected |current )?(?:box|point|target)) (lower|higher)$)");
     static const auto putDelta=Rx(R"(^put (my (?:box|point|target)|the (?:selected |current )?(?:box|point|target)|it) (up|down|left|right|back|forward) (?:by )?(\d+(?:\.\d+)?)\s*(m|metres?|meters?)(?: again)?$)");
     static const auto putDeltaReversed=Rx(R"(^(?:put|place) (my (?:box|point|target)|the (?:selected |current )?(?:box|point|target)|it) (\d+(?:\.\d+)?)\s*(m|metres?|meters?) (up|down|left|right|back|backward|backwards|forward|forwards)(?: again)?$)");
-    static const auto relativeToCurrent=Rx(R"(^(?:it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?) (above|below|ahead|behind|left of|right of) where (it|(?:my |the )?(?:target|box|point)) is(?: now)?$)");
+    static const auto relativeToCurrent=Rx(R"(^(it|(?:my |the )?(?:target|box|point)) (?:must|should|needs to) be (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?) (above|below|ahead(?: of)?|behind|left of|right of) where (it|(?:my |the )?(?:target|box|point)) is(?: now)?$)");
     // Existing-object aliases always use a measured delta and the same
     // selected-object capability; they never fall back to box allocation.
     static const auto heldHeight = Rx(R"(^(?:i want )?(it|(?:the |my |that )?(?:box|point|target)) (?:should be|must be|needs to be|to be) (\d+(?:\.\d+)?|a)\s*(?:m|metres?|meters?) (lower|higher|(?:more )?backwards?|further forward than it is)$)");
@@ -634,8 +641,17 @@ bool CoreGeometry(const QString &source, Parsed &out) {
         if(direction=="forwards")direction="forward";
         motion="move "+m.captured(1)+" "+direction+" "+m.captured(2)+" m";
     }
-    else if(const auto m=relativeToCurrent.match(c);m.hasMatch())
-        motion="move "+m.captured(3)+" "+m.captured(1)+" m "+m.captured(2);
+    else if(const auto m=relativeToCurrent.match(c);m.hasMatch()) {
+        // The subject is the object being moved. The anchor must be its
+        // own current position, not a second object we can't read here.
+        const auto subject=m.captured(1).section(u' ',-1);
+        const auto anchor=m.captured(4).section(u' ',-1);
+        if (subject!="it" && anchor!="it" && anchor!=subject) return false;
+        // A known shape can ground a deictic subject because the host
+        // checks it against the current selection and never switches it.
+        const auto selected=subject=="it" && anchor!="it"?m.captured(4):m.captured(1);
+        motion="move "+selected+u' '+unitAmount(m.captured(2))+" m "+m.captured(3);
+    }
     else if(const auto m=heldHeight.match(c);m.hasMatch()) {
         const auto d=m.captured(3);
         motion="move "+m.captured(1)+" "+(d==u"lower"?"down":d==u"higher"?"up":d.contains("back")?"back":"forward")+" "+unitAmount(m.captured(2))+" m";

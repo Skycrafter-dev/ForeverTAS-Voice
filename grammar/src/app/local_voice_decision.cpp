@@ -887,18 +887,36 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
     // A standalone exact angle predicate isn't an action-catalog row.
     // In-margin alternatives must preserve its typed condition before
     // accepting a final, not fall back to a possibly opposite primary.
+    // Apply the same rule to complete scoped geometry, where mishearing
+    // an object's reference or dimensions would change the wrong target.
     static const QRegularExpression angleWord(R"(\b(?:roll|pitch|yaw)\b)",QRegularExpression::CaseInsensitiveOption);
-    if (in.text.size()<=100 && angleWord.match(in.text).hasMatch()) {
-        const auto angleCondition=[](const QString &text) {
+    const bool checkAngle=in.text.size()<=100 && angleWord.match(in.text).hasMatch();
+    const auto contains=[&in](const char *phrase) {
+        return in.text.contains(QLatin1String(phrase),Qt::CaseInsensitive);
+    };
+    const bool checkGeometry=in.text.size()<=145 &&
+        ((contains("where") && (contains("box") || contains("point") || contains("target"))) ||
+         (contains("box") && contains("height") &&
+          (contains("same") || contains("unchanged") || contains("without changing"))));
+    if (checkAngle || checkGeometry) {
+        const auto scopedMeaning=[checkAngle,checkGeometry](const QString &text) {
             QString problem;
             const auto one=ParseProgramOnce(ExactDomainSurface(text),problem);
-            if (!one || one->steps.size()!=1 || one->steps.front().kind!="condition") return QString{};
-            const auto expr=one->steps.front().fields.value("expr").toString();
-            return angleWord.match(expr).hasMatch()?expr:QString{};
+            if (!one || one->steps.size()!=1) return QString{};
+            const auto &step=one->steps.front();
+            if (checkAngle && step.kind=="condition") {
+                const auto expr=step.fields.value("expr").toString();
+                if (angleWord.match(expr).hasMatch()) return expr;
+            }
+            if (checkGeometry && (step.kind=="target_translate_v1" || step.kind=="target_resize_v1"))
+                return step.kind+u' '+QString::fromUtf8(QJsonDocument(step.fields).toJson(QJsonDocument::Compact));
+            return QString{};
         };
-        if (const auto expr=angleCondition(in.text);!expr.isEmpty()) {
-            const auto conflict=[] {
-                return refuse(QStringLiteral("The readings disagree about the angle condition. Nothing changed."),"disagree");
+        if (const auto expected=scopedMeaning(in.text);!expected.isEmpty()) {
+            const bool geometry=expected.startsWith(QLatin1String("target_"));
+            const auto conflict=[geometry] {
+                return refuse(geometry?QStringLiteral("The readings disagree about the target or its dimensions. Nothing changed.")
+                                      :QStringLiteral("The readings disagree about the angle condition. Nothing changed."),"disagree");
             };
             const auto choices=request.value("alternatives").toArray();
             if (choices.size()>12) return conflict();
@@ -917,7 +935,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
                 if (o.value("logprob").toDouble()<best-3.) continue;
                 const auto heard=o.value("text").toString();
                 if (heard==in.text || verified.contains(heard)) continue;
-                if (++different>2 || heard.size()>100 || angleCondition(heard)!=expr) return conflict();
+                if (++different>2 || heard.size()>(geometry?145:100) || scopedMeaning(heard)!=expected) return conflict();
                 verified.insert(heard);
             }
             return decideSpeech(in);
