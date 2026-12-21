@@ -480,6 +480,27 @@ bool FreshTabRequest(const QString &source) {
     return freshTab.match(source).hasMatch();
 }
 
+// Resolve the spoken duration, not a guessed absolute timestamp. The
+// native viewer uses the active replay's own playhead at dispatch.
+QString RelativeReplaySurface(const QString &source,const QString &normalized) {
+    if (source.size()>140 || source.contains(u'?') || source.contains(u'\n') || source.contains(u'\r') ||
+        (!source.contains("earlier",Qt::CaseInsensitive) && !source.contains("later",Qt::CaseInsensitive))) return {};
+    static const QRegularExpression currentAnchor(
+        R"(\bthan (?:right )?now[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression offset(
+        R"(^(?:(?:put|move|take|have) (?:me|it|(?:(?:the|my|this|our) )?(?:(?:current )?replay(?: time)?|playback(?: time)?|playhead|race clock)) (?:to be )?|(?:(?:i (?:want|need) )?(?:(?:the|my|this|our) )?(?:(?:current )?replay(?: time)?|playback(?: time)?|playhead|race clock)) (?:(?:should|must) be |to be )?)((?:\d{1,4}(?:\.\d{1,4})?|\.\d{1,4}))\s*(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?) (earlier|later) than(?: (?:the |its )?(?:current (?:time|playhead|replay time|playback time|position)|where (?:it is|we are)))?$)");
+    const auto m=offset.match(normalized);
+    if (!m.hasMatch() || (normalized.endsWith(" than") && !currentAnchor.match(source).hasMatch())) return {};
+    const auto unit=m.captured(2);
+    const double scale=unit=="ms" || unit.startsWith("millisecond") ? 1. : unit.startsWith("min") ? 60000. : 1000.;
+    const double value=m.captured(1).toDouble()*scale;
+    const auto ms=std::round(value);
+    if (ms<10. || ms>600000. || std::abs(value-ms)>1e-8 || std::fmod(ms,10.)!=0) return {};
+    if (m.captured(3)=="earlier")
+        return QStringLiteral("rewind ")+QString::number(ms/1000.,'f',3)+" seconds";
+    return QStringLiteral("go to +")+QString::number(static_cast<int>(ms))+"ms";
+}
+
 QString ExactDomainSurface(const QString &source) {
     static const QRegularExpression tabDirection(QStringLiteral(R"(^(?:go )?(?:1|one) tab to the (left|right)[.!]?$)"));
     if(const auto nav=tabDirection.match(source.trimmed().toLower());nav.hasMatch())
@@ -488,6 +509,7 @@ QString ExactDomainSurface(const QString &source) {
     if (FreshTabRequest(source.trimmed())) return QStringLiteral("open a new tab");
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
+    if (const auto relative=RelativeReplaySurface(source,t);!relative.isEmpty()) return relative;
     if (t==QLatin1String("use a stationary highlight instead of the moving cursor"))
         return QStringLiteral("use still highlights");
     static const QRegularExpression seeReplay(R"(^(?:let['’]s|let us) see it run[.!]?$)",QRegularExpression::CaseInsensitiveOption);
@@ -870,7 +892,15 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             QRegularExpression::CaseInsensitiveOption);
         return cue.match(t).hasMatch();
     };
-    const auto hasShape=[&](const QString &t) {return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t);};
+    const auto relativeCue=[](const QString &t) {
+        if (t.size()>145) return false;
+        static const QRegularExpression cue(
+            R"(\b(?:rewind|earlier than|later than|go back|jump back)\b|\b(?:go|jump|skip|seek)(?: to)? [+-][0-9.])",QRegularExpression::CaseInsensitiveOption);
+        return cue.match(t).hasMatch();
+    };
+    const auto hasShape=[&](const QString &t) {
+        return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t);
+    };
     const auto choices=request.value("alternatives").toArray();
     const bool primaryCue=hasShape(in.text);
     if (!primaryCue && (choices.size()>12 || std::none_of(choices.begin(),choices.end(),[&](const QJsonValue &v){
@@ -892,6 +922,20 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
                            intent->action==A::RestartAfterAttempts))
                 return QStringLiteral("restart:")+QString::number(static_cast<int>(intent->action))+u'/' +
                        QString::number(intent->integer);
+        }
+        if (relativeCue(text) && !IsQuestion(surface) && !IsNarration(surface)) {
+            const auto intent=parseCommand(surface,problem);
+            if (intent && intent->action==A::Rewind)
+                return QStringLiteral("relative-rewind:")+QString::number(intent->integer);
+            if (intent && intent->action==A::Seek && !intent->replayEvent) {
+                static const QRegularExpression relative(R"(^([+-])(\d{1,6}(?:\.\d{1,4})?|\.\d{1,4})\s*(ms|s)?$)");
+                if (const auto m=relative.match(intent->argument);m.hasMatch()) {
+                    const double v=m.captured(2).toDouble()*(m.captured(3)=="ms"?1.:1000.);
+                    const double ms=std::round(v);
+                    if (ms>0 && ms<=600000. && std::abs(v-ms)<1e-8 && std::fmod(ms,10.)==0)
+                        return QStringLiteral("relative-seek:")+m.captured(1)+QString::number(static_cast<int>(ms));
+                }
+            }
         }
         const bool absolute=absoluteCue(text), posture=postureCue(text);
         if (!absolute && !posture) return {};
@@ -944,7 +988,9 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
                 ?QStringLiteral("The readings disagree about the car's orientation or another condition. Nothing changed.")
                 :heard.startsWith("restart:")
                     ?QStringLiteral("The readings disagree about when to restart. Nothing changed.")
-                    :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+                    :heard.startsWith("relative-")
+                        ?QStringLiteral("The readings disagree about how far to move the replay. Nothing changed.")
+                        :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
         if (in.previewStaged) r.insert("restore_preview",true);
         return r;
     };
