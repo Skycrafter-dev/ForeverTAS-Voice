@@ -530,12 +530,45 @@ QString SelectedHistorySetupSurface(const QString &t) {
     return {};
 }
 
+// These are timing readbacks of two already-selected replay streams.
+// “First” is chronological here: CP1 and ordinal-first are not synonyms.
+QString HistoryPickupReadback(const QString &source) {
+    if (source.size()>175 || !source.contains("history",Qt::CaseInsensitive) ||
+        !source.contains("comparison car",Qt::CaseInsensitive) ||
+        (!source.contains("first",Qt::CaseInsensitive) && !source.contains("1st",Qt::CaseInsensitive))) return {};
+    const auto t=language::NormalizeSpoken(source);
+    static const QString first=QStringLiteral(R"((?:the |their |its )?(?:first|1st) (?:checkpoint|pick ?up|split))");
+    static const QString subject=QStringLiteral(
+        R"((?:(?:the|my|this) )?(?:(?:selected|completed|highlighted) ){0,2}history (?:run|result|preview))");
+    static const QString comparison=QStringLiteral(R"((?:(?:the|my|a) )?(?:loaded )?comparison car)");
+    static const QString pair=QStringLiteral("(?:")+subject+QStringLiteral(" and ")+comparison+u'|' +
+        comparison+QStringLiteral(" and ")+subject+u')';
+    static const QRegularExpression atFirst(QStringLiteral("^(?:at|on) ")+first+
+        QStringLiteral(R"(\s*,?\s+(?:compare|how (?:far|much) (?:ahead|behind) (?:was|is)) )")+subject+
+        QStringLiteral(R"( (?:with|to|against|versus|compared (?:with|to)) )")+comparison+u'$');
+    static const QRegularExpression timeGap(QStringLiteral(
+        R"(^(?:what (?:was|is) the (?:time |timing )?gap between|how much time (?:was there )?between|(?:tell me|show me) the (?:time |timing )?gap between) )")+
+        pair+QStringLiteral(" at ")+first+u'$');
+    static const QRegularExpression whoAhead(QStringLiteral(R"(^(?:which(?: (?:one|1))? |who )(?:was|is) (?:ahead|faster) at )")+
+        first+QStringLiteral(R"(\s*,?\s+(?:)")+subject+QStringLiteral(" or ")+comparison+u'|'+
+        comparison+QStringLiteral(" or ")+subject+QStringLiteral(")$"));
+    static const QRegularExpression secondsAhead(QStringLiteral(
+        R"(^(?:how (?:many seconds|much time) (?:ahead|behind) (?:was|is)) )")+subject+
+        QStringLiteral(R"( (?:with|against|versus|compared (?:with|to)) )")+comparison+
+        QStringLiteral(" at ")+first+u'$');
+    for (const auto *form : {&atFirst,&timeGap,&whoAhead,&secondsAhead})
+        if (form->match(t).hasMatch()) return QStringLiteral(
+            "compare the selected history run with the loaded comparison car at the first checkpoint");
+    return {};
+}
+
 QString ExactDomainSurface(const QString &source) {
     static const QRegularExpression tabDirection(QStringLiteral(R"(^(?:go )?(?:1|one) tab to the (left|right)[.!]?$)"));
     if(const auto nav=tabDirection.match(source.trimmed().toLower());nav.hasMatch())
         return nav.captured(1)=="right"?QStringLiteral("next tab"):QStringLiteral("previous tab");
 
     if (FreshTabRequest(source.trimmed())) return QStringLiteral("open a new tab");
+    if (const auto comparison=HistoryPickupReadback(source);!comparison.isEmpty()) return comparison;
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
     if (const auto relative=RelativeReplaySurface(source,t);!relative.isEmpty()) return relative;
@@ -934,8 +967,12 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             R"(\b(?:selected|highlighted) (?:[a-z]+ ){0,2}(?:result|row|run)\b)",QRegularExpression::CaseInsensitiveOption);
         return selection.match(t).hasMatch();
     };
+    const auto pickupComparisonCue=[](const QString &t) {
+        return t.size()<=175 && t.contains("history",Qt::CaseInsensitive) &&
+            t.contains("comparison car",Qt::CaseInsensitive);
+    };
     const auto hasShape=[&](const QString &t) {
-        return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t)||historyCue(t);
+        return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t)||historyCue(t)||pickupComparisonCue(t);
     };
     const auto choices=request.value("alternatives").toArray();
     const bool primaryCue=hasShape(in.text);
@@ -976,6 +1013,12 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
         if (historyCue(text) && !IsQuestion(surface) && !IsNarration(surface)) {
             const auto intent=parseCommand(surface,problem);
             if (intent && intent->action==A::UseHistorySetup) return QStringLiteral("history:use-setup");
+        }
+        if (pickupComparisonCue(text) && !IsNarration(surface)) {
+            const auto intent=parseCommand(surface,problem);
+            if (intent && intent->action==A::CompareFirstPickup &&
+                intent->pickupReference==LocalPickupReference::LoadedComparisonCar)
+                return QStringLiteral("comparison:first-loaded-history");
         }
         const bool absolute=absoluteCue(text), posture=postureCue(text);
         if (!absolute && !posture) return {};
@@ -1032,7 +1075,9 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
                         ?QStringLiteral("The readings disagree about how far to move the replay. Nothing changed.")
                         :heard.startsWith("history:")
                             ?QStringLiteral("The readings disagree about what to do with the History result. Nothing changed.")
-                            :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+                            :heard.startsWith("comparison:")
+                                ?QStringLiteral("The readings disagree about which split or runs to compare.")
+                                :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
         if (in.previewStaged) r.insert("restore_preview",true);
         return r;
     };
