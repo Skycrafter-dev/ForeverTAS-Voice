@@ -527,6 +527,7 @@ QString ExactDomainSurface(const QString &source) {
         if (const auto m=periodic.match(t);m.hasMatch())
             return QStringLiteral("restart the search every ")+m.captured(1)+u' '+m.captured(2);
     }
+    if (const auto stall=LocalSpokenStallRule(source);!stall.isEmpty()) return stall;
     if (t.contains(QLatin1String("without")) && t.contains(QLatin1String("search"))) {
         static const QRegularExpression stall(R"(^(?:give (?:the |my |this )?search|if (?:the |my |this )?search goes) ([1-9][0-9]{0,3}) (seconds?|minutes?|hours?) without (?:an improvement|a gain|a new best)\s*[,;]? (?:and )?(?:then )?(?:start over|restart|start a new search cycle)$)");
         if (const auto m=stall.match(t);m.hasMatch())
@@ -862,7 +863,14 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             QRegularExpression::CaseInsensitiveOption);
         return cue.match(t).hasMatch();
     };
-    const auto hasShape=[&](const QString &t) {return replayCue(t)||absoluteCue(t)||postureCue(t);};
+    const auto restartCue=[](const QString &t) {
+        if (t.size()>145) return false;
+        static const QRegularExpression cue(
+            R"(\b(?:auto ?restarts?|automatic restarts?|restart|start over|start a new search cycle)\b)",
+            QRegularExpression::CaseInsensitiveOption);
+        return cue.match(t).hasMatch();
+    };
+    const auto hasShape=[&](const QString &t) {return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t);};
     const auto choices=request.value("alternatives").toArray();
     const bool primaryCue=hasShape(in.text);
     if (!primaryCue && (choices.size()>12 || std::none_of(choices.begin(),choices.end(),[&](const QJsonValue &v){
@@ -877,6 +885,13 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             if (intent && (intent->openedReplaySeek || intent->passWindow ||
                             intent->replayFollowup!=LocalReplayFollowup::None))
                 return QStringLiteral("replay:")+QString::fromUtf8(QJsonDocument(EncodeLocalIntent(*intent)).toJson(QJsonDocument::Compact));
+        }
+        if (restartCue(text) && !IsQuestion(surface) && !IsNarration(surface)) {
+            const auto intent=parseCommand(surface,problem);
+            if (intent && (intent->action==A::RestartOnStall || intent->action==A::RestartEvery ||
+                           intent->action==A::RestartAfterAttempts))
+                return QStringLiteral("restart:")+QString::number(static_cast<int>(intent->action))+u'/' +
+                       QString::number(intent->integer);
         }
         const bool absolute=absoluteCue(text), posture=postureCue(text);
         if (!absolute && !posture) return {};
@@ -927,7 +942,9 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             ?QStringLiteral("The readings disagree about the input interval or condition. Nothing changed.")
             :heard.startsWith("posture:")
                 ?QStringLiteral("The readings disagree about the car's orientation or another condition. Nothing changed.")
-                :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+                :heard.startsWith("restart:")
+                    ?QStringLiteral("The readings disagree about when to restart. Nothing changed.")
+                    :QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
         if (in.previewStaged) r.insert("restore_preview",true);
         return r;
     };

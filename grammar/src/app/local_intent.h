@@ -77,6 +77,8 @@ QStringList LocalPickupComparisonVoicePhrases();
 QStringList LocalOrderedReplayVoicePhrases();
 QStringList LocalScopedWindowVoicePhrases();
 bool CorroborateReplayPlayback(const QString &ordinary, const QString &focused, const QString &independent);
+// Whole future restart rule, not an instruction to start a search now.
+QString LocalSpokenStallRule(const QString &source);
 
 QStringList LocalExamples(const QString &prefix, int limit = 6);
 // For every command with a standalone phrase starting with this one word: its first such phrase; empty when the

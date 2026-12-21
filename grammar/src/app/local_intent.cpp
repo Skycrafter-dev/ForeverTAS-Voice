@@ -3495,6 +3495,41 @@ bool AffirmativeReply(const QString &spoken) {
     return reply.match(t).hasMatch() || pronounReply.match(t).hasMatch();
 }
 
+QString LocalSpokenStallRule(const QString &source) {
+    if (source.size()>145 || source.contains(u'?') || source.contains(u'\n') || source.contains(u'\r') ||
+        !(source.contains("without",Qt::CaseInsensitive) || source.contains("with no",Qt::CaseInsensitive)))
+        return {};
+    const auto text=language::NormalizeSpoken(source);
+    // A named or elliptical search, a measured absence of progress,
+    // and an explicit later restart. Not a periodic timer or a stop.
+    static const QRegularExpression rule(R"(^(?:give (?:it|(?:the |my |this )?search)|if (?:it|(?:the |my |this )?search) goes|let (?:it|(?:the |my |this )?search) (?:go|run)(?: for)?) ([a-z0-9. -]{1,40}) (?:without (?:making )?(?:an? )?|with no )(?:improvement|gain|new best|progress)\s*[,;]?\s*(?:and )?(?:then )?(?:start over|restart(?: it| the search)?|start a new search cycle)$)");
+    const auto m=rule.match(text);
+    if (!m.hasMatch()) return {};
+    const auto duration=m.captured(1);
+    static const QRegularExpression quantity(R"(^([a-z0-9. -]{1,22}?)( and a half)? (seconds?|minutes?|hours?)( and a half)?$)");
+    static const QRegularExpression half(R"(^half (?:a|an) (second|minute|hour)$)");
+    const auto unit=quantity.match(duration);
+    double amount=0.;
+    QString scale;
+    if (unit.hasMatch()) {
+        auto n=unit.captured(1);
+        bool ok=true;
+        amount=n=="a" || n=="an" ? 1. : SpokenNumber(n).toDouble(&ok);
+        if (!ok || (!unit.captured(2).isEmpty() && !unit.captured(4).isEmpty())) return {};
+        if (!unit.captured(2).isEmpty() || !unit.captured(4).isEmpty()) amount+=.5;
+        scale=unit.captured(3);
+    } else if (const auto m=half.match(duration);m.hasMatch()) {
+        amount=.5;
+        scale=m.captured(1);
+    } else return {};
+    const double seconds=amount*(scale.startsWith(u'h')?3600:scale.startsWith(u'm')?60:1);
+    if (!std::isfinite(seconds) || seconds<10. || seconds>=360000. ||
+        std::abs(std::round(seconds)-seconds)>1e-8) return {};
+    const auto time=QString::number(int(std::round(seconds)))+" seconds";
+    return seconds<=9999. ? QStringLiteral("restart the search after ")+time+" without improvement"
+                          : QStringLiteral("set stall restart to ")+time;
+}
+
 std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &problem) {
     if(AffirmativeReply(spokenRaw)){problem=QStringLiteral("There is nothing to confirm. Say the command on its own.");return {};}
     if(OtherAppRequest(spokenRaw)){problem=QStringLiteral("ForeverTAS cannot do that in another app. Nothing changed.");return {};}
@@ -3502,6 +3537,7 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     static const QRegularExpression scoped(R"(\b(?:just|only)\s+for\s+(?:the\s+)?(?:current|this|next|one|a)\s+(?:run|attempt|attempts|search|tab|time|minute|while)\b|\btemporarily\b|\bfor\s+(?:the\s+)?next\s+\d+\s+(?:runs?|attempts?|minutes?|seconds?)\b)",QRegularExpression::CaseInsensitiveOption);
     if(scoped.match(spokenRaw).hasMatch()){problem=QStringLiteral("ForeverTAS cannot limit that to a time or a run. Nothing changed.");return {};}
     QString raw=TrimSpokenPadding(language::StripDiscourse(spokenRaw));
+    if (const auto stall=LocalSpokenStallRule(raw);!stall.isEmpty()) raw=stall;
     // Explicit absolute input navigation wins over the broad "last" frame
     // (also used for "previous"). The shared normalizer grounds the whole
     // noun phrase, including "very last input change" and "latest input event".
