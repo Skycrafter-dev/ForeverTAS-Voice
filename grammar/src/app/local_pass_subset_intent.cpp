@@ -9,7 +9,7 @@ std::optional<BrakeWriterExclusion> ParseBrakeWriterExclusion(const QString &nor
     // Match the entire command. This branch cannot silently drop unrelated
     // prefixes/suffixes, convert "except first enabled", or widen to all.
     static const QRegularExpression clause(QStringLiteral(
-        R"(^(?:disable|turn off) (?:all )?(?:brake[- ]writing (?:modifier )?passes|(?:modifier )?passes (?:that |which )?(?:write(?: to)?|modify|change) (?:the )?brake inputs?) except (?:the )?first(?:( matching(?: one| pass)?| in the (?:passes|setup) list| one| pass))?$)"));
+        R"(^(?:disable|turn off) (?:all )?(?:brake[- ]writing (?:modifier )?passes|(?:modifier )?passes (?:that |which )?(?:write(?: to)?|modify|change) (?:the )?brake(?: inputs?)?) except (?:the )?(?:first|1st)(?:( matching(?: one| 1| pass)?| in the (?:passes|setup) list| one| 1| pass))?$)"));
     const auto match=clause.match(normalized);
     if (!match.hasMatch()) return std::nullopt;
     const auto tail=match.captured(1);

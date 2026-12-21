@@ -2569,7 +2569,44 @@ static int SpokenPassIndex(QString word) {
     return ok && value>=1 && value<=99?value:0;
 }
 
+// A counted group plus access, channel and state is a complete pass
+// edit, even when the group comes first. Don't turn read-selectors into
+// write-selectors or confuse the analog Gas channel with Accelerate.
+static std::optional<LocalIntent> ScopedPassState(const QString &text, QString &problem) {
+    if (text.size()>140 || !(text.contains("input") || text.contains("pass"))) return {};
+    if (!(text.contains("brake") || text.contains("steering") ||
+          text.contains("acceleration") || text.contains("gas"))) return {};
+    static const QString state=QStringLiteral(R"((on|off|enabled|disabled|turned on|turned off))");
+    static const QString channel=QStringLiteral(R"((brake|steering|acceleration|gas))");
+    static const QString group=QStringLiteral(
+        R"((?:everything|anything|every (?:modifier )?pass|all (?:of )?(?:(?:the|my) )?(?:modifier )?passes))");
+    static const QString access=QStringLiteral(
+        R"((?:that (read[s]?|writ(?:e|es)|edit[s]?|change[s]?|modif(?:y|ies))|((?:read|writ|edit|chang|modify)ing))(?: (?:to|on))?)");
+    static const QString selector=group+u' '+access+QStringLiteral(" (?:(?:the|my) )?")+channel+
+        QStringLiteral(R"((?: inputs?)?)");
+    static const QRegularExpression desire(QStringLiteral("^(?:i (?:want|need) )")+selector+
+        QStringLiteral(" (?:to be )?")+state+u'$');
+    static const QRegularExpression directive(u'^'+selector+
+        QStringLiteral(" (?:should|must) be ")+state+u'$');
+    static const QRegularExpression fronted(u'^'+selector+
+        QStringLiteral(R"(\s*,?\s+(?:turn|switch) (?:it|them) (on|off)$)"));
+    static const QRegularExpression attributive(QStringLiteral(R"(^(?:all (?:the |my )?)?)")+channel+
+        QStringLiteral(R"([ -](reading|writing|editing|changing|modifying) (?:modifier )?passes (?:should|must) be )")+state+u'$');
+    const auto canonical=[&problem](const QString &scope,const QString &predicate,const QString &value) {
+        const bool on=value=="on" || value=="enabled" || value=="turned on";
+        return ParseLegacyIntent(QString(on?"enable":"disable")+
+            " all passes that "+(predicate.startsWith("read")?"read ":"modify ")+scope+" inputs",problem);
+    };
+    for (const auto *form : {&desire,&directive,&fronted})
+        if (const auto m=form->match(text);m.hasMatch())
+            return canonical(m.captured(3),m.captured(1).isEmpty()?m.captured(2):m.captured(1),m.captured(4));
+    if (const auto m=attributive.match(text);m.hasMatch())
+        return canonical(m.captured(1),m.captured(2),m.captured(3));
+    return {};
+}
+
 static std::optional<LocalIntent> ConversationalPassEdits(const QString &text, QString &problem) {
+    if (const auto state=ScopedPassState(text,problem)) return state;
     if (!text.contains(QLatin1String("pass")) && !text.contains(QLatin1String("modifier")) &&
         !text.contains(QLatin1String("gas input"))) return {};
     // Numbered modifier edits only. "Swap the order" with no panel can't

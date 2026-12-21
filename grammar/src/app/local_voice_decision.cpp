@@ -932,6 +932,71 @@ std::optional<QJsonObject> DecideScopedTimingSpeech(const QJsonObject &request,c
     return std::nullopt;
 }
 
+// An unavailable pass group still contributes acoustic evidence. The
+// native binder may have no matches for steering, for example; that is
+// not permission to commit the other reading's brake edits.
+std::optional<QJsonObject> UnsettledPassSpeech(const QJsonObject &request,const LocalVoiceInput &in,bool redundantCard) {
+    const auto cue=[](const QString &text) {
+        if (text.size()>140) return false;
+        static const QRegularExpression domain(
+            R"(\b(?:pass(?:es)?|modifiers?|inputs?)\b)",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression channel(
+            R"(\b(?:brake|steering|accelerat(?:e|ion)|gas)\b)",QRegularExpression::CaseInsensitiveOption);
+        return domain.match(text).hasMatch() && channel.match(text).hasMatch();
+    };
+    const auto meaning=[&](const QString &text) -> QString {
+        if (!cue(text) || IsQuestion(text) || IsNarration(text)) return {};
+        QString problem,rest;
+        if (ToSomeoneElse(text,&rest) || Reported(text,&rest)) return {};
+        const auto cmd=parseCommand(ExactDomainSurface(text),problem);
+        if (!cmd || (cmd->action!=A::PassEnable && cmd->action!=A::PassDisable)) return {};
+        // Native mutation cares about direction, access, channel, and
+        // the exclusion's ordinal domain. Argument is a display label.
+        return QString::number(static_cast<int>(cmd->action))+u'/' +
+               QString::number(static_cast<int>(cmd->predicate.channel))+u'/' +
+               QString::number(static_cast<int>(cmd->predicate.access))+u'/' +
+               QString::number(cmd->integer);
+    };
+    const auto choices=request.value("alternatives").toArray();
+    const auto primary=meaning(in.text);
+    const auto disagreement=[&] {
+        auto r=refuse(QStringLiteral("The readings disagree about which passes to change. Nothing changed."),"disagree");
+        if (in.previewStaged) r.insert("restore_preview",true);
+        return r;
+    };
+    if (choices.size()>12) return primary.isEmpty()?std::nullopt:std::make_optional(disagreement());
+    double best=-std::numeric_limits<double>::infinity();
+    for (const auto &row:choices) {
+        const auto o=row.toObject();
+        const auto rank=o.value("logprob");
+        if (!rank.isDouble() || !std::isfinite(rank.toDouble()) || !o.value("text").isString())
+            return primary.isEmpty()?std::nullopt:std::make_optional(disagreement());
+        best=std::max(best,rank.toDouble());
+    }
+    QSet<QString> verified;
+    for (const auto &row:choices) {
+        const auto o=row.toObject();
+        if (o.value("logprob").toDouble()<best-3.) continue;
+        const auto text=o.value("text").toString();
+        if (text==in.text || verified.contains(text)) continue;
+        if (verified.size()>=2) {
+            if (!primary.isEmpty() || cue(text)) return disagreement();
+            continue;
+        }
+        // Scope the extra parse to this lane; the ordinary command
+        // binder remains responsible for complete unrelated readings.
+        if (primary.isEmpty() && !cue(text)) continue;
+        verified.insert(text);
+        if (meaning(text)!=primary) return disagreement();
+    }
+    // The generic binder compares raw number words as well as native
+    // arguments. An explicit "first matching one" and "first matching
+    // pass" can consequently form a card containing only one valid
+    // choice. Remove that extra step only with independent agreement.
+    if (redundantCard && !primary.isEmpty() && !verified.isEmpty()) return decideSpeech(in);
+    return {};
+}
+
 // A spoken final with the engine's N-best readings (interface Change 4): the whole decision is the module's.
 // The readings settle the text (agreement, a card of real alternatives, a seek every reading names, or a
 // disagreement); then the final is accepted when the readings agree (policy 1: a native final whose N-best
@@ -1045,7 +1110,12 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
                          {"rank_only", false}};
     const QJsonObject r = decideReadings(readings);
     const QString kind = r.value(QLatin1String("kind")).toString();
-    if (kind == QLatin1String("bind") || kind == QLatin1String("clarify")) return r;
+    if (kind == QLatin1String("bind")) return r;
+    const bool redundantCard=kind==QLatin1String("clarify") && r.value("status_hint").toString()=="choices" &&
+        r.value("options").toArray().size()==1 && r.value("allow_default").toBool() && r.value("unavailable").toInt(-1)==0;
+    if (kind == QLatin1String("clarify") && !redundantCard) return r;
+    if (const auto pass=UnsettledPassSpeech(request,in,redundantCard)) return *pass;
+    if (kind == QLatin1String("clarify")) return r;
     const QString status = r.value(QLatin1String("status_hint")).toString();
     if (status == QLatin1String("agree")) {
         LocalVoiceInput agreed = in;
