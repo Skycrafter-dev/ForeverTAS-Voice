@@ -154,9 +154,50 @@ std::optional<double> Number(QStringView field) {
 }
 
 const QRegularExpression &WindowRange() {
+    // Capture the entire end reference, even if it is unsupported by this
+    // plan. The independent reading must not hide a different endpoint
+    // behind the old partial match of "checkpoint" in "checkpoint two".
+    static const QString checkpoint=QStringLiteral(
+        R"((?:(?:same )?(?:(?:(?:next|previous|last|first|second|third|fourth) )?checkpoint(?: (?:number )?(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten))?(?: pickup)?|(?:(?:next|previous|last|first|second|third|fourth) )?pickup)|cp ?\d{1,3}|finish)(?: time)?)");
+    static const QString clock=QStringLiteral(
+        R"((?:\d{1,8}(?:\.\d{1,3})?|\.\d{1,3}|(?:(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|half|point|hundred|thousand|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) ){0,4}(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|half|hundred|thousand|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)) (?:milliseconds?|ms|seconds?|secs?|s))");
     static const QRegularExpression pattern(QStringLiteral(
-        R"(^(.{1,40}?) (milliseconds?|ms|seconds?|secs?|s) (?:to|and|until|through|up to) (?:(?:the |that )?checkpoint(?: pickup)?(?: time)?|(?:the |that )pickup(?: time)?)(?:\b|$))"));
+        R"(^(.{1,40}?) (milliseconds?|ms|seconds?|secs?|s) (?:to|and|until|through|up to) ((?:the |that )?(?:)")
+        +checkpoint+u'|'+clock+QStringLiteral(R"())(?:\b|$))"));
     return pattern;
+}
+
+bool WindowEndMatches(const QRegularExpressionMatch &range, const PlanCheckpoint &selected) {
+    auto endpoint=range.captured(3);
+    if (endpoint.startsWith(QLatin1String("the "))) endpoint=endpoint.mid(4);
+    else if (endpoint.startsWith(QLatin1String("that "))) endpoint=endpoint.mid(5);
+    const bool same=endpoint.startsWith(QLatin1String("same "));
+    if (same) endpoint=endpoint.mid(5);
+    if (endpoint.endsWith(QLatin1String(" time"))) endpoint.chop(5);
+    if (endpoint==QLatin1String("checkpoint") || endpoint==QLatin1String("checkpoint pickup") ||
+        endpoint==QLatin1String("pickup")) return true; // resolved from this plan's seek, never a new lookup
+    if (endpoint==QLatin1String("next checkpoint") || endpoint==QLatin1String("next pickup"))
+        return same && selected.kind==PlanCheckpointKind::Next;
+    if (endpoint.startsWith(QLatin1String("cp"))) {
+        bool ok=false;
+        const auto n=endpoint.mid(2).trimmed().toInt(&ok);
+        return ok && selected.kind==PlanCheckpointKind::Number && selected.number==n;
+    }
+    if (endpoint.endsWith(QLatin1String(" pickup"))) {
+        endpoint.chop(7);
+        if (!endpoint.contains(QLatin1String("checkpoint"))) endpoint+=QStringLiteral(" checkpoint");
+    }
+    // Reuse the seek's typed reference and require the whole explicit
+    // endpoint. Ordinal "second pickup" is not necessarily numbered CP2.
+    const auto probe=QStringLiteral("go to ")+endpoint;
+    const auto match=Checkpoint().match(probe);
+    const auto end=CheckpointValue(match);
+    return end && match.capturedLength()==probe.size() && *end==selected;
+}
+
+bool WindowEndHasQualifier(const QString &tail) {
+    static const QRegularExpression altered(QStringLiteral(R"(^\s*(?:plus|minus|before|after|or|offset)\b)"));
+    return altered.match(tail).hasMatch();
 }
 
 const QRegularExpression &MaximumSpeed() {
@@ -257,9 +298,11 @@ bool ExplicitWitnessConflict(const LocalSearchPlan &selected, const QString &hea
     static const auto window = AtWordBoundary(WindowStart());
     for (auto matches = window.globalMatch(beforeEngine); matches.hasNext();) {
         const auto clause = matches.next();
-        const auto range = WindowRange().match(beforeEngine.mid(clause.capturedEnd()));
-        if (range.hasMatch() && Number(range.captured(1)) &&
-            WindowStartMilliseconds(range) != selected.modificationStartMs) return true;
+        const auto windowText=beforeEngine.mid(clause.capturedEnd());
+        const auto range=WindowRange().match(windowText);
+        if (!range.hasMatch()) continue;
+        if (!WindowEndMatches(range,selected.checkpoint) || WindowEndHasQualifier(windowText.mid(range.capturedEnd()))) return true;
+        if (Number(range.captured(1)) && WindowStartMilliseconds(range)!=selected.modificationStartMs) return true;
     }
 
     // Keep the entire field up to "start/launch"; "eighty to start" is an
@@ -423,7 +466,7 @@ std::optional<LocalSearchPrefix> ClosedLocalSearchPrefix(QStringView text) {
     // we hear terms of the strategy, not just silence or a guessed "and".
     static const QRegularExpression speedIntro(QStringLiteral(
         R"(^(?:(?:and|then|and then) )?(?:(?:use|run) (?:basic )?bruteforce|bruteforce|maximize (?:the )?speed|(?:look|search|aim) for (?:the )?(?:maximum|max|top) speed)(?:\b|$))"));
-    if (!range.hasMatch() || !speedIntro.match(rest).hasMatch()) return result;
+    if (!range.hasMatch() || !WindowEndMatches(range,*checkpoint) || !speedIntro.match(rest).hasMatch()) return result;
     result.modificationStartMs = WindowStartMilliseconds(range);
     if (!result.modificationStartMs) return result;
     const auto objective = Take(rest, MaximumSpeed());
@@ -488,7 +531,7 @@ PlanParseResult ParseLocalSearchPlan(QStringView text) {
     if (!Take(remaining, WindowStart()).hasMatch())
         return Bad(QStringLiteral("Specify where to start changing inputs."), PlanParseState::Incomplete);
     const auto times = Take(remaining, WindowRange());
-    if (!times.hasMatch())
+    if (!times.hasMatch() || !WindowEndMatches(times,*checkpoint) || WindowEndHasQualifier(remaining))
         return Bad(QStringLiteral("Use a start time and end the changes at that checkpoint."), PlanParseState::Incomplete);
     const auto ms = WindowStartMilliseconds(times);
     if (!ms) return Bad(QStringLiteral("Use a start time aligned to 10 ms."));
