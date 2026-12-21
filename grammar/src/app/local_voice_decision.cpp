@@ -513,6 +513,25 @@ QString ExactDomainSurface(const QString &source) {
         if (const auto m=earlier.match(t);m.hasMatch() && current.match(source).hasMatch())
             return QStringLiteral("rewind ")+m.captured(1)+u' '+m.captured(2);
     }
+    if (t.contains(QLatin1String("ping"))) {
+        // A named running search owns this count. ClarifyStructure normally
+        // rejects an unresolved "it"; here that pronoun has one antecedent.
+        static const QRegularExpression once(R"(^(?:my |the |this )?search should ping me after (?:it (?:did|has done|completes) )?([1-9][0-9]{0,8}) (?:attempts|iterations|tries)$)");
+        if (const auto m=once.match(t);m.hasMatch())
+            return QStringLiteral("ping me at ")+m.captured(1)+" attempts";
+    }
+    if (t.contains(QLatin1String("restart"))) {
+        // The autorestart "timer/interval" is the periodic control. A
+        // duration *without* a gain is explicitly a different control.
+        static const QRegularExpression periodic(R"(^(?:make|set|change) (?:the |my )?(?:periodic )?auto ?restart (?:timer|interval)(?: to)? ([1-9][0-9]{0,3}) (seconds?|minutes?|hours?)$)");
+        if (const auto m=periodic.match(t);m.hasMatch())
+            return QStringLiteral("restart the search every ")+m.captured(1)+u' '+m.captured(2);
+    }
+    if (t.contains(QLatin1String("without")) && t.contains(QLatin1String("search"))) {
+        static const QRegularExpression stall(R"(^(?:give (?:the |my |this )?search|if (?:the |my |this )?search goes) ([1-9][0-9]{0,3}) (seconds?|minutes?|hours?) without (?:an improvement|a gain|a new best)\s*[,;]? (?:and )?(?:then )?(?:start over|restart|start a new search cycle)$)");
+        if (const auto m=stall.match(t);m.hasMatch())
+            return QStringLiteral("restart the search after ")+m.captured(1)+u' '+m.captured(2)+" without improvement";
+    }
     static const QRegularExpression continuousSearch(R"(^(?:it|(?:my |the )?search) should just keep going without auto ?restarts?$)");
     if (continuousSearch.match(t).hasMatch()) return QStringLiteral("turn off automatic restarts");
     if (t.startsWith(QLatin1String("not see")) && t.contains(QLatin1String("drawings"))) {
@@ -863,6 +882,45 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         }
         return decideSpeech(in,&*primary);
     }
+    // A standalone exact angle predicate isn't an action-catalog row.
+    // In-margin alternatives must preserve its typed condition before
+    // accepting a final, not fall back to a possibly opposite primary.
+    static const QRegularExpression angleWord(R"(\b(?:roll|pitch|yaw)\b)",QRegularExpression::CaseInsensitiveOption);
+    if (in.text.size()<=100 && angleWord.match(in.text).hasMatch()) {
+        const auto angleCondition=[](const QString &text) {
+            QString problem;
+            const auto one=ParseProgramOnce(ExactDomainSurface(text),problem);
+            if (!one || one->steps.size()!=1 || one->steps.front().kind!="condition") return QString{};
+            const auto expr=one->steps.front().fields.value("expr").toString();
+            return angleWord.match(expr).hasMatch()?expr:QString{};
+        };
+        if (const auto expr=angleCondition(in.text);!expr.isEmpty()) {
+            const auto conflict=[] {
+                return refuse(QStringLiteral("The readings disagree about the angle condition. Nothing changed."),"disagree");
+            };
+            const auto choices=request.value("alternatives").toArray();
+            if (choices.size()>12) return conflict();
+            double best=-std::numeric_limits<double>::infinity();
+            for (const auto &row:choices) {
+                const auto o=row.toObject();
+                const auto score=o.value("logprob");
+                if (!score.isDouble() || !std::isfinite(score.toDouble()) || !o.value("text").isString())
+                    return conflict();
+                best=std::max(best,score.toDouble());
+            }
+            int different=0;
+            QSet<QString> verified;
+            for (const auto &row:choices) {
+                const auto o=row.toObject();
+                if (o.value("logprob").toDouble()<best-3.) continue;
+                const auto heard=o.value("text").toString();
+                if (heard==in.text || verified.contains(heard)) continue;
+                if (++different>2 || heard.size()>100 || angleCondition(heard)!=expr) return conflict();
+                verified.insert(heard);
+            }
+            return decideSpeech(in);
+        }
+    }
     QJsonObject readings{{"transcript", in.text}, {"alternatives", request.value(QLatin1String("alternatives"))},
                          {"bindings", request.value(QLatin1String("bindings"))},
                          {"permit_navigation", !request.value("grounded_checkpoint_cue").toBool()},
@@ -979,9 +1037,10 @@ QString GroundCheckpointCue(QString text) {
     if (text.size()>140 || !text.contains(QLatin1String("there"),Qt::CaseInsensitive)) return {};
     text=text.simplified().toLower();
     text.replace(QChar(0x2019),u'\'');
-    static const QRegularExpression cue(R"(^(?:where is|where's|when is|when's) (?:the )?(next|previous|last|first|current) (?:checkpoint|check point|cp)(?: time)?(?:\s*[?.,;]\s*| )(?:and |then )?(?:put me there|take me there|go there|jump there)[.!]?$)");
+    static const QRegularExpression cue(R"(^(?:where is|where's|when is|when's) (?:the )?(next|previous|last|first|current) (?:checkpoint|check point|cp)(?: time)?(?:\s*[?.,;]\s*| )(?:and |then )?(?:put me there|take me there|go there|jump there)(?:[.;,]? (?:and )?(then) (?:play|resume(?: playback)?) from there)?[.!]?$)");
     if (const auto m=cue.match(text);m.hasMatch())
-        return QStringLiteral("go to the ")+m.captured(1)+" checkpoint";
+        return QStringLiteral("go to the ")+m.captured(1)+" checkpoint"+
+            (m.captured(2).isEmpty()?QString():QStringLiteral(", then play from there"));
     return {};
 }
 
@@ -1104,7 +1163,7 @@ QString localGpuRequest(const QString &source) {
     // Ground an exact backend-only request. "GPU brute force" also
     // names a strategy: never discard that half and change the backend alone.
     static const QRegularExpression gpu(QStringLiteral(
-        R"(^(?:(?:enable|turn on|use|switch to|choose|select) (?:the )?(?:gpu|graphics card) (?:search|searching|backend|for (?:the )?search|to search)|search (?:on|using) (?:the )?(?:gpu|graphics card)|(?:put|move|switch) (?:my |the )?search (?:on|to) (?:the )?(?:gpu|graphics card))$)"));
+        R"(^(?:(?:enable|turn on|use|switch to|choose|select) (?:the )?(?:gpu|graphics card|graphics processor) (?:search|searching|backend(?: for (?:this|the current) search)?|for (?:the )?search(?:es)?|to search)|search (?:on|using) (?:the )?(?:gpu|graphics card|graphics processor)|(?:put|move|switch) (?:my |the )?search (?:on|to) (?:the )?(?:gpu|graphics card|graphics processor)|(?:my |the )?search(?:es)? should run on (?:the )?(?:gpu|graphics card|graphics processor))$)"));
     return gpu.match(text).hasMatch()?text:QString{};
 }
 QJsonObject groundCurrentDevices(const QJsonObject &request) {

@@ -2617,6 +2617,15 @@ static std::optional<LocalIntent> ConversationalPassEdits(const QString &text, Q
             return LocalIntent{A::PassRange,QStringLiteral("off:")+QString::number(end),start};
     }
     static const QRegularExpression enable(R"(^(?:bring back|turn on|enable) all passes (?:that|which) (?:change|modify|write) (?:the |my )?(acceleration|gas|brake|steering)(?: inputs?)?$)");
+    static const QRegularExpression channelOff(R"(^(?:put|set|turn) (?:all (?:of )?)?(?:my |the )?passes that (?:modify|edit|change|write(?: to)?) (?:the |my )?(brake|steering|steer|acceleration|gas)(?: inputs?)? (?:back )?(?:to )?off$)");
+    static const QRegularExpression channelOn(R"(^(?:put back on|turn back on|reenable|re-enable) (?:any|all) (?:of )?(?:my |the )?passes that (?:modify|edit|change|write(?: to)?) (?:the |my )?(brake|steering|steer|acceleration|gas)(?: inputs?)?$)");
+    for (const auto *form : {&channelOff,&channelOn}) {
+        if (const auto m=form->match(text);m.hasMatch()) {
+            const auto channel=m.captured(1)==QLatin1String("steer")?QStringLiteral("steering"):m.captured(1);
+            return ParseLegacyIntent(QString(form==&channelOn?"enable":"disable")+
+                                     " all passes that modify "+channel+" inputs",problem);
+        }
+    }
     static const QRegularExpression gasFirst(R"(^anything that (?:edits|changes|writes) (?:the |my )?gas inputs?\s*,? turn it on$)");
     if (const auto m=enable.match(text);m.hasMatch())
         return ParseLegacyIntent(QStringLiteral("enable all passes that modify ")+m.captured(1)+" inputs",problem);
@@ -2860,6 +2869,8 @@ static std::optional<LocalIntent> ConversationalSearch(const QString &text, QStr
         if (seed.match(text).hasMatch()) return LocalIntent{A::RandomizeSeeds,{},1};
     }
     if (text.contains(QLatin1String("cpu"))) {
+        static const QRegularExpression contrast(R"(^keep (?:the |my )?gpu out of this (?:one|1|search)[,;]? (?:and )?cpu only$)");
+        if (contrast.match(text).hasMatch()) return LocalIntent{A::UseCpu};
         static const QRegularExpression cpuOnly(R"(^(?:only (?:my |the )?cpu should be searching|search only on (?:my |the )?cpu)$)");
         if (cpuOnly.match(text).hasMatch()) return LocalIntent{A::UseCpu};
         static const QRegularExpression workers(R"(^(?:(?:my |the )?search should use ([0-9]{1,4}) cpu workers(?:\s*,?\s+not [0-9]{1,4})?|it should be ([0-9]{1,4}) cores that are used for (?:my |the )?cpu search)$)");
@@ -3052,6 +3063,16 @@ static std::optional<LocalIntent> ConversationalWorkflow(const QString &text, QS
         static const QRegularExpression help(R"(^(?:show me|open|read) (?:the )?voice command help$)");
         if (help.match(text).hasMatch()) return LocalIntent{A::Help};
     }
+    if (text.contains(QLatin1String("ping"))) {
+        static const QRegularExpression onBest(R"(^ping (?:me )?(?:whenever|every time) (?:the|my|this) search finds (?:a better run|an improvement|a new best)$)");
+        if (onBest.match(text).hasMatch()) return LocalIntent{A::ImprovementSound,QStringLiteral("every")};
+    }
+    if (text.contains(QLatin1String("voice edit")) || text.contains(QLatin1String("edit i")) ||
+        text.contains(QLatin1String("voice change"))) {
+        static const QRegularExpression redo(R"(^(?:put back|redo) (?:the |my )?(?:voice )?(?:edit|change) i (?:just )?undid$)");
+        if (redo.match(text).hasMatch() && text.contains(QLatin1String("voice")))
+            return LocalIntent{A::RedoVoiceEdit};
+    }
     if (text.contains(QLatin1String("pass list"))) {
         static const QRegularExpression undo(R"(^(?:roll|take|put) (?:the |my )?pass list back (?:one|1) edit$)");
         if (undo.match(text).hasMatch()) return LocalIntent{A::PassUndo};
@@ -3093,6 +3114,12 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if(keep.match(raw).hasMatch()) {problem=QStringLiteral("Nothing changed.");return {};}
     // Talking about a command is not asking for it: what it would do, what
     // might happen, what the user was about to do.
+    if (raw.startsWith(QLatin1String("from "),Qt::CaseInsensitive) &&
+        raw.contains(QLatin1String("passes may edit"),Qt::CaseInsensitive)) {
+        const auto text=language::NormalizeSpoken(raw);
+        if (auto window=ConversationalPassWindow(text,problem)) return window;
+        if (!problem.isEmpty()) return {};
+    }
     static const QRegularExpression hypothetical(R"(\b(?:would|will|could|might) (?:it|that|this|they|disabling|enabling|removing|adding|deleting|changing|switching|turning|stopping|starting)\b(?! be possible| be ok| be okay| be alright)|\bi(?: was| am|'m| m) (?:about|going|planning|meaning) to\b|\bi (?:almost|nearly|wanted to|thought about|was thinking)\b|\b(?:might|maybe|perhaps)\b|\bmay\b(?! i\b| we\b))",QRegularExpression::CaseInsensitiveOption);
     if(hypothetical.match(raw).hasMatch()) {problem=QStringLiteral("That sounds like a question about the command, not a request. Nothing changed.");return {};}
     // A command word asking which one ("Undo which pass edit?") is a question back.

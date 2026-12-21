@@ -321,6 +321,13 @@ QString Condition(QString c, bool negated) {
                       :QStringLiteral("(abs(deg(car.roll)) > 90 and abs(deg(car.pitch)) < 90)");
     }
     static const auto attitude=Rx(R"(^(?:(?:the |my )?car(?:'s)? )?(roll|pitch|yaw)(?: (?:of (?:(?:the|my|our) )?car|angle(?: of (?:(?:the|my|our) )?car)?))? (?:(?:should|must|has to|needs to) be |(?:is|stays|sits|remains) )?(strictly above|strictly below|above|below|over|under|greater than|higher than|less than|smaller than|lower than|at least|at most|no more than|no less than|exceeds?|equal to|not equal to|equals|[<>]=?|!?=) (-?\d+(?:\.\d+)?)(?: (degrees?|deg|radians?|rad))?$)");
+    // A named signed Euler angle is not an inverted-car predicate.
+    // Preserve the host's raw radians and strict zero boundary.
+    static const auto signedAngle=Rx(R"(^(?:a )?(positive|negative) (roll|pitch|yaw)(?: angle)?$)");
+    if (const auto m=signedAngle.match(c);m.hasMatch()) {
+        const auto op=m.captured(1)==QLatin1String("positive")?QStringLiteral(">"):QStringLiteral("<");
+        return QStringLiteral("car.")+m.captured(2)+" "+(negated?Flip(op):op)+" 0";
+    }
     static const auto signedAttitude=Rx(R"(^(?:(?:the |my )?car(?:'s)? )?(roll|pitch|yaw)(?: angle)? (?:(?:should|must) be |(?:is|stays) )?(positive|negative)$)");
     if(const auto m=signedAttitude.match(c);m.hasMatch()) {
         const auto op=m.captured(2)=="positive"?QStringLiteral(">"):QStringLiteral("<");
@@ -1111,6 +1118,10 @@ bool Clause(const QString &clause, Parsed &out) {
     const auto asCondition = [&]() -> QString {
         static const auto restated = Rx(R"(\s*\([^()]{1,30}\))");  // "moving downwards (falling)": the same said again
         QString body = QString(c).remove(restated).remove(condLead).simplified();
+        static const auto personalAngle=Rx(R"(^i (?:want|need) (?:the |my )?(roll|pitch|yaw)(?: angle)? to be (.+)$)");
+        if (const auto m=personalAngle.match(body);m.hasMatch())
+            body=m.captured(1)+" "+m.captured(2);
+
         static const auto onlyWhen = Rx(R"(^(?:but\s+)?(?:only\s+)?(?:while|when|whenever|if|once|after(?=\s+(?:the\s+car|it|we|i)\s))\s+(?:the\s+)?(?:car\s+)?(?:is\s+)?)");
         body.remove(onlyWhen);
         static const auto notWord = Rx(R"(\b(?:not|never|isn't|is not|mustn't|must not|shouldn't)\b)");
@@ -1118,7 +1129,8 @@ bool Clause(const QString &clause, Parsed &out) {
         if (auto it=notWord.globalMatch(body); it.hasNext()) { it.next(); if (it.hasNext()) return {}; negated = true; body.remove(notWord); body = body.simplified(); }
         return Condition(body, negated);
     };
-    if (conditionWords.match(c).hasMatch() || matched || setupContext) {
+    static const auto personalAngleRequest=Rx(R"(^i (?:want|need) (?:the |my )?(?:roll|pitch|yaw)(?: angle)? to be )");
+    if (conditionWords.match(c).hasMatch() || personalAngleRequest.match(c).hasMatch() || matched || setupContext) {
         QString expr;
         static const auto orWord = Rx(R"(\s+or\s+(?!equal\s+to\b|(?:more|less|greater|higher|lower|above|below|over|under|bigger|smaller|fewer)(?:\s*$)))");
         if (orWord.match(c).hasMatch()) {
