@@ -62,6 +62,8 @@ cases = [
     ("Change my stall restart to be seven seconds.", None, {}),
     ("Set the restart limit to zero attempts.", None, {}),
     ("No autorestarts this time.", None, {}),
+    ("Could you go back to the previous tab?", "tabs.previous", {}),
+    ("Could you go back to the last tab, cheers?", "tabs.previous", {}),
     ("Change my current tab to speed test.", None, {}),
     ("Change my selected run to be the base run, or make it the comparison run.", None, {}),
     ("Don't change my selected run to be the base run.", None, {}),

@@ -2896,9 +2896,16 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
             for (int i=1;i<=4;++i)
                 if (!m.captured(i).isEmpty()) return LocalIntent{A::TabRename,m.captured(i).trimmed()};
         static const QRegularExpression namedFocus(R"(^(?:(?:put me on|go back to) (?:my |the )?tab (?:named|called) ([a-z0-9][a-z0-9 ()+/'-]{0,39}?)(?: again)?|find (?:my |the )?tab (?:called|named) ([a-z0-9][a-z0-9 ()+/'-]{0,39}?) and focus it|i want (?:my |the )?([a-z0-9][a-z0-9 ()+/'-]{0,39}?) tab to be active|go back to (?:my |the )?([a-z0-9][a-z0-9 ()+/'-]{0,39}?) tab)$)");
-        if (const auto m=namedFocus.match(spoken);m.hasMatch())
-            for (int i=1;i<=4;++i)
-                if (!m.captured(i).isEmpty()) return LocalIntent{A::TabByName,m.captured(i).trimmed()};
+        if (const auto m=namedFocus.match(spoken);m.hasMatch()) {
+            // "Go back to the previous/last tab" identifies an ordering,
+            // not a tab name. Leave it to the existing tab navigation.
+            static const QRegularExpression ordering(R"(^(?:first|last|next|previous|prior|preceding|other|current|active|following|this|that|[0-9]+(?:st|nd|rd|th)?)$)");
+            for (int i=1;i<=4;++i) {
+                const auto name=m.captured(i).trimmed();
+                if (!name.isEmpty() && (i!=4 || !ordering.match(name).hasMatch()))
+                    return LocalIntent{A::TabByName,name};
+            }
+        }
         if (ambiguousTab.match(spoken).hasMatch()) {
             problem=QStringLiteral("Switch to a tab, or rename the current one? Nothing changed.");
             return {};
