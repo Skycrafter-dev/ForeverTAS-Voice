@@ -93,7 +93,10 @@ commands must agree; the answer is then the agreed command (run), a card of the 
 If the highest-scored reading is not itself understood, changing state additionally requires two distinct readings that
 independently name the same complete action and typed arguments, with no competing meaning in the margin. Duplicate
 normalized spellings do not corroborate. With insufficient evidence, the answer asks for the whole command again, without
-a default or executable choice. Pure read-only answers do not need this recovery quorum.
+a default or executable choice. Pure read-only answers do not need this recovery quorum. An explicit conditional requirement such as
+"while height is at least 82, require roll below zero" produces one implication, not two plain conditions.
+A latched "once" is not inferred. On a host advertising orientation_condition_convention_v1, only
+new natural angle expressions use its TMInterface preference; existing explicit names stay unchanged.
 
 ## 6. Self-test (`fv_selftest`)
 `{"cases": [{"request": {...}, "expect": {...}, "must": bool}]}`. When loading, the host runs every case through

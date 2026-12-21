@@ -1298,6 +1298,29 @@ QString RepairSpoken(const QString &spoken) {
     return retracted ? QString() : t.join(u' ');
 }
 
+bool LooksLikeLocalNumericScope(const QString &spoken) {
+    if (spoken.size()>1200)return false;
+    static const auto lead=QRegularExpression(
+        R"(^(?:please\s+)?(?:only\s+)?(?:if|when|whenever|while|as long as|once)\s+)",
+        QRegularExpression::CaseInsensitiveOption);
+    static const auto tail=QRegularExpression(
+        R"(^(?:please\s+)?(?:require|ensure|make sure)\b.+\s(?:while|when|whenever|as long as|once)\s+)",
+        QRegularExpression::CaseInsensitiveOption);
+    const auto source=spoken.trimmed();
+    const auto match=lead.match(source);
+    if (!match.hasMatch())return tail.match(source).hasMatch();
+    // Keep casual temporal questions out of this route, but catch unknown
+    // guards when the body explicitly asks for a scoped requirement.
+    static const auto requirement=QRegularExpression(
+        R"((?:,\s*(?:then\s+)?|\s+(?:then\s+)?)(?:require|ensure|make sure)\b)",
+        QRegularExpression::CaseInsensitiveOption);
+    static const auto state=QRegularExpression(
+        R"(^(?:(?:the |my )?car(?:'s)? (?:world |local )?|world )?(?:[xyz]|yaw|pitch|roll|height|speed|velocity|car[.][a-z]+)\b)",
+        QRegularExpression::CaseInsensitiveOption);
+    const auto body=source.mid(match.capturedEnd());
+    return requirement.match(body).hasMatch() || state.match(body).hasMatch();
+}
+
 std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem, std::optional<LocalIntent> *single) {
     if (single) single->reset();
     if (spoken.size() > 600) { problem = QStringLiteral("That is too long. Say it in parts."); return {}; }
@@ -1314,6 +1337,18 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     if (trailQuestion.match(spoken).hasMatch()) { problem = QStringLiteral("Which one? Say it with its number or name."); return {}; }
     static const auto hypothetical = Rx(R"(\b(?:hypothetically|hypothetical|if it were|if it was|if the car were|imagine|pretend|in theory|theoretically)\b)");
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
+    // A literal coordinate-system name is an explicit choice, not
+    // conversational shorthand and not a sentence split at its dots.
+    static const auto literalAngle=QRegularExpression(
+        R"(^(?:please +)?(?:(?:add|set) (?:(?:a|the) )?condition(?: that)? +|require +)((?:deg[(])?car[.](?:prev[.])?(?:tmi[.])?(?:pitch|roll|yaw))(\)?)[ \t]*(>=|<=|!=|==|=|>|<)[ \t]*(-?\d{1,7}(?:[.]\d{1,6})?)(?: please)?[.]?$)",
+        QRegularExpression::CaseInsensitiveOption);
+    if (const auto match=literalAngle.match(spoken.trimmed());match.hasMatch()) {
+        auto expr=match.captured(1).toLower();
+        const auto close=match.captured(2);
+        if (expr.startsWith("deg(")!=!close.isEmpty()) return {};
+        expr+=close+u' '+match.captured(3)+u' '+match.captured(4);
+        return LocalProgram{{LocalProgramStep{"condition",{{"expr",expr}},{}}}};
+    }
     bool retracted = false;
     auto normalized=language::PrepareSpoken(spoken, true);
     // A leading physical-state clause qualifies what follows. It is not
@@ -1369,6 +1404,32 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             return LocalProgram{{LocalProgramStep{"condition",{{"expr","("+guard+") or ("+expr+")"}},{}}}};
         }
         if (scopedLead.match(normalized).hasMatch()) {problem=scope; return {};}
+    }
+    // A complete pointwise requirement implies its guard, it does not
+    // require the guard on every scored tick. "Once" can mean latch after
+    // the first occurrence; the pointwise condition language cannot do
+    // that, so ask rather than turning it into two permanent restrictions.
+    if (LooksLikeLocalNumericScope(normalized)) {
+        const auto scope=QStringLiteral("Say if this is a scoring-time rule. No conditions or actions were applied.");
+        static const auto state=Rx(R"(^(?:when|whenever|while|as long as) ([^,;(){}]{1,190}?)(?:\s*,\s*(?:then )?| then |\s+(?=(?:require|ensure|make sure)\b))(.+)$)");
+        static const auto tail=Rx(R"(^(?<need>(?:require|ensure|make sure) .+?) (?<!only )(?:while|when|whenever|as long as) (?<guard>[^,;(){}]{1,190})$)");
+        static const auto requirement=Rx(R"(^(?:require|ensure|make sure)(?: that)?\s+)");
+        static const auto extraClause=Rx(R"([,;{}\[\]])");
+        if (normalized.size()>390) {problem=scope;return {};}
+        QString antecedent,body;
+        if (const auto match=state.match(normalized);match.hasMatch()) {
+            antecedent=match.captured(1);body=match.captured(2);
+        } else if (const auto trailing=tail.match(normalized);trailing.hasMatch()) {
+            antecedent=trailing.captured("guard");body=trailing.captured("need");
+        }
+        const auto guard=ScoringGuardComplement(antecedent);
+        Parsed consequent;
+        if (guard.isEmpty() || extraClause.match(body).hasMatch() || !requirement.match(body).hasMatch() ||
+            !Clause(body,consequent) || consequent.steps.size()!=1 ||
+            consequent.steps.front().kind!="condition") {problem=scope;return {};}
+        const auto expr=consequent.steps.front().fields.value("expr").toString();
+        if (expr.isEmpty()) {problem=scope;return {};}
+        return LocalProgram{{LocalProgramStep{"condition",{{"expr","("+guard+") or ("+expr+")"}},{}}}};
     }
     // A named finish-time objective together with an explicit input edit
     // interval is one setup, not an instruction to start looking for a run.

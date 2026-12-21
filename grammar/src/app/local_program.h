@@ -39,6 +39,10 @@ struct LocalProgram {
 // go back one tab", "i m done here, close this tab"), that command (the result is then empty).
 std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem, std::optional<LocalIntent> *single = nullptr);
 
+// A numeric state qualifier which must not fall through to splitting
+// its guard into an unconditional condition.
+bool LooksLikeLocalNumericScope(const QString &spoken);
+
 // The repaired transcript (stage 1), for tests and tools.
 QString RepairSpoken(const QString &spoken);
 

@@ -1043,6 +1043,7 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
             t.contains("comparison car",Qt::CaseInsensitive);
     };
     const auto scoringCue=[](const QString &t) {
+        if (LooksLikeLocalNumericScope(t))return true;
         if(t.size()>390) return false;
         static const QRegularExpression head(R"(^(?:at scoring|at evaluation|when scoring|if |when |whenever ))",
                                               QRegularExpression::CaseInsensitiveOption);
