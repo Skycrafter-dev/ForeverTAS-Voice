@@ -835,6 +835,65 @@ QJsonObject decideReadings(const QJsonObject &request)
                               {"unavailable", choices.unavailable}});
 }
 
+// These intents cannot use the ordinary single-action live binder. If all
+// near hypotheses are unavailable there, generic speech falls back to the
+// primary text. Resolve their semantic agreement *before* that fallback,
+// including the playback flag, replay identity and the precise window.
+std::optional<QJsonObject> DecideBoundReplaySpeech(const QJsonObject &request,const LocalVoiceInput &in) {
+    const auto hasShape=[](const QString &t) {
+        if (t.size()>256) return false;
+        static const QRegularExpression marker(R"(\b(?:checkpoint|check point|pick ?up|finish|cp[0-9]*)\b)",
+                                                QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression action(R"(\b(?:play|resume|window|modification|changes|inputs?|passes|open|load)\b)",
+                                                QRegularExpression::CaseInsensitiveOption);
+        return marker.match(t).hasMatch() && action.match(t).hasMatch();
+    };
+    const auto choices=request.value("alternatives").toArray();
+    const bool primaryCue=hasShape(in.text);
+    if (!primaryCue && (choices.size()>12 || std::none_of(choices.begin(),choices.end(),[&](const QJsonValue &v){
+            return hasShape(v.toObject().value("text").toString());
+        }))) return std::nullopt;
+
+    const auto named=[](const QString &text)->QByteArray {
+        QString problem;
+        const auto parsed=ParseLocalIntent(ExactDomainSurface(text),problem);
+        if (!parsed || (!parsed->openedReplaySeek && !parsed->passWindow &&
+                        parsed->replayFollowup==LocalReplayFollowup::None)) return {};
+        return QJsonDocument(EncodeLocalIntent(*parsed)).toJson(QJsonDocument::Compact);
+    };
+    const auto primary=primaryCue?named(in.text):QByteArray{};
+    const auto disagree=[&in] {
+        auto r=refuse(QStringLiteral("The readings disagree about the replay or its follow-up. Nothing changed."),"disagree");
+        if (in.previewStaged) r.insert("restore_preview",true);
+        return r;
+    };
+    if (choices.size()>12) return primary.isEmpty()?std::nullopt:std::make_optional(disagree());
+    double best=-std::numeric_limits<double>::infinity();
+    for (const auto &row:choices) {
+        const auto o=row.toObject();
+        const auto rank=o.value("logprob");
+        if (!rank.isDouble() || !std::isfinite(rank.toDouble()) || !o.value("text").isString())
+            return primary.isEmpty()?std::nullopt:std::make_optional(disagree());
+        best=std::max(best,rank.toDouble());
+    }
+    QSet<QString> verified;
+    int different=0;
+    for (const auto &row:choices) {
+        const auto o=row.toObject();
+        if (o.value("logprob").toDouble()<best-3.) continue;
+        const auto text=o.value("text").toString();
+        if (text==in.text || verified.contains(text)) continue;
+        verified.insert(text);
+        if (primary.isEmpty()) {
+            if (hasShape(text) && !named(text).isEmpty()) return disagree();
+        } else if (++different>2 || !hasShape(text) || named(text)!=primary) {
+            return disagree();
+        }
+    }
+    if (!primary.isEmpty()) return decideSpeech(in);
+    return std::nullopt;
+}
+
 // A spoken final with the engine's N-best readings (interface Change 4): the whole decision is the module's.
 // The readings settle the text (agreement, a card of real alternatives, a seek every reading names, or a
 // disagreement); then the final is accepted when the readings agree (policy 1: a native final whose N-best
@@ -884,6 +943,7 @@ QJsonObject decideSpokenFinal(const QJsonObject &request, const LocalVoiceInput 
         }
         return decideSpeech(in,&*primary);
     }
+    if (const auto ordered=DecideBoundReplaySpeech(request,in)) return *ordered;
     // A standalone exact angle predicate isn't an action-catalog row.
     // In-margin alternatives must preserve its typed condition before
     // accepting a final, not fall back to a possibly opposite primary.

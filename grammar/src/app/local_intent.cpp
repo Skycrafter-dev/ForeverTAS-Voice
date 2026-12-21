@@ -367,6 +367,8 @@ std::optional<LocalIntent> ReplayEventIntent(QString text) {
     static const QRegularExpression just(QStringLiteral(R"(^(?:just|immediately) (before|after) )"));
     static const QRegularExpression later(QStringLiteral(
         R"(^(.{1,38}?) (milliseconds?|ms|seconds?|secs?|s|ticks?) (before|after) )"));
+    static const QRegularExpression fractional(QStringLiteral(
+        R"(^(?:(?:([1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine) |a )?(half|halves|quarters?|fifths?|tenths?|hundredths?)) of (?:a|one|1) second (before|after|past) )"));
     static const QRegularExpression checkpoint(QStringLiteral(
         R"(^(?:the )?(?:(current|next|previous|first|second|third|fourth|last) )?checkpoint(?: (?:number )?([a-z0-9 -]{1,34}))?(?: (?:pick ?up )?time)?$)"));
     static const QRegularExpression clockWords(QStringLiteral(R"( (?:pick ?up )?time$)"));
@@ -411,6 +413,15 @@ std::optional<LocalIntent> ReplayEventIntent(QString text) {
     if (const auto seam=chop(just); seam.hasMatch()) {
         // The native replay clock advances in 10 ms ticks.
         ref.offsetMs = seam.captured(1) == QLatin1String("before") ? -10 : 10;
+    } else if (const auto span=chop(fractional); span.hasMatch()) {
+        const auto count=span.captured(1).isEmpty()?1:SpokenNumber(span.captured(1)).toInt();
+        const auto unit=span.captured(2);
+        const int base=unit.startsWith(QLatin1String("half"))||unit==QLatin1String("halves")?500:
+                       unit.startsWith(QLatin1String("quarter"))?250:
+                       unit.startsWith(QLatin1String("fifth"))?200:
+                       unit.startsWith(QLatin1String("tenth"))?100:10;
+        if (count<=0) return {};
+        ref.offsetMs=count*base*(span.captured(3)==QLatin1String("before")?-1:1);
     } else if (const auto span=chop(later); span.hasMatch()) {
         const auto amountText=SpokenArguments(span.captured(1));
         const auto unit=span.captured(2);
@@ -684,6 +695,17 @@ QRegularExpressionMatch OrderedLocalParts(const QString &text) {
 }
 
 std::optional<LocalIntent> ReplayViewSequence(const QString &text, QString &problem) {
+    // Playback from a named point is one bound effect. Do not start
+    // playback if the referenced marker can't be resolved.
+    static const QRegularExpression direct(QStringLiteral(
+        R"(^(?:play (?:the replay )?from|resume (?:playback )?from) (.{1,118})$)"));
+    if (const auto start=direct.match(text);start.hasMatch()) {
+        auto seek=ReplayEventIntent(QStringLiteral("go to ")+start.captured(1));
+        if (seek && seek->replayEvent) {
+            seek->replayFollowup=LocalReplayFollowup::PlayFromResolvedEvent;
+            return seek;
+        }
+    }
     const auto parts=OrderedLocalParts(text);
     if (!parts.hasMatch()) return {};
     auto seek=ReplayEventIntent(parts.captured(1).trimmed());
