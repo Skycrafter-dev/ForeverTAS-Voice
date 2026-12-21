@@ -90,6 +90,10 @@ Every answer echoes `interface`, `id` and `context_revision` and carries `module
 
 Spoken finals with `alternatives` are decided whole: the readings within 3 nats of the best one that are available
 commands must agree; the answer is then the agreed command (run), a card of the real alternatives, or the disagreement.
+If the highest-scored reading is not itself understood, changing state additionally requires two distinct readings that
+independently name the same complete action and typed arguments, with no competing meaning in the margin. Duplicate
+normalized spellings do not corroborate. With insufficient evidence, the answer asks for the whole command again, without
+a default or executable choice. Pure read-only answers do not need this recovery quorum.
 
 ## 6. Self-test (`fv_selftest`)
 `{"cases": [{"request": {...}, "expect": {...}, "must": bool}]}`. When loading, the host runs every case through

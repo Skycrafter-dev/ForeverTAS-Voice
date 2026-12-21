@@ -46,7 +46,7 @@ for conflicting in (c,a.replace("CP1","CP2"),a.replace("comparison car","base ru
     q(a,"disagree","disagree","speech",alternatives=av(a,conflicting))
 q(c,"disagree","disagree","speech",alternatives=av(c,a))
 for t in (heard,"Start the brute fools.","Run the brute-full search."):
-    q(t,"blocked",start,"speech",alternatives=av(t,clear))
+    q(t,"blocked","repeat","speech",alternatives=av(t,clear))
     q(t,"blocked","clarify","speech",alternatives=av(t,t))
     q(t,"blocked","clarify","speech",alternatives=av(t,clear,scores=[0,-4]))
     q(t,"blocked","disagree","speech",alternatives=av(t,clear,other))
@@ -57,7 +57,7 @@ for t in (heard,"Start the brute fools.","Run the brute-full search."):
 q(heard,"idle","idle","typed",final=False,alternatives=av(heard,clear))
 q(heard,"idle","idle","readings",alternatives=av(heard,clear))
 q(heard,"restore","restore","speech",preview_staged=True,alternatives=av(heard,clear))
-q(heard,"blocked",start,"speech",alternatives=av(heard,clear),_fv_advertised_post052={cap_start:True})
+q(heard,"blocked","repeat","speech",alternatives=av(heard,clear),_fv_advertised_post052={cap_start:True})
 with open(dst,"w") as out:
     for host,path,col in (("old",old,1),("new",new,2)):
         caps={c["name"]for c in json.load(open(path))["capabilities"]}
@@ -78,6 +78,9 @@ with open(dst,"w") as out:
                 correct=got.get("kind")=="refuse" and got.get("restore_preview") is True
             elif want=="idle":
                 correct=not steps
+            elif want=="repeat":
+                correct=(not steps and got.get("kind")=="clarify" and not got.get("options")
+                         and "Say the full command again" in got.get("question",""))
             elif want=="clarify":
                 correct=not steps and got.get("kind")=="clarify" and "Start Basic" in got.get("question","")
             else:

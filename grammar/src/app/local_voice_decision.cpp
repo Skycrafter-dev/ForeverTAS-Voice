@@ -1811,8 +1811,9 @@ bool StartReadingsAgree(const QJsonObject &request,const QString &acceptedText,
     }
     return true;
 }
+const auto kStartDisagreement=QStringLiteral("The readings disagree about starting the search. Nothing ran.");
 QJsonObject StartDisagreement(bool restore) {
-    auto r=refuse(QStringLiteral("The readings disagree about starting the search. Nothing ran."),"disagree");
+    auto r=refuse(kStartDisagreement,"disagree");
     if (restore)r.insert("restore_preview",true);
     return r;
 }
@@ -1836,8 +1837,9 @@ bool IsAuditedWrite(const QString &capability) {
         capability==QLatin1String("analysis.preview_attempts") || capability==QLatin1String("map.drawings_visible");
 }
 
+const auto kWriteDisagreement=QStringLiteral("The readings disagree about what to change. Nothing changed.");
 QJsonObject WriteDisagreement(bool restore) {
-    auto r=refuse(QStringLiteral("The readings disagree about what to change. Nothing changed."),"disagree");
+    auto r=refuse(kWriteDisagreement,"disagree");
     if (restore)r.insert("restore_preview",true);
     return r;
 }
@@ -2217,16 +2219,18 @@ std::optional<QJsonObject> numberedHistoryAnswer(const QJsonObject &request) {
 // Recover only with an independent, plausible, fully explicit reading
 // for the exact same atomic Basic-and-Start operation. No synthetic
 // readiness/strategy values and no partial operation on legacy hosts.
+bool noisyBasicSpeech(const QString &text) {
+    if (!(text.contains("bruteful",Qt::CaseInsensitive) || text.contains("brute-full",Qt::CaseInsensitive) ||
+          text.contains("brute full",Qt::CaseInsensitive) || text.contains("brute fools",Qt::CaseInsensitive))) return false;
+    static const QRegularExpression noisy(QStringLiteral(
+        R"(^(?:please )?(?:start|run|launch) (?:the |a )?(?:bruteful|brute[- ]full|brute fools)(?: search)?(?: now)?$)"));
+    return noisy.match(setupText(text)).hasMatch();
+}
 std::optional<QJsonObject> corroboratedBasicSpeech(const QJsonObject &request) {
     if (!request.value("final").toBool(true) || request.value("pending").isObject() ||
         request.value("mode").toString()=="readings") return {};
     const auto text=request.value("transcript").toString();
-    if (!(text.contains("bruteful",Qt::CaseInsensitive) || text.contains("brute-full",Qt::CaseInsensitive) ||
-          text.contains("brute full",Qt::CaseInsensitive) || text.contains("brute fools",Qt::CaseInsensitive))) return {};
-    static const QRegularExpression noisy(QStringLiteral(
-        R"(^(?:please )?(?:start|run|launch) (?:the |a )?(?:bruteful|brute[- ]full|brute fools)(?: search)?(?: now)?$)"));
-    const auto heard=setupText(text);
-    if (!noisy.match(heard).hasMatch()) return {};
+    if (!noisyBasicSpeech(text)) return {};
     const auto input=LocalVoiceInputFromRequest(request);
     if (input.previewStaged) return post052Envelope(preserveStagedChoice(QJsonObject{},request),request);
     const auto cap=QStringLiteral("setup.basic_start_v1");
@@ -2243,7 +2247,7 @@ std::optional<QJsonObject> corroboratedBasicSpeech(const QJsonObject &request) {
     bool explicitMatch=false;
     const auto context=request.value("context").toObject();
     const bool all=verifiedPost052Readings(request.value("alternatives").toArray(),[&](const QString &said) {
-        if (said==text || noisy.match(setupText(said)).hasMatch()) return true;
+        if (said==text || noisyBasicSpeech(said)) return true;
         const auto candidate=post052Setup(said,context,host);
         if (!candidate || candidate->value("kind").toString()!="program" ||
             candidate->value("steps").toArray()!=expected) return false;
@@ -2303,11 +2307,10 @@ std::optional<QJsonObject> post052Answer(const QJsonObject &request) {
     }
     return post052Envelope(*result,request);
 }
-} // namespace
-
-QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
+// The request-local memo is shared by the actual decision and the small
+// number of single-reading semantic checks below.
+QJsonObject answerLocalVoiceRequest(const QJsonObject &request)
 {
-    ProgramMemo().clear();
     if (const auto next=checkpointKeepingBasic(request)) return *next;
     if (const auto next=numberedHistoryAnswer(request)) return *next;
     if (const auto next=corroboratedBasicSpeech(request)) return *next;
@@ -2423,6 +2426,196 @@ QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
     if (r.value(QLatin1String("kind")) == QLatin1String("clarify"))
         r.insert(QStringLiteral("question_id"), QStringLiteral("q-") + request.value(QLatin1String("id")).toString());
     return r;
+}
+
+
+// Do not promote one lucky lower beam spelling into an action. This gate
+// wraps the whole answer, including alternate cards, the legacy two-stage
+// "readings" route, and the scoped Basic+Start recovery.
+QJsonObject guardTopReading(const QJsonObject &request,QJsonObject answer)
+{
+    const auto mode=request.value("mode").toString();
+    const auto rows=request.value("alternatives").toArray();
+    const auto kind=answer.value("kind").toString();
+    const auto status=answer.value("status_hint").toString();
+    if ((mode!="speech" && mode!="readings") || !request.value("final").toBool(true) || rows.isEmpty() ||
+        request.value("pending").isObject() || kind=="bind") return answer;
+    const auto steps=answer.value("steps").toArray();
+    const auto options=answer.value("options").toArray();
+    const auto command=VoiceCapabilityAction(answer.value("command").toString());
+    const bool choiceMayAct=std::any_of(options.begin(),options.end(),[](const QJsonValue &o) {
+        return !readSteps(o.toObject().value("steps").toArray());
+    });
+    const bool mayAct=(kind=="program" && !readSteps(steps)) || choiceMayAct || status=="navigate" ||
+        (status=="agree" && (!command || LocalActionEffect(*command)!=LocalEffect::Read));
+    // A previous single-witness Start/Write guard may already have refused.
+    // In that case recover only if the complete two-witness check succeeds.
+    // Other refusals (for example a scoped competitor, an unsupported mode,
+    // a withdrawn plan, or older-host startup) are not eligible for retry.
+    const auto reason=answer.value("reason").toString();
+    const bool singleWitnessGuard=status=="disagree" && (reason==kStartDisagreement || reason==kWriteDisagreement);
+    if (!mayAct && !singleWitnessGuard) return answer;
+
+    const auto repeat=[&] {
+        const auto msg=QStringLiteral("I couldn't tell what you said. Say the full command again.");
+        const bool staged=request.value("preview_staged").toBool();
+        if (mode=="readings" || staged) {
+            auto r=refuse(msg,"disagree");
+            if(staged)r.insert("restore_preview",true);
+            return post052Envelope(r,request);
+        }
+        return post052Envelope(clarify(msg),request);
+    };
+    const auto validText=[](const QString &text) {
+        return text.size()<=1200 && !text.contains(u'\n') && !text.contains(u'\r') && !text.contains(QChar::Null);
+    };
+    if (rows.size()>12) return mayAct ? repeat() : answer;
+    QString top;
+    double best=-std::numeric_limits<double>::infinity();
+    for (const auto &row:rows) {
+        const auto o=row.toObject();
+        const auto score=o.value("logprob");
+        const auto text=o.value("text");
+        if (o.value("nonfinite").toBool() || !score.isDouble() || !std::isfinite(score.toDouble()) ||
+            !text.isString() || !validText(text.toString())) return mayAct ? repeat() : answer;
+        if (score.toDouble()>best) { best=score.toDouble();top=text.toString(); }
+    }
+
+    const auto original=request.value("transcript").toString();
+    // A complete, certain program already produced from the highest words
+    // needs no recovery pass. The explicit .50 garble repair is the only
+    // direct-speech branch that can emit a program from different evidence
+    // without setting "text"; it still needs the check below.
+    if (mode=="speech" && kind=="program" && !answer.value("uncertain").toBool() &&
+        answer.value("text").toString(original)==top && !noisyBasicSpeech(original))return answer;
+
+    // Recovery may do a full semantic pass per reading. Bound the evidence
+    // separately from the input ABI (the production recognizer sends <=4).
+    // If a nonstandard beam is too large to verify, ask again instead of
+    // approaching the WASM watchdog and falling back to an older module.
+    QSet<QString> inMargin;
+    qsizetype cost=0;
+    for (const auto &row:rows) {
+        const auto o=row.toObject();
+        const auto text=o.value("text").toString();
+        if (o.value("logprob").toDouble()<best-3. || inMargin.contains(text))continue;
+        inMargin.insert(text);
+        cost+=text.size();
+    }
+    if (!inMargin.contains(original))cost+=original.size();
+    if (inMargin.size()>4 || cost>512)return repeat();
+
+    auto single=request;
+    single.insert("mode","speech");
+    single.insert("native_final",true);
+    single.insert("stable",true);
+    single.insert("preview_staged",false);
+    single.remove("alternatives");
+    // Pure recognition probes, never dispatched. Preserve the advertised
+    // host surface, run context and codec; compare all typed steps, not just
+    // the first action, recognized noun, or displayed label.
+    struct Meaning { QJsonArray steps; bool unresolved=false; };
+    QHash<QString,Meaning> meanings;
+    const auto meaning=[&](const QString &text) {
+        if(auto it=meanings.constFind(text);it!=meanings.cend())return it.value();
+        Meaning parsed;
+        if (!text.trimmed().isEmpty() && validText(text) && !noisyBasicSpeech(text)) {
+            single.insert("transcript",text);
+            const auto one=answerLocalVoiceRequest(single);
+            if (one.value("kind").toString()=="program" && !one.value("uncertain").toBool()) {
+                parsed.steps=one.value("steps").toArray();
+            } else {
+                // A partially understood instruction is not noise. E.g.
+                // "start the search on GPU" cannot authorize dropping the
+                // device and starting on the current backend. Keep the
+                // parser's explicit refusals plus unresolved qualifiers.
+                static const QRegularExpression qualifier(QStringLiteral(
+                    R"(\b(?:tree|basic|brute[- ]?force|gpu|cpu|cuda|hip|checkpoint|finish|selected|comparison|before|after|then|between|except|unless|without|only)\b|(?:^|[^a-z])\d)"));
+                parsed.unresolved=one.value("reason").toString()!=notUnderstood({}).value("reason").toString() ||
+                    qualifier.match(language::NormalizeSpoken(text)).hasMatch();
+            }
+        }
+        meanings.insert(text,parsed);
+        return parsed;
+    };
+    const auto highest=meaning(top);
+    if (!highest.steps.isEmpty())return answer;
+    if (highest.unresolved)return mayAct ? repeat() : answer;
+
+    const auto surface=[](const QString &text) {
+        // Number normalization and discourse/punctuation cleanup prevent
+        // repeated recognizer rows or formatting changes from counting twice.
+        return language::NormalizeSpoken(text);
+    };
+    const auto unsafe=[](const QString &text) {
+        return classifyQuestion(text)!=RequestShape::Direct || BeamChoiceWithdrawal(language::NormalizeSpoken(text));
+    };
+    if (!validText(original) || unsafe(original))return mayAct ? repeat() : answer;
+    QSet<QString> beamSurfaces;
+    QSet<QString> agreeing;
+    QJsonArray expected,retained;
+    QString chosen;
+    double chosenRank=-std::numeric_limits<double>::infinity();
+    bool conflict=false;
+    const auto witness=[&](const QString &text) {
+        if (unsafe(text)) {conflict=true;return false;}
+        const auto parsed=meaning(text);
+        if (parsed.unresolved) {conflict=true;return false;}
+        if (parsed.steps.isEmpty())return false;
+        if (expected.isEmpty())expected=parsed.steps;
+        else if (parsed.steps!=expected) {conflict=true;return false;}
+        agreeing.insert(surface(text));
+        return true;
+    };
+    for (const auto &row:rows) {
+        const auto o=row.toObject();
+        const auto text=o.value("text").toString();
+        beamSurfaces.insert(surface(text));
+        const double rank=o.value("logprob").toDouble();
+        if (rank<best-3.)continue;
+        if (witness(text)) {
+            retained.append(o);
+            if (rank>chosenRank) {chosenRank=rank;chosen=text;}
+        }
+    }
+    const auto primarySurface=surface(original);
+    if (!original.trimmed().isEmpty() && !beamSurfaces.contains(primarySurface)) {
+        // The native final may be a genuinely separate reading. If it is
+        // already represented by any beam row, it cannot add another vote
+        // (or move an out-of-margin reading back into the margin).
+        witness(original);
+    }
+    if (conflict || agreeing.size()<2 || chosen.isEmpty())return (mayAct || !expected.isEmpty()) ? repeat() : answer;
+    if (readSteps(expected))return mayAct ? repeat() : answer;
+    if (kind=="program" && !answer.value("uncertain").toBool() && steps==expected) {
+        if (!answer.contains("text") && chosen!=original)answer.insert("text",chosen);
+        return answer;
+    }
+
+    // Run the established policy again on *only* the corroborating text.
+    // Re-check the full returned program; this cannot grant a capability or
+    // bypass a staged plan, explicit review, failure, or required binding.
+    auto corroborated=request;
+    corroborated.insert("transcript",!original.trimmed().isEmpty() && agreeing.contains(primarySurface)?original:chosen);
+    corroborated.insert("alternatives",retained);
+    auto safe=answerLocalVoiceRequest(corroborated);
+    const auto safeStatus=safe.value("status_hint").toString();
+    if (safe.value("kind").toString()=="bind")return safe;
+    if (mode=="readings" && safeStatus=="agree" && meaning(safe.value("chosen_text").toString()).steps==expected)
+        return safe;
+    if (safe.value("kind").toString()=="program" && !safe.value("uncertain").toBool() && safe.value("steps").toArray()==expected) {
+        if (!safe.contains("text") && corroborated.value("transcript").toString()!=original)
+            safe.insert("text",corroborated.value("transcript"));
+        return safe;
+    }
+    return repeat();
+}
+} // namespace
+
+QJsonObject AnswerLocalVoiceRequest(const QJsonObject &request)
+{
+    ProgramMemo().clear();
+    return guardTopReading(request,answerLocalVoiceRequest(request));
 }
 
 std::optional<LocalVoiceDecision> DecodeLocalVoiceDecision(const QJsonObject &answer, QString *error)
