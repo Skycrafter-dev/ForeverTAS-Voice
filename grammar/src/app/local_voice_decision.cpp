@@ -480,6 +480,21 @@ QString ExactDomainSurface(const QString &source) {
         return nav.captured(1)=="right"?QStringLiteral("next tab"):QStringLiteral("previous tab");
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
+    // Here "right now" completes the comparison and "just" qualifies
+    // continuous search, not a narrated event. Preserve these complete
+    // requests before the generic discourse and completeness filters.
+    if (t.endsWith(QLatin1String(" than")) && t.contains(QLatin1String("tick"))) {
+        static const QRegularExpression rightNow(R"(\bthan right now[.!]?\s*$)",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression comparedTicks(R"(^(?:my |the )?(?:playhead|cursor|replay time) should be ([1-9][0-9]{0,4}) (?:game )?ticks? (earlier|later) than$)");
+        if (const auto m=comparedTicks.match(t);m.hasMatch() && rightNow.match(source).hasMatch())
+            return QStringLiteral("step ")+(m.captured(2)==QLatin1String("earlier")?"backward ":"forward ")+m.captured(1)+" ticks";
+    }
+    static const QRegularExpression continuousSearch(R"(^(?:it|(?:my |the )?search) should just keep going without auto ?restarts?$)");
+    if (continuousSearch.match(t).hasMatch()) return QStringLiteral("turn off automatic restarts");
+    if (t.startsWith(QLatin1String("not see")) && t.contains(QLatin1String("drawings"))) {
+        static const QRegularExpression hidePlaced(R"(^i want to not see (?:my |the )?drawings for now[.!]?$)",QRegularExpression::CaseInsensitiveOption);
+        if (hidePlaced.match(source.simplified()).hasMatch()) return QStringLiteral("hide the drawings");
+    }
     if (t.startsWith(QLatin1String("shift ")) && t.contains(QLatin1String("same "))) {
         static const QRegularExpression unchangedBox(R"(^shift (?:the |my )?box (up(?:wards?)?|down(?:wards?)?) by (\d+(?:\.\d+)?)\s*(?:m|metres?|meters?)\s*,?\s*(?:same size|same dimensions)$)");
         if (const auto m=unchangedBox.match(t);m.hasMatch())
