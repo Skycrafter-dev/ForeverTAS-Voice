@@ -354,7 +354,7 @@ QString Normalize(QString text) {
 }
 
 
-std::optional<LocalIntent> ReplayEventIntent(QString text) {
+std::optional<LocalIntent> ReplayEventIntent(QString text,bool allowNumberedFirst=false) {
     if (!text.contains(QLatin1String("checkpoint")) && !text.contains(QLatin1String("check point")) &&
         !text.contains(QLatin1String("cp")) && !text.contains(QLatin1String("pickup")) &&
         !text.contains(QLatin1String("finish"))) return {};
@@ -393,6 +393,26 @@ std::optional<LocalIntent> ReplayEventIntent(QString text) {
         text = text.simplified();
         static const QRegularExpression pickupFor(QStringLiteral(R"(^(?:the )?pickup for (?:the )?checkpoint\b)"));
         text.replace(pickupFor, QStringLiteral("checkpoint"));
+        // A numbered checkpoint's first pickup is not the first pickup
+        // of the race. Number resolution only moves if the run has one
+        // matching pickup; repeated IDs still open the native chooser.
+        static const QRegularExpression firstPossessive(QStringLiteral(
+            R"(\bcheckpoint (?:number )?([a-z0-9 -]{1,34})['’]s (?:first|1st) pick(?:[ -])?up(?: time)?$)"));
+        static const QRegularExpression firstOfNumber(QStringLiteral(
+            R"(\b(?:the )?(?:first|1st) pick(?:[ -])?up (?:of|at|for) (?:the )?checkpoint (?:number )?([a-z0-9 -]{1,34})$)"));
+        if (allowNumberedFirst) for (const auto *form : {&firstPossessive,&firstOfNumber}) {
+            if (const auto m=form->match(text);m.hasMatch()) {
+                bool ok=false;
+                const int number=SpokenNumber(m.captured(1)).toInt(&ok);
+                if (!ok || number<1 || number>99999)return {};
+                text.replace(m.capturedStart(),m.capturedLength(),QStringLiteral("checkpoint %1").arg(number));
+                static const QRegularExpression shortFraction(QStringLiteral(
+                    R"(^(?:(?:[1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine|a) )?(?:half|halves|quarters?|fifths?|tenths?|hundredths?)(?= (?:before|after|past) checkpoint ))"));
+                if (const auto fraction=shortFraction.match(text);fraction.hasMatch())
+                    text.insert(fraction.capturedEnd(),QStringLiteral(" of a second"));
+                break;
+            }
+        }
         static const QRegularExpression namedPickup(QStringLiteral(R"(\b(next|previous|first|last) pickup\b)"));
         text.replace(namedPickup, QStringLiteral("\\1 checkpoint"));
         static const QRegularExpression hitOrTime(QStringLiteral(R"(^(?:the )?checkpoint (?:hit|pickup|pick up)$)"));
@@ -1721,7 +1741,7 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
     if (auto sequence=OpenReplaySequence(normalized)) return sequence;
     if (auto sequence=ReplayViewSequence(normalized,problem)) return sequence;
     if (!problem.isEmpty()) return {};
-    if (auto replay = ReplayEventIntent(normalized)) return replay;
+    if (auto replay = ReplayEventIntent(normalized,true)) return replay;
     static const QStringList choices{QStringLiteral("last"), QStringLiteral("first"), QStringLiteral("second"),
         QStringLiteral("third"), QStringLiteral("fourth"), QStringLiteral("fifth"), QStringLiteral("sixth")};
     static const QRegularExpression choiceWord(QStringLiteral(
@@ -2621,6 +2641,24 @@ static std::optional<LocalIntent> ConversationalPassEdits(const QString &text, Q
         for (int i=1;i<=3;++i)
             if (const auto n=SpokenPassIndex(m.captured(i));n)
                 return LocalIntent{A::PassReset,{},n};
+    static const QString passSlot=QStringLiteral(
+        R"((?:(?:the |my )?(?:input |modifier )?pass (?:number )?([a-z0-9 -]{1,18}?)|(?:the |my )?([a-z0-9 -]{1,18}?) (?:input |modifier )?pass))");
+    static const QRegularExpression adjacentMove(QStringLiteral(R"(^(?:move|put|place|reorder) )")
+        +passSlot+QStringLiteral(R"( (?:so it runs |immediately |directly |right |just )?(before|after) )")+passSlot+u'$');
+    if (const auto m=adjacentMove.match(text);m.hasMatch()) {
+        const auto from=SpokenPassIndex(m.captured(1).isEmpty()?m.captured(2):m.captured(1));
+        const auto anchor=SpokenPassIndex(m.captured(4).isEmpty()?m.captured(5):m.captured(4));
+        const bool before=m.captured(3)==QLatin1String("before");
+        // The current host verifies only the source and final position.
+        // Moving forward "before N" would erase evidence that N existed.
+        // Do not turn a missing anchor into a valid final position.
+        if (from && anchor && from!=anchor && (!before || from>anchor)) {
+            const int finalPosition=before || from<anchor?anchor:anchor+1;
+            return LocalIntent{A::PassMove,QString::number(finalPosition),from};
+        }
+        problem=QStringLiteral("Use two existing pass numbers, or say the destination position.");
+        return {};
+    }
     static const QRegularExpression movePosition(R"(^(?:(?:my |the )?([a-z0-9 -]{1,18}) pass should be (?:the )?([a-z0-9 -]{1,18}?) (?:one|1)|i want (?:my |the )?([a-z0-9 -]{1,18}) input pass to run in position ([a-z0-9 -]{1,18})|swap the pass order so (?:pass )?(?:number )?([a-z0-9 -]{1,18}) runs before (?:pass )?(?:number )?([a-z0-9 -]{1,18}))$)");
     if (const auto m=movePosition.match(text);m.hasMatch())
         for (int i=1;i<=5;i+=2) {
@@ -3347,7 +3385,12 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if (spoken==QLatin1String("what else is open in this session")) return LocalIntent{A::Tabs};
     if (spoken==QLatin1String("can i get a fresh tab")) return LocalIntent{A::TabNew};
     if (spoken==QLatin1String("undo the change you just made")) return LocalIntent{A::UndoVoiceEdit};
-    if (spoken==QLatin1String("put back the voice edit i just undid")) return LocalIntent{A::RedoVoiceEdit};
+    if (spoken.contains(QLatin1String("undid"))) {
+        // The native action checks the top redo entry is a voice edit in
+        // this tab. It never substitutes a human edit or a different tab.
+        static const QRegularExpression redoClosed(R"(^(?:(?:put|bring) back (?:(?:the |my )?(?:voice )?(?:edit|change) (?:that )?|what )i just undid|(?:restore|redo) (?:the |my )?(?:voice )?(?:edit|change) (?:that )?i just undid)$)");
+        if (redoClosed.match(spoken).hasMatch()) return LocalIntent{A::RedoVoiceEdit};
+    }
     if (spoken==QLatin1String("tell me about this track's checkpoints")) return LocalIntent{A::Checkpoints};
     if (spoken==QLatin1String("all set start looking for improvements") ||
         spoken==QLatin1String("all set, start looking for improvements")) return LocalIntent{A::Start};

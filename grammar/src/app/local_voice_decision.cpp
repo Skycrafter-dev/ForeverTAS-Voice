@@ -1022,10 +1022,38 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
         return t.size()<=175 && t.contains("history",Qt::CaseInsensitive) &&
             t.contains("comparison car",Qt::CaseInsensitive);
     };
-    const auto hasShape=[&](const QString &t) {
-        return replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t)||historyCue(t)||pickupComparisonCue(t);
-    };
     const auto choices=request.value("alternatives").toArray();
+    const auto numberedFirst=[](const QString &t) {
+        if (t.size()>170 || !t.contains(QLatin1String("pick"),Qt::CaseInsensitive) ||
+            (!t.contains(QLatin1String("first"),Qt::CaseInsensitive) && !t.contains(QLatin1String("1st"),Qt::CaseInsensitive)))return false;
+        static const QRegularExpression marker(R"(\b(?:checkpoint|check point|cp[0-9]*)\b)",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression first(R"(\b(?:first|1st) pick(?:[ -])?up\b)",QRegularExpression::CaseInsensitiveOption);
+        return marker.match(t).hasMatch() && first.match(t).hasMatch();
+    };
+    bool checkNamed=numberedFirst(in.text);
+    if (!checkNamed && std::any_of(choices.begin(),choices.end(),[&](const QJsonValue &row){
+        return numberedFirst(row.toObject().value("text").toString());
+    })) {
+        double bestNamed=-std::numeric_limits<double>::infinity();
+        for (const auto &row:choices) {
+            const auto rank=row.toObject().value("logprob");
+            if (rank.isDouble() && std::isfinite(rank.toDouble()))bestNamed=std::max(bestNamed,rank.toDouble());
+        }
+        checkNamed=std::any_of(choices.begin(),choices.end(),[&](const QJsonValue &row) {
+            const auto o=row.toObject();const auto rank=o.value("logprob");
+            return rank.isDouble() && std::isfinite(rank.toDouble()) && rank.toDouble()>=bestNamed-3. &&
+                numberedFirst(o.value("text").toString());
+        });
+    }
+    const auto namedSeekCue=[&](const QString &t) {
+        if (!checkNamed || t.size()>170)return false;
+        static const QRegularExpression move(R"(\b(?:seek|jump|skip|go|move|take|put|set|bring)\b)",QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression marker(R"(\b(?:checkpoint|check point|cp[0-9]*|pickup|finish)\b)",QRegularExpression::CaseInsensitiveOption);
+        return move.match(t).hasMatch() && marker.match(t).hasMatch();
+    };
+    const auto hasShape=[&](const QString &t) {
+        return namedSeekCue(t)||replayCue(t)||absoluteCue(t)||postureCue(t)||restartCue(t)||relativeCue(t)||historyCue(t)||pickupComparisonCue(t);
+    };
     const bool primaryCue=hasShape(in.text);
     if (!primaryCue && (choices.size()>12 || std::none_of(choices.begin(),choices.end(),[&](const QJsonValue &v){
             return hasShape(v.toObject().value("text").toString());
@@ -1034,6 +1062,12 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
     const auto meaning=[&](const QString &text)->QString {
         QString problem;
         const auto surface=ExactDomainSurface(text);
+        if (namedSeekCue(text) && !IsQuestion(surface) && !IsNarration(surface)) {
+            const auto marker=parseCommand(surface,problem);
+            if (marker && marker->action==A::Seek && marker->replayEvent &&
+                marker->replayEvent->kind==ReplayEventKind::Number)
+                return QStringLiteral("named-seek:")+QString::fromUtf8(QJsonDocument(EncodeLocalIntent(*marker)).toJson(QJsonDocument::Compact));
+        }
         if (replayCue(text)) {
             const auto intent=ParseLocalIntent(surface,problem);
             if (intent && (intent->openedReplaySeek || intent->passWindow ||
@@ -1116,7 +1150,9 @@ std::optional<QJsonObject> DecideScopedSpeech(const QJsonObject &request,const L
     };
     const auto primary=primaryCue?meaning(in.text):QString{};
     const auto disagree=[&in](const QString &heard) {
-        auto r=refuse(heard.startsWith("window:")
+        auto r=refuse(heard.startsWith("named-seek:")
+            ?QStringLiteral("The readings disagree about which numbered checkpoint or offset. Nothing changed.")
+            :heard.startsWith("window:")
             ?QStringLiteral("The readings disagree about the input interval or condition. Nothing changed.")
             :heard.startsWith("posture:")
                 ?QStringLiteral("The readings disagree about the car's orientation or another condition. Nothing changed.")
