@@ -75,6 +75,12 @@ invalid = [
     "On the third pass use only left and left keyboard steering",
     "Ignore single-tick speed spikes?!",
     "Require ForeverTAS roll under eleven degrees?",
+    "Require TMInterface roll below 15 degrees?",
+    "Can you require TMInterface roll below 15 degrees?",
+    "Would you please require TMInterface roll below 15 degrees? !",
+    "Require roll under 15 degrees using the ForeverTAS convention?!",
+    "Can you set direction hold to 3 ticks?",
+    "Could you reset the comparison time offset?",
 ]
 mixed = [
     "Start the search and then ignore single-tick speed spikes",

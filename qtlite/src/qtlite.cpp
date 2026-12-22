@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <list>
 
 // ---------------------------------------------------------------------------
 // QChar
@@ -730,7 +731,6 @@ struct QtliteRegexCode {
     pcre2_code_16 *code = nullptr;
     QString pattern;
     unsigned options = 0;
-    pcre2_match_data_16 *matchData = nullptr;  // reused: calls are never concurrent (one thread)
     // What a match must start with (PCRE2's own start data), to refuse anchored attempts cheaply.
     bool hasBitmap = false;
     uint8_t bitmap[32] = {};
@@ -748,7 +748,6 @@ struct QtliteRegexCode {
     int captures = 0;
     std::vector<std::pair<QString, int>> names;
     ~QtliteRegexCode() {
-        if (matchData) pcre2_match_data_free_16(matchData);
         if (code) pcre2_code_free_16(code);
     }
 };
@@ -838,23 +837,95 @@ std::shared_ptr<QtliteRegexCode> compile(const QString &pattern, unsigned opts) 
     }
     return c;
 }
+
+struct RegexCacheEntry {
+    std::shared_ptr<QtliteRegexCode> value;
+    std::list<std::u16string>::iterator age;
+    std::size_t footprint;
+};
+
+// Account for compiled code and separately allocated strings/tables, as well
+// as both key copies. The count bound also limits container overhead. QtLite
+// objects hold their own references, so eviction never invalidates a match or
+// a static grammar pattern that is still in use.
+std::size_t RegexFootprint(const QtliteRegexCode &value, const std::u16string &key) {
+    PCRE2_SIZE compiledBytes = 0;
+    if (value.code) pcre2_pattern_info_16(value.code, PCRE2_INFO_SIZE, &compiledBytes);
+    std::size_t n = compiledBytes + sizeof(value) + sizeof(RegexCacheEntry) + sizeof(std::u16string)*2 +
+                    128 + (value.pattern.u16().capacity() + key.capacity()*2)*sizeof(char16_t);
+    n += value.names.capacity()*sizeof(decltype(value.names)::value_type);
+    for (const auto &name : value.names) n += name.first.u16().capacity()*sizeof(char16_t);
+    n += value.literals.capacity()*sizeof(decltype(value.literals)::value_type);
+    for (const auto &literal : value.literals) n += literal.capacity()*sizeof(char16_t);
+    n += value.byFirst.capacity()*sizeof(decltype(value.byFirst)::value_type);
+    for (const auto &indexes : value.byFirst) n += indexes.capacity()*sizeof(uint32_t);
+    return n;
+}
+
+struct RegexCache {
+    static constexpr std::size_t kMaxEntries = 768;
+    static constexpr std::size_t kMaxBytes = 4*1024*1024;
+    std::list<std::u16string> newest;
+    std::unordered_map<std::u16string, RegexCacheEntry> compiled;
+    std::size_t bytes = 0;
+
+    std::shared_ptr<QtliteRegexCode> get(const QString &pattern, unsigned options) {
+        auto key = pattern.u16();
+        key += char16_t(0xffff);
+        key += char16_t(options);
+        if (const auto hit = compiled.find(key); hit != compiled.end()) {
+            newest.splice(newest.begin(), newest, hit->second.age);
+            return hit->second.value;
+        }
+        auto value = compile(pattern, options);
+        const auto size = RegexFootprint(*value, key);
+        if (size > kMaxBytes) return value;
+        while (compiled.size() >= kMaxEntries || bytes > kMaxBytes - size) {
+            const auto prior = compiled.find(newest.back());
+            bytes -= prior->second.footprint;
+            compiled.erase(prior);
+            newest.pop_back();
+        }
+        newest.push_front(key);
+        compiled.emplace(std::move(key), RegexCacheEntry{value, newest.begin(), size});
+        bytes += size;
+        return value;
+    }
+};
+
+// PCRE2 preserves its backtracking heap inside match-data. Retaining one
+// match-data per regex retained a large heap even for patterns not used again.
+// Match calls here are synchronous and copy their offsets before returning.
+// Share a single workspace and release an unusually large high-water buffer.
+struct RegexScratch {
+    pcre2_match_data_16 *data = nullptr;
+    uint32_t capacity = 0;
+    ~RegexScratch() { reset(); }
+    void reset() {
+        if (data) pcre2_match_data_free_16(data);
+        data = nullptr;
+        capacity = 0;
+    }
+    pcre2_match_data_16 *get(uint32_t needed) {
+        if (capacity >= needed && data) return data;
+        reset();
+        const auto k = std::max<uint32_t>(needed, 32);
+        data = pcre2_match_data_create_16(k, nullptr);
+        if (data) capacity = k;
+        return data;
+    }
+    void trim() {
+        if (data && pcre2_get_match_data_heapframes_size_16(data) > 512*1024) reset();
+    }
+};
 }  // namespace
 
 QRegularExpression::QRegularExpression() = default;
 QRegularExpression::QRegularExpression(const QString &pattern, PatternOptions options) : pat(pattern), opts(options) {}
 const std::shared_ptr<QtliteRegexCode> &QRegularExpression::compiled() const {
     if (code) return code;
-    // Compiled patterns are shared by pattern + options. The cache is bounded (cleared when full):
-    // it changes only the cost of a call, never its answer.
-    static std::unordered_map<std::u16string, std::shared_ptr<QtliteRegexCode>> cache;
-    std::u16string key = pat.u16();
-    key += char16_t(0xffff);
-    key += char16_t(opts);
-    if (auto it = cache.find(key); it != cache.end()) return code = it->second;
-    if (cache.size() >= 4096) cache.clear();
-    code = compile(pat, opts);
-    cache.emplace(std::move(key), code);
-    return code;
+    static RegexCache cache;
+    return code = cache.get(pat, opts);
 }
 QRegularExpression::~QRegularExpression() = default;
 void QRegularExpression::setPattern(const QString &p) { pat = p; code.reset(); }
@@ -966,8 +1037,9 @@ void doMatch(const QRegularExpression &re, const std::shared_ptr<QtliteRegexCode
 #ifdef QTLITE_STATS
     ++gStats.calls[(pcreOptions & PCRE2_ANCHORED) ? 1 : 0][code->pattern.u16()];
 #endif
-    if (!code->matchData) code->matchData = pcre2_match_data_create_from_pattern_16(code->code, nullptr);
-    pcre2_match_data_16 *md = code->matchData;
+    static RegexScratch scratch;
+    pcre2_match_data_16 *md = scratch.get(static_cast<uint32_t>(code->captures) + 1);
+    if (!md) return;
 #ifdef QTLITE_STATS
     const auto t0 = std::chrono::steady_clock::now();
 #endif
@@ -990,6 +1062,7 @@ void doMatch(const QRegularExpression &re, const std::shared_ptr<QtliteRegexCode
         last = set - 1;
         while (last > 0 && offsets[size_t(2 * last)] < 0) --last;
     }
+    scratch.trim();
     (void)re;
     (void)m;
 }

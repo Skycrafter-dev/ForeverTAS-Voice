@@ -158,7 +158,8 @@ std::string Understand(const std::string &request) {
     }
     if (!post052.isEmpty()) q.insert(QStringLiteral("_fv_advertised_post052"), post052);
     const auto feature=post052::Answer(q,CapabilityDescriptors(),ContextFields());
-    QJsonObject r = feature ? *feature : usePreferredAngles(q,AnswerLocalVoiceRequest(q));
+    QJsonObject r = feature ? *feature :
+        post052::GuardExplicitAngleQuestions(q,usePreferredAngles(q,AnswerLocalVoiceRequest(q)));
     if (Initialized()) {
         bool missing = r.value(QStringLiteral("kind")).toString() == u"program" && !Supported(r.value(QStringLiteral("steps")).toArray());
         for (const auto &option : r.value(QStringLiteral("options")).toArray())

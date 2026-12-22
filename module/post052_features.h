@@ -27,7 +27,12 @@ struct Command {
 inline QString Clean(QString text) {
     text=text.trimmed().toLower();
     if (text.startsWith(QLatin1String("please ")))text=text.mid(7);
-    if (text.endsWith(QLatin1String(".")))text.chop(1);
+    // ASR may separate terminal punctuation into tokens. Shape the
+    // sentence without it, then use the untouched source to veto questions.
+    while (text.endsWith(u'.') || text.endsWith(u'!') || text.endsWith(u'?')) {
+        text.chop(1);
+        text=text.trimmed();
+    }
     return forevertas::language::NormalizeSpoken(text).trimmed();
 }
 
@@ -384,6 +389,16 @@ inline std::optional<Command> ParseNatural(const QString &t) {
     return {};
 }
 
+inline bool WrittenQuestion(const QString &source) {
+    const auto text=source.trimmed();
+    for (auto i=text.size();i>0;) {
+        const auto c=text.at(--i);
+        if (c==u'?')return true;
+        if (c!=u'.' && c!=u'!' && !c.isSpace())return false;
+    }
+    return false;
+}
+
 inline std::optional<Command> Parse(const QString &original) {
     const auto surface=original.trimmed().toLower();
     if (surface.size()>270 || !Potential(surface)) return {};
@@ -391,14 +406,8 @@ inline std::optional<Command> Parse(const QString &original) {
     if (text.isEmpty()) return {};
     auto command=ParseCanonical(surface,text);
     if (!command) command=ParseNatural(text);
-    if (command) {
-        auto end=surface.size();
-        bool question=false;
-        while (end>0 && (surface.at(end-1)==u'?' || surface.at(end-1)==u'!' || surface.at(end-1)==u'.'))
-            if (surface.at(--end)==u'?')question=true;
-        if (question)
-            return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
-    }
+    if (command && WrittenQuestion(surface))
+        return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
     return command;
 }
 
@@ -414,6 +423,29 @@ inline QJsonObject Refusal(const QJsonObject &request,const QString &why,const c
     result.insert("reason",why);
     if (request.value("preview_staged").toBool())result.insert("restore_preview",true);
     return result;
+}
+
+// Also protect angle conditions reached through the older condition
+// grammar: an explicit convention question is not an edit or a proposal.
+inline QJsonObject GuardExplicitAngleQuestions(const QJsonObject &request,QJsonObject answer) {
+    const auto source=request.value("transcript").toString().toLower();
+    if (!WrittenQuestion(source))return answer;
+    const bool named=source.contains("tminterface") || source.contains("tm interface") ||
+        source.contains(".tmi.") || source.contains("forevertas angle") ||
+        source.contains("forevertas convention");
+    if (!named)return answer;
+    const auto hasCondition=[](const QJsonArray &steps) {
+        for (const auto &step:steps) {
+            const auto cap=step.toObject().value("capability").toString();
+            if (cap=="setup.condition" || cap=="setup.review_condition_v1")return true;
+        }
+        return false;
+    };
+    bool writes=hasCondition(answer.value("steps").toArray());
+    for (const auto &option:answer.value("options").toArray())
+        writes=writes || hasCondition(option.toObject().value("steps").toArray());
+    if (writes)return Refusal(request,"That sounds like a question about the angle condition. Nothing changed.","invalid");
+    return answer;
 }
 
 inline bool Equivalent(const Command &a,const Command &b) {
