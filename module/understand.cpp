@@ -1,4 +1,5 @@
 #include "module/understand.h"
+#include "module/post052_features.h"
 #include "app/local_voice_decision.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -21,6 +22,7 @@ void ClearFramesMemo();
 namespace fvoice {
 namespace {
 QSet<QString> &Capabilities() { static QSet<QString> names; return names; }
+QJsonObject &CapabilityDescriptors() { static QJsonObject descriptors; return descriptors; }
 QSet<QString> &ContextFields() { static QSet<QString> names; return names; }
 bool &Initialized() { static bool done = false; return done; }
 
@@ -118,8 +120,14 @@ std::string Init(const std::string &capabilities) {
     if (o.value(QStringLiteral("min_interface")).toInt(kInterface) > kInterface)
         return Dump({{"ok", false}, {"error", "capabilities: the app needs a newer interface"}});
     Capabilities().clear();
-    for (const auto &c : o.value(QStringLiteral("capabilities")).toArray())
-        Capabilities().insert(c.toObject().value(QStringLiteral("name")).toString());
+    CapabilityDescriptors() = {};
+    for (const auto &c : o.value(QStringLiteral("capabilities")).toArray()) {
+        const auto descriptor=c.toObject();
+        const auto name=descriptor.value(QStringLiteral("name")).toString();
+        Capabilities().insert(name);
+        if (name.startsWith(QLatin1String("setup.")))
+            CapabilityDescriptors().insert(name,descriptor);
+    }
     ContextFields().clear();
     for (const auto &c : o.value(QStringLiteral("context")).toArray())
         ContextFields().insert(c.toObject().value(QStringLiteral("name")).toString());
@@ -149,7 +157,8 @@ std::string Understand(const std::string &request) {
         if (ContextFields().contains(name)) post052.insert(name, true);
     }
     if (!post052.isEmpty()) q.insert(QStringLiteral("_fv_advertised_post052"), post052);
-    QJsonObject r = usePreferredAngles(q,AnswerLocalVoiceRequest(q));
+    const auto feature=post052::Answer(q,CapabilityDescriptors(),ContextFields());
+    QJsonObject r = feature ? *feature : usePreferredAngles(q,AnswerLocalVoiceRequest(q));
     if (Initialized()) {
         bool missing = r.value(QStringLiteral("kind")).toString() == u"program" && !Supported(r.value(QStringLiteral("steps")).toArray());
         for (const auto &option : r.value(QStringLiteral("options")).toArray())
