@@ -33,6 +33,12 @@ inline QString Clean(QString text) {
         text.chop(1);
         text=text.trimmed();
     }
+    // In this frame "than it is now" gives the reference, not courtesy.
+    // Preserve that distinction before the shared lexer drops a trailing "now".
+    if (text.contains("comparison") && text.endsWith(QLatin1String("now"))) {
+        static const QRegularExpression fromNow(R"(\b(earlier|later) than (?:it is |it's )?(?:right )?now$)");
+        text.replace(fromNow,QStringLiteral("\\1 from its current timing"));
+    }
     return forevertas::language::NormalizeSpoken(text).trimmed();
 }
 
@@ -77,7 +83,8 @@ inline bool Potential(const QString &s) {
            (s.contains("box") && (s.contains("avoid") || s.contains("keep out") || s.contains("stay out") || s.contains("touch") || s.contains("enter"))) ||
            (s.contains("comparison") && (s.contains("delay") || s.contains("advance") || s.contains("earlier") ||
                                         s.contains("later") || s.contains("ahead") || s.contains("behind") ||
-                                        s.contains("line up") || s.contains("shift"))) ||
+                                        s.contains("line up") || s.contains("shift") ||
+                                        (s.contains("move") && s.contains(" by ")))) ||
            (s.contains("trajectory") && (s.contains("whole") || s.contains("past") || s.contains("full"))) ||
            (s.contains("forevertas") && (s.contains("angle") || s.contains("yaw") || s.contains("pitch") || s.contains("roll")));
 }
@@ -238,6 +245,10 @@ inline QString OrdinalNumber(QString value) {
 // All recognition is anchored on an explicit feature/object. Aliases collapse
 // into the one canonical typed operation before N-best agreement or validation;
 // they are not permission to guess a pass, replay, direction or numeric unit.
+inline constexpr char kComparisonShift[] = "setup.comparison_shift_v1";
+inline constexpr char kComparisonNeedsOrigin[] =
+    "Specify the desired offset from the original replay timing, rather than a relative move.";
+
 inline std::optional<Command> ParseNatural(const QString &t) {
     const auto canonical=[](QString text) { return ParseCanonical(text,text); };
     if (t.contains("tick")) {
@@ -424,11 +435,30 @@ inline std::optional<Command> ParseNatural(const QString &t) {
             return canonical(QStringLiteral("set comparison offset to %1%2 %3")
                     .arg(m.captured(first+2)=="earlier"?QStringLiteral("-"):QString{},m.captured(first),m.captured(first+1)));
         }
-        // #16 exposes the absolute setter, not a live current offset on the
-        // request or a relative-delta setter. Never reinterpret one as the other.
+        static const QRegularExpression shiftBy(
+            R"(^(delay|advance) (?:the )?comparison(?: (?:car|replay|ghost))? by ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)(?: from (?:the |its )?current timing)?$)");
+        static const QRegularExpression moveBy(
+            R"(^(?:shift|move) (?:the )?comparison(?: (?:car|replay|ghost))? (?:(by) )?([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?) (earlier|later)(?: (than (?:it is )?now|from (?:the |its )?current timing))?$)");
+        static const QRegularExpression signedBy(
+            R"(^(?:shift|move) (?:the )?comparison(?: (?:car|replay|ghost))? by ([+-]) *([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)$)");
+        const auto relativeCommand=[](const QString &amount,const QString &unit,bool earlier) -> Command {
+            const auto ms=Milliseconds(amount,unit,0,36000000);
+            if (!ms)return Invalid("Relative comparison shift",kComparisonShift,
+                                    "Use a whole-millisecond shift no longer than ten hours.");
+            return Command{"Relative comparison shift",kComparisonShift,{{"delta_ms",earlier?-*ms:*ms}}, {}, false};
+        };
+        // A signed delta never falls through to the absolute setter. The
+        // native host owns the starting offset and validates the final sum.
+        if (const auto m=shiftBy.match(t);m.hasMatch())
+            return relativeCommand(m.captured(2),m.captured(3),m.captured(1)=="advance");
+        if (const auto m=moveBy.match(t);m.hasMatch() && (!m.captured(1).isEmpty() || !m.captured(5).isEmpty()))
+            return relativeCommand(m.captured(2),m.captured(3),m.captured(4)=="earlier");
+        if (const auto m=signedBy.match(t);m.hasMatch())
+            return relativeCommand(m.captured(2),m.captured(3),m.captured(1)=="-");
+        // Bare amounts and 'ahead' without a reference don't say whether to
+        // move the current offset or set one relative to the original replay.
         if (relative.match(t).hasMatch())
-            return Invalid("Comparison offset","setup.comparison_offset_v1",
-                           "Specify the desired offset from the original replay timing, rather than a relative move.");
+            return Invalid("Comparison offset","setup.comparison_offset_v1",kComparisonNeedsOrigin);
         if (zero.match(t).hasMatch())return canonical(QStringLiteral("set comparison offset to 0 ms"));
     }
     if (t.contains("tminterface") || t.contains("tm interface") || t.contains("forevertas")) {
@@ -615,8 +645,11 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
     if (!chosen)return std::nullopt;
     if (!chosen->error.isEmpty())return Refusal(request,chosen->error+" Nothing changed.","invalid");
     if (!Advertised(*chosen,descriptors) ||
-        (chosen->needsAngleContext && !contextFields.contains("orientation_condition_convention_v1")))
+        (chosen->needsAngleContext && !contextFields.contains("orientation_condition_convention_v1"))) {
+        if (chosen->capability==QLatin1String(kComparisonShift))
+            return Refusal(request,QString::fromLatin1(kComparisonNeedsOrigin)+" Nothing changed.","invalid");
         return Refusal(request,chosen->name+" needs a newer ForeverTAS. Nothing changed.");
+    }
     if (mode=="readings") {
         // A setup is not a ranked LocalActionId. Only a genuine typed or
         // spoken final can request this typed setup.
