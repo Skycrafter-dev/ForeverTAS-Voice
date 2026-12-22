@@ -53,6 +53,29 @@ valid = [
     ("On pass two permit only left or straight keyboard steering", "keyboard_steering_v1", {"pass_number":2,"directions":3}),
     ("For the third pass use only left, straight, and right digital steering", "keyboard_steering_v1",
      {"pass_number":3,"directions":7}),
+    ("Hold the speed for five ticks", "velocity_hold_v1", {"kind":"speed","ticks":5}),
+    ("Keep the direction for four ticks", "velocity_hold_v1", {"kind":"direction","ticks":4}),
+    ("Don't count speed bursts shorter than three ticks", "velocity_hold_v1", {"kind":"speed","ticks":3}),
+    ("On pass two, hold steering between 20 and 40 ms", "steering_hold_v1",
+     {"pass_number":2,"minimum_ms":20,"maximum_ms":40}),
+    ("On the first pass, keep each steering value for at least 30 ms", "steering_hold_v1",
+     {"pass_number":1,"minimum_ms":30}),
+    ("Make the steering on pass two stay put for 20 to 40 milliseconds", "steering_hold_v1",
+     {"pass_number":2,"minimum_ms":20,"maximum_ms":40}),
+    ("Make the trigger speed weight fifty percent", "trigger_weight_v1", {"speed_percent":50}),
+    ("Give speed a weight of a quarter in the trigger", "trigger_weight_v1", {"speed_percent":25}),
+    ("Add an anti-trigger on box one from 2 to 3 seconds", "anti_trigger_v1",
+     {"box_number":1,"from_ms":2000,"to_ms":3000}),
+    ("Stay out of the fourth box between three and five seconds", "anti_trigger_v1",
+     {"box_number":4,"from_ms":3000,"to_ms":5000}),
+    ("When the pose matches, pick the earliest one", "pose_secondary_v1", {"goal":"time"}),
+    ("Within the pose tolerance, go for maximum speed", "pose_secondary_v1", {"goal":"speed"}),
+    ("Require car speed above the last improvement's speed", "last_improvement_condition_v1",
+     {"expr":"car.speed > last_improvement.speed"}),
+    ("Set the trajectory tail to 3 seconds", "trajectory_tail_v1", {"tail_ms":3000}),
+    ("Show a three second trail behind the car", "trajectory_tail_v1", {"tail_ms":3000}),
+    ("Set the comparison replay offset to plus 50 ms", "comparison_offset_v1", {"offset_ms":50}),
+    ("Steer with the keyboard on the second pass", "keyboard_steering_v1", {"pass_number":2}),
 ]
 angles = [
     ("Require roll to stay below twelve degrees using TMInterface angles", "deg(car.tmi.roll) < 12"),
@@ -81,11 +104,17 @@ invalid = [
     "Require roll under 15 degrees using the ForeverTAS convention?!",
     "Can you set direction hold to 3 ticks?",
     "Could you reset the comparison time offset?",
+    "On the third pass, hold steering between 20 and 45 milliseconds",
+    "Make the trigger speed weight 120 percent",
+    "Require car speed above the last improvement's height",
+    "When the pose matches, pick the earliest one?",
+    "Shift the comparison ghost by 200 milliseconds",
 ]
 mixed = [
     "Start the search and then ignore single-tick speed spikes",
     "Shorten the trajectory trail to 650 ms; begin the search",
     "Avoid box 2 between 1 and 2 seconds, then start the search",
+    "Show a three second trail behind the car and start the search",
 ]
 tests=[]
 def case(text,want,cap=None,params=None,mode="typed",convention="tminterface",**extra):

@@ -64,30 +64,34 @@ inline bool Potential(const QString &s) {
         return s.contains(QString::fromLatin1(a)) && s.contains(QString::fromLatin1(b));
     };
     return either("hold", "tick") || either("reject", "uber") ||
-           either("steering", "hold") || either("trigger", "weight") ||
-           either("anti", "trigger") || either("pose", "tolerance") ||
+           either("steering", "hold") ||
+           either("anti", "trigger") || either("pose", "tolerance") || s.contains("pose matches") ||
            s.contains("last_improvement") || s.contains("last improvement") ||
-           either("trajectory", "trail") || either("trajectory", "last") ||
+           either("trajectory", "trail") || either("trajectory", "last") || either("trajectory", "tail") ||
+           (s.contains("trail") && s.contains("behind") && s.contains("car")) ||
            either("comparison", "offset") || either("keyboard", "steering") ||
            s.contains("tminterface") || s.contains("tm interface") || s.contains(".tmi.") ||
            either("speed", "tick") || either("direction", "tick") || either("uber", "tick") || either("steer", "digital") ||
            either("steer", "pass") || either("trigger", "percent") || either("trigger", "%") ||
-           (s.contains("box") && (s.contains("avoid") || s.contains("keep out") || s.contains("touch") || s.contains("enter"))) ||
+           either("trigger", "weight") || (s.contains("trigger") && s.contains("speed")) ||
+           (s.contains("box") && (s.contains("avoid") || s.contains("keep out") || s.contains("stay out") || s.contains("touch") || s.contains("enter"))) ||
            (s.contains("comparison") && (s.contains("delay") || s.contains("advance") || s.contains("earlier") ||
-                                        s.contains("later") || s.contains("line up") || s.contains("shift"))) ||
+                                        s.contains("later") || s.contains("ahead") || s.contains("behind") ||
+                                        s.contains("line up") || s.contains("shift"))) ||
            (s.contains("trajectory") && (s.contains("whole") || s.contains("past") || s.contains("full"))) ||
            (s.contains("forevertas") && (s.contains("angle") || s.contains("yaw") || s.contains("pitch") || s.contains("roll")));
 }
 
 inline std::optional<Command> ParseCanonical(const QString &surface, const QString &text) {
     static const QRegularExpression hold(
-        R"(^(?:make |require )?(?:the )?(speed|direction) (?:must hold|(?:to )?hold) for ([0-9]{1,6}) ticks?$)");
+        R"(^(?:(?:make |require )?(?:the )?(speed|direction)(?: alignment)? (?:must hold|(?:to )?hold)|(?:hold|keep) (?:the )?(speed|direction)(?: alignment)?) for (?:at least )?([0-9]{1,6}) ticks?$)");
     static const QRegularExpression rejectUber(R"(^reject (?:[1]|one)[ -]tick ubers?$)");
     if (const auto m=hold.match(text);m.hasMatch()) {
-        const auto ticks=Int(m.captured(2),1,16);
-        const auto named=m.captured(1)=="speed"?QStringLiteral("Speed hold"):QStringLiteral("Direction hold");
+        const auto ticks=Int(m.captured(3),1,16);
+        const auto kind=m.captured(1).isEmpty()?m.captured(2):m.captured(1);
+        const auto named=kind=="speed"?QStringLiteral("Speed hold"):QStringLiteral("Direction hold");
         if (!ticks)return Invalid(named,"setup.velocity_hold_v1","Choose a whole number of ticks from 1 to 16.");
-        return Command{named,"setup.velocity_hold_v1",{{"kind",m.captured(1)},{"ticks",*ticks}}, {}, false};
+        return Command{named,"setup.velocity_hold_v1",{{"kind",kind},{"ticks",*ticks}}, {}, false};
     }
     if (rejectUber.match(text).hasMatch())
         return Command{"Rejecting one-tick ubers","setup.velocity_hold_v1",{{"kind","speed"},{"ticks",2}}, {}, false};
@@ -132,7 +136,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
                        {{"pass_number",*pass},{"directions",bit(first)|bit(second)}}, {}, false};
     }
 
-    static const QRegularExpression weight(R"(^set (?:the )?trigger (?:speed )?weight to ([0-9]{1,4}) ?(?:percent|%)$)");
+    static const QRegularExpression weight(R"(^(?:set (?:the )?trigger (?:speed )?weight to|make (?:the )?trigger speed weight|use (?:a )?speed weight(?: of)?) ([0-9]{1,4}) ?(?:percent|%)(?: for (?:the )?trigger)?$)");
     if (const auto m=weight.match(text);m.hasMatch()) {
         const auto percent=Int(m.captured(1),0,100);
         if (!percent)return Invalid("Trigger speed weight","setup.trigger_weight_v1","Use a weight from 0 to 100 percent.");
@@ -140,7 +144,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     }
 
     static const QRegularExpression anti(
-        R"(^add (?:an )?anti[ -]trigger (?:for )?box ([0-9]{1,3}) from ([0-9]{1,7}(?:[.][0-9]{1,3})?)(?: (ms|s|milliseconds?|seconds?))? to ([0-9]{1,7}(?:[.][0-9]{1,3})?) (ms|s|milliseconds?|seconds?)$)");
+        R"(^(?:add|set) (?:an )?anti[ -]trigger (?:(?:on|for) )?box ([0-9]{1,3}) from ([0-9]{1,7}(?:[.][0-9]{1,3})?)(?: (ms|s|milliseconds?|seconds?))? to ([0-9]{1,7}(?:[.][0-9]{1,3})?) (ms|s|milliseconds?|seconds?)$)");
     if (const auto m=anti.match(text);m.hasMatch()) {
         const auto box=Int(m.captured(1),1,128);
         const auto lo=Milliseconds(m.captured(2),m.captured(3).isEmpty()?m.captured(5):m.captured(3),0,36000000,10);
@@ -151,7 +155,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     }
 
     static const QRegularExpression pose(
-        R"(^(?:within|inside) (?:the )?pose tolerance ?(?:, )?(maximize speed|go as fast as possible|find the earliest time|minimize time|go closest to the point)$)");
+        R"(^(?:within|inside) (?:the )?pose tolerance ?(?:, )?(maximize speed|go (?:as fast as possible|for maximum speed)|find the earliest time|minimize time|go for minimum time|go closest to the point)$)");
     if (const auto m=pose.match(text);m.hasMatch()) {
         const auto goal=m.captured(1);
         return Command{"Pose secondary goals","setup.pose_secondary_v1",
@@ -159,7 +163,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     }
 
     static const QRegularExpression trail(
-        R"(^(?:set (?:the )?trajectory trail length to|show (?:only )?the last) ([0-9]{1,7}(?:[.][0-9]{1,3})?) (ms|s|milliseconds?|seconds?)(?: of (?:the )?trajectory)?$)");
+        R"(^(?:set (?:the )?trajectory (?:trail length|tail(?: length)?) to|show (?:only )?the last) ([0-9]{1,7}(?:[.][0-9]{1,3})?) (ms|s|milliseconds?|seconds?)(?: of (?:the )?trajectory)?$)");
     if (const auto m=trail.match(text);m.hasMatch() && text.contains("trajectory")) {
         const auto duration=Milliseconds(m.captured(1),m.captured(2),0,120000);
         if (!duration)return Invalid("Trajectory trail length","setup.trajectory_tail_v1","Use a whole-millisecond trail from 0 to 120 seconds.");
@@ -167,7 +171,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     }
 
     static const QRegularExpression offset(
-        R"(^set (?:the )?comparison offset to (-?[0-9]{1,7}(?:[.][0-9]{1,3})?) (ms|s|milliseconds?|seconds?)$)");
+        R"(^set (?:the )?comparison(?: (?:car|replay|ghost))? (?:time )?offset to ([+-]?[0-9]{1,7}(?:[.][0-9]{1,3})?) (ms|s|milliseconds?|seconds?)$)");
     if (const auto m=offset.match(text);m.hasMatch()) {
         const auto ms=Milliseconds(m.captured(1),m.captured(2),-36000000,36000000);
         if (!ms)return Invalid("Comparison offset","setup.comparison_offset_v1","Use a signed, whole-millisecond comparison offset within ten hours.");
@@ -242,7 +246,9 @@ inline std::optional<Command> ParseNatural(const QString &t) {
         static const QRegularExpression direction(
             R"(^(?:require (?:the )?direction(?: alignment)? (?:to (?:last|stay aligned) )?for|only (?:count|score|accept) direction(?: alignment)? that (?:lasts|holds|persists)(?: for)?) (?:at least )?([0-9]{1,6}) ticks?$)");
         static const QRegularExpression spikes(
-            R"(^(?:ignore|filter out|reject|discard|don't count) (?:the )?(?:1|one|single)[ -]tick (?:speed spikes?|uber(?:bug)?s?)$)");
+            R"(^(?:ignore|filter out|reject|discard|don't count|do not count) (?:the )?(?:1|one|single)[ -]tick (?:speed (?:spikes?|bursts?)|uber(?:bug)?s?)$)");
+        static const QRegularExpression shorter(
+            R"(^(?:ignore|filter out|reject|discard|don't count|do not count) (?:the )?speed (?:spikes?|bursts?) (?:shorter than|lasting under|lasting less than) ([0-9]{1,6}) ticks?$)");
         static const QRegularExpression setting(
             R"(^(?:set|change) (?:the )?(speed|direction)(?: hold| persistence) to ([0-9]{1,6}) ticks?$)");
         if (const auto m=speed.match(t);m.hasMatch())
@@ -252,17 +258,44 @@ inline std::optional<Command> ParseNatural(const QString &t) {
         if (const auto m=setting.match(t);m.hasMatch())
             return canonical(QStringLiteral("make %1 hold for %2 ticks").arg(m.captured(1),m.captured(2)));
         if (spikes.match(t).hasMatch())return canonical(QStringLiteral("reject 1-tick ubers"));
+        if (const auto m=shorter.match(t);m.hasMatch())
+            return canonical(QStringLiteral("make speed hold for %1 ticks").arg(m.captured(1)));
     }
     if (t.contains("steer") && t.contains("pass")) {
         static const QRegularExpression passRange(
             R"(^(?:on|for) (?:the )?(?:pass ([0-9]{1,3})|([0-9]{1,3}(?:st|nd|rd|th)) pass),? (?:make|keep) (?:inserted )?steering (?:last|hold)(?: for)? between ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)? and ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)$)");
         static const QRegularExpression passBound(
             R"(^(?:on|for) (?:the )?(?:pass ([0-9]{1,3})|([0-9]{1,3}(?:st|nd|rd|th)) pass),? (?:make|keep) (?:inserted )?steering (?:last|hold)(?: for)? (at least|at most) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)$)");
+        static const QString namedPass=QStringLiteral(
+            R"((?:the )?(?:pass ([0-9]{1,3})|([0-9]{1,3}(?:st|nd|rd|th)|[a-z]{3,18}) pass))");
+        static const QString duration=QStringLiteral(
+            R"(([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?))");
+        static const QString range=QStringLiteral(
+            R"(([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)? (to|and) )")+duration;
+        static const QRegularExpression heldRange(QStringLiteral(R"(^(?:on|for) )")+namedPass+
+            QStringLiteral(R"(,? hold (?:the )?steering (between|from|for) )")+range+u'$');
+        static const QRegularExpression heldSuffix(QStringLiteral(R"(^make (?:the )?steering (?:on|for) )")+namedPass+
+            QStringLiteral(R"( (?:stay put|hold|stay unchanged)(?: for)? )")+range+u'$');
+        static const QRegularExpression eachValue(QStringLiteral(R"(^(?:on|for) )")+namedPass+
+            QStringLiteral(R"(,? (?:keep|hold) each steering (?:value|input) for (at least|at most) )")+duration+u'$');
         static const QRegularExpression boundSuffix(
             R"(^(?:set|make) (?:the )?(minimum|maximum) (?:inserted )?steering (?:hold|duration)(?: time)? (?:on|for) pass ([0-9]{1,3}) (?:to )?([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)$)");
         const auto pass=[](const QRegularExpressionMatch &m) {
             return OrdinalNumber(m.captured(1).isEmpty()?m.captured(2):m.captured(1));
         };
+        const auto holdRange=[&](const QRegularExpressionMatch &m,int i,bool between) -> std::optional<Command> {
+            if (!m.hasMatch() || pass(m).isEmpty() || between!=(m.captured(i+2)=="and")) return {};
+            return canonical(QStringLiteral("set steering hold on pass %1 from %2%3 to %4 %5")
+                       .arg(pass(m),m.captured(i),
+                            m.captured(i+1).isEmpty()?QString{}:QStringLiteral(" ")+m.captured(i+1),
+                            m.captured(i+3),m.captured(i+4)));
+        };
+        const auto held=heldRange.match(t);
+        if (const auto match=holdRange(held,4,held.captured(3)=="between"))return match;
+        if (const auto match=holdRange(heldSuffix.match(t),3,false))return match;
+        if (const auto m=eachValue.match(t);m.hasMatch() && !pass(m).isEmpty())
+            return canonical(QStringLiteral("hold steering on pass %1 for %2 %3 %4")
+                       .arg(pass(m),m.captured(3),m.captured(4),m.captured(5)));
         if (const auto m=passRange.match(t);m.hasMatch() && !pass(m).isEmpty())
             return canonical(QStringLiteral("set steering hold on pass %1 from %2%3 to %4 %5")
                        .arg(pass(m),m.captured(3),m.captured(4).isEmpty()?QString{}:QStringLiteral(" ")+m.captured(4),
@@ -276,6 +309,10 @@ inline std::optional<Command> ParseNatural(const QString &t) {
                             m.captured(3),m.captured(4)));
         static const QRegularExpression digital(
             R"(^(?:switch|change|set) (?:the )?(?:pass ([0-9]{1,3})|([0-9]{1,3}(?:st|nd|rd|th)) pass)(?:'s)?(?: steering)? to (?:digital|keyboard)(?: steering)?$)");
+        static const QRegularExpression useDigital(QStringLiteral(
+            R"(^(?:steer with (?:the )?keyboard|use digital steering) (?:on|for) )")+namedPass+u'$');
+        if (const auto m=useDigital.match(t);m.hasMatch() && !pass(m).isEmpty())
+            return canonical(QStringLiteral("use keyboard steering on pass %1").arg(pass(m)));
         static const QRegularExpression subset(
             R"(^(?:on|for) (?:the )?(?:pass ([0-9]{1,3})|([0-9]{1,3}(?:st|nd|rd|th)) pass),? (?:allow|permit|use) only (left|straight|right)(?:(?:,? (?:and|or) |,? )(left|straight|right))?(?:(?:,? (?:and|or) |,? )(left|straight|right))? (?:keyboard|digital) steering(?: inputs?)?$)");
         if (const auto m=digital.match(t);m.hasMatch() && !pass(m).isEmpty())
@@ -298,6 +335,16 @@ inline std::optional<Command> ParseNatural(const QString &t) {
             R"(^(?:make|let) speed (?:count|account) for ([0-9]{1,4}) *(?:percent|%) of (?:the )?trigger score$)");
         static const QRegularExpression blend(
             R"(^(?:score|judge) (?:the )?trigger (?:using|with|on) ([0-9]{1,4}) *(?:percent|%) (speed|time) and ([0-9]{1,4}) *(?:percent|%) (speed|time)$)");
+        static const QRegularExpression blendSpeed(R"(^(?:blend|score|judge) (?:the )?trigger (?:using|with) ([0-9]{1,4}) *(?:percent|%) speed$)");
+        static const QRegularExpression fraction(
+            R"(^(?:give speed (?:a )?weight of|make (?:the )?speed weight) (?:a |1 )?(half|quarter|fifth|tenth) (?:in|for) (?:the )?trigger$)");
+        if (const auto m=blendSpeed.match(t);m.hasMatch())
+            return canonical(QStringLiteral("set trigger speed weight to %1 percent").arg(m.captured(1)));
+        if (const auto m=fraction.match(t);m.hasMatch()) {
+            const auto part=m.captured(1);
+            const auto percent=part=="half"?50:part=="quarter"?25:part=="fifth"?20:10;
+            return canonical(QStringLiteral("set trigger speed weight to %1 percent").arg(percent));
+        }
         if (const auto m=score.match(t);m.hasMatch())
             return canonical(QStringLiteral("set trigger speed weight to %1 percent").arg(m.captured(1)));
         if (const auto m=blend.match(t);m.hasMatch()) {
@@ -309,7 +356,7 @@ inline std::optional<Command> ParseNatural(const QString &t) {
     }
     if (t.contains("box")) {
         static const QRegularExpression avoid(
-            R"(^(?:avoid|keep out of|don't (?:touch|enter)) (?:the )?(?:box ([0-9]{1,3})|([a-z]+|[0-9]{1,3}(?:st|nd|rd|th)) box) (from|between) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)? (to|through|and) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)$)");
+            R"(^(?:avoid|keep out of|stay out of|don't (?:touch|enter)) (?:the )?(?:box ([0-9]{1,3})|([a-z]+|[0-9]{1,3}(?:st|nd|rd|th)) box) (from|between) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)? (to|through|and) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)$)");
         if (const auto m=avoid.match(t);m.hasMatch() && (m.captured(3)=="between")== (m.captured(6)=="and")) {
             const auto n=OrdinalNumber(m.captured(1).isEmpty()?m.captured(2):m.captured(1));
             if (!n.isEmpty())return canonical(QStringLiteral("add an anti-trigger for box %1 from %2%3 to %4 %5")
@@ -317,9 +364,9 @@ inline std::optional<Command> ParseNatural(const QString &t) {
                              m.captured(7),m.captured(8)));
         }
     }
-    if (t.contains("pose") && t.contains("tolerance")) {
+    if (t.contains("pose") && (t.contains("tolerance") || t.contains("pose matches"))) {
         static const QRegularExpression secondary(
-            R"(^(?:(?:within|inside) (?:the )?pose tolerance|when (?:the )?pose is within (?:the )?tolerance|when we(?: are|\x27re) within (?:the )?pose tolerance),? (?:(?:favor|prefer|aim for|pick|choose|find) )?(?:(?:the )?(highest speed|fastest one|fastest result|earliest hit|earliest result|closest result to (?:the|my) (?:configured )?point|shortest distance to (?:the|my) (?:configured )?point))$)");
+            R"(^(?:(?:within|inside) (?:the )?pose tolerance|when (?:the )?pose is within (?:the )?tolerance|when we(?: are|\x27re) within (?:the )?pose tolerance|when (?:the )?pose matches),? (?:(?:favor|prefer|aim for|pick|choose|find) )?(?:(?:the )?(highest speed|fastest (?:one|1|result|run)|earliest (?:hit|result|one|1|run)|closest result to (?:the|my) (?:configured )?point|shortest distance to (?:the|my) (?:configured )?point))$)");
         if (const auto m=secondary.match(t);m.hasMatch()) {
             const auto goal=m.captured(1);
             return canonical(QStringLiteral("within pose tolerance ") + (goal.contains("earliest")
@@ -329,7 +376,7 @@ inline std::optional<Command> ParseNatural(const QString &t) {
     }
     if (t.contains("last improvement")) {
         static const QRegularExpression last(
-            R"(^(?:only (?:count|score|accept) (?:the )?runs? (?:with|where) |require )(?:the |a )?(?:car(?:'s)? )?(?:(x|y|z|speed|height) (?:is )?(higher|lower|above|below) than |(higher|lower) (x|y|z|speed|height) than )(?:the )?last improvement(?:'s)?(?: (x|y|z|speed|height))?$)");
+            R"(^(?:only (?:count|score|accept) (?:the )?runs? (?:with|where) |require )(?:the |a )?(?:car(?:'s)? )?(?:(x|y|z|speed|height) (?:is )?(higher than|lower than|above|below|at least|at most|equal to) |(higher|lower|more|less) (x|y|z|speed|height) than )(?:the )?last improvement(?:'s)?(?: (x|y|z|speed|height))?$)");
         if (const auto m=last.match(t);m.hasMatch()) {
             const auto field=m.captured(1).isEmpty()?m.captured(4):m.captured(1);
             const auto direction=m.captured(2).isEmpty()?m.captured(3):m.captured(2);
@@ -337,19 +384,26 @@ inline std::optional<Command> ParseNatural(const QString &t) {
             const auto alias=[](const QString &f){return f=="height"?QStringLiteral("y"):f;};
             if (!other.isEmpty() && alias(field)!=alias(other))
                 return Invalid("Last-improvement conditions","setup.last_improvement_condition_v1","Compare the same field on both runs.");
-            return canonical(QStringLiteral("only if car.%1 %2 last_improvement.%1")
-                    .arg(alias(field),direction=="higher"||direction=="above"?QStringLiteral(">"):QStringLiteral("<")));
+            const auto op=direction.startsWith("higher")||direction=="more"||direction=="above"?QStringLiteral(">"):
+                direction=="at least"?QStringLiteral(">="):direction=="at most"?QStringLiteral("<="):
+                direction=="equal to"?QStringLiteral("="):QStringLiteral("<");
+            return canonical(QStringLiteral("only if car.%1 %2 last_improvement.%1").arg(alias(field),op));
         }
     }
-    if (t.contains("trajectory")) {
+    if (t.contains("trajectory") || (t.contains("trail") && t.contains("car"))) {
         static const QRegularExpression trail(
             R"(^(?:keep|show|display) (?:only )?(?:the )?(?:past|last) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?) (?:of|on) (?:the )?trajectory(?: trail| path)?$)");
         static const QRegularExpression reduce(
             R"(^(?:trim|shorten|limit|extend) (?:the )?trajectory (?:trail|path) to ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)$)");
         static const QRegularExpression full(
             R"(^(?:restore|show|display) (?:the )?(?:whole|full) trajectory(?: trail| path)?(?: again)?$)");
+        static const QRegularExpression longTrail(
+            R"(^(?:make|set) (?:the )?trajectory (?:trail|tail) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?) long$)");
+        static const QRegularExpression trailingCar(
+            R"(^(?:show|display) (?:a |the )?([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?)[ -](?:trajectory trail|trail behind (?:of )?(?:the |my )?car)$)");
         auto m=trail.match(t);
-        if (m.hasMatch() || (m=reduce.match(t)).hasMatch())
+        if (m.hasMatch() || (m=reduce.match(t)).hasMatch() || (m=longTrail.match(t)).hasMatch() ||
+            (m=trailingCar.match(t)).hasMatch())
             return canonical(QStringLiteral("set trajectory trail length to %1 %2").arg(m.captured(1),m.captured(2)));
         if (full.match(t).hasMatch())return canonical(QStringLiteral("set trajectory trail length to 0 ms"));
     }
@@ -359,7 +413,7 @@ inline std::optional<Command> ParseNatural(const QString &t) {
         static const QRegularExpression timing(
             R"(^(?:(?:shift|move|show) (?:the )?comparison(?: (?:car|replay|ghost))? ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?) (earlier|later) than (?:the |its )?(?:original|unshifted) (?:replay|timing)|set (?:the )?comparison(?: (?:car|replay|ghost))? to (?:run|play) ([0-9]{1,7}(?:[.][0-9]{1,3})?) *(ms|s|milliseconds?|seconds?) (earlier|later))$)");
         static const QRegularExpression relative(
-            R"(^(?:(?:delay|advance) (?:the )?comparison(?: (?:car|replay|ghost))? by [0-9]{1,7}(?:[.][0-9]{1,3})? *(?:ms|s|milliseconds?|seconds?)|(?:shift|move) (?:the )?comparison(?: (?:car|replay|ghost))? [0-9]{1,7}(?:[.][0-9]{1,3})? *(?:ms|s|milliseconds?|seconds?) (?:earlier|later))$)");
+            R"(^(?:(?:delay|advance) (?:the )?comparison(?: (?:car|replay|ghost))? by [0-9]{1,7}(?:[.][0-9]{1,3})? *(?:ms|s|milliseconds?|seconds?)|(?:shift|move) (?:the )?comparison(?: (?:car|replay|ghost))? [0-9]{1,7}(?:[.][0-9]{1,3})? *(?:ms|s|milliseconds?|seconds?) (?:earlier|later)|(?:shift|move) (?:the )?comparison(?: (?:car|replay|ghost))? by [0-9]{1,7}(?:[.][0-9]{1,3})? *(?:ms|s|milliseconds?|seconds?)|put (?:the )?comparison(?: (?:car|replay|ghost))? [0-9]{1,7}(?:[.][0-9]{1,3})? *(?:ms|s|milliseconds?|seconds?) (?:ahead|behind))$)");
         static const QRegularExpression zero(
             R"(^(?:reset|clear|zero) (?:the )?comparison(?: (?:car|replay|ghost))? (?:time )?offset$)");
         if (const auto m=shift.match(t);m.hasMatch())

@@ -604,6 +604,11 @@ QString ExactDomainSurface(const QString &source) {
 
     if (FreshTabRequest(source.trimmed())) return QStringLiteral("open a new tab");
     if (const auto comparison=HistoryPickupReadback(source);!comparison.isEmpty()) return comparison;
+    static const QRegularExpression currentStrategy(
+        R"(^(?:how (?:is|are) (?:the |my )?current (?:search )?strategy(?: settings)? (?:set up|configured)(?: right now)?|how is (?:the |my )?(?:selected|active) (?:search )?strategy set up)(?:[?.!]|\s)*$)",
+        QRegularExpression::CaseInsensitiveOption);
+    if (source.size()<=100 && currentStrategy.match(source.trimmed()).hasMatch())
+        return QStringLiteral("show strategy settings");
     if(source.contains(u'?') || source.size()>190) return source;
     const auto t=language::NormalizeSpoken(source);
     if (const auto relative=RelativeReplaySurface(source,t);!relative.isEmpty()) return relative;
@@ -636,6 +641,10 @@ QString ExactDomainSurface(const QString &source) {
     static const QRegularExpression showBaseInputs(QStringLiteral(
         R"(^(?:(?:let me see|show(?: me)?|display) (?:the )?inputs (?:of|for|from) (?:this tab's |the |my )?base(?: run)?|show(?: me)? (?:this tab's |the |my )?base run inputs)$)"));
     if (showBaseInputs.match(t).hasMatch()) return QStringLiteral("show base inputs");
+    static const QRegularExpression currentInputs(
+        R"(^(?:let me see|show(?: me)?|display) (?:the )?inputs (?:of|for|from) (?:this|the current|my current) run$)");
+    if (currentInputs.match(t).hasMatch()) return QStringLiteral("show inputs");
+
     if (t.contains(QLatin1String("ping"))) {
         // A named running search owns this count. ClarifyStructure normally
         // rejects an unresolved "it"; here that pronoun has one antecedent.
@@ -670,7 +679,10 @@ QString ExactDomainSurface(const QString &source) {
     static const QRegularExpression noRestarts(R"(^(?:don't|do not) (?:automatically restart|restart automatically)(?: (?:anymore|from now on|again))?$)");
     static const QRegularExpression noDrawings(R"(^(?:don't|do not) (?:show|display) (?:the |my )?(?:map )?drawings(?: (?:anymore|again))?$)");
     static const QRegularExpression evaluate(R"(^(?:score|evaluate|assess) (?:my|the|our) (?:base|baseline) run(?: again)?$)");
-    if(noRestarts.match(t).hasMatch()) return "turn off automatic restarts";
+    static const QRegularExpression noAutoRestarts(
+        R"(^no (?:more )?(?:auto[ -]?restarts?|automatic restarts?)(?: (?:this time|for (?:this|the current) search))?$)");
+    if(noRestarts.match(t).hasMatch() || noAutoRestarts.match(t).hasMatch())
+        return QStringLiteral("turn off automatic restarts");
     if(noDrawings.match(t).hasMatch()) return "hide the drawings";
     if(evaluate.match(t).hasMatch()) return "evaluate the base";
     return source;
@@ -2034,6 +2046,28 @@ std::optional<QJsonObject> post052Setup(const QString &source,const QJsonObject 
             return program(QJsonArray{setupStep(basicCap),intentStep(LocalIntent{A::Start})});
     }
 
+    const auto configureAt=[&](const QRegularExpressionMatch &match,bool basicStrategy) {
+        const auto unit=match.captured(2);
+        const auto raw=match.captured(1).toDouble()*(unit=="ms" || unit.startsWith("millisecond")?1.:1000.);
+        const auto at=std::round(raw);
+        if (at<10 || at>36000000 || std::abs(at-raw)>1e-6 || std::fmod(at,10.)!=0)
+            return refuse(QStringLiteral("Use a positive time on the race's 10 ms clock."),"invalid");
+        return program(QJsonArray{setupStep(distanceCap,{{"at_ms",at},{"basic",basicStrategy}})});
+    };
+
+    // Two fully specified setup clauses, not a launch and not a readback
+    // of live distance. Require an initial configure verb and close both
+    // clauses; do not execute either clause on a host without the atomic setter.
+    static const QRegularExpression distanceSetup(
+        R"(^(?:set|switch|change) (?:the |my |this )?(?:search(?: strategy)?|strategy) to (?:basic )?brute[- ]?force(?: search)?(?:[.;] |,? and )(?:evaluate|score by) how close (?:the car|it) is to (?:finishing|(?:the )?finish) at ((?:\d{1,8}(?:\.\d{1,3})?|\.\d{1,3}))\s*(milliseconds?|ms|seconds?|secs?|s)$)");
+    if (text.contains("how close") && text.contains("finish")) {
+        if (const auto m=distanceSetup.match(text);m.hasMatch()) {
+            if (!host.value(distanceCap).toBool())
+                return refuse(QStringLiteral("This ForeverTAS cannot configure that search safely yet."),"blocked");
+            return configureAt(m,true);
+        }
+    }
+
     if(host.value(distanceCap).toBool() && text.contains("finish")) {
         static const QString objective=QStringLiteral(
             R"((?:the )?(?:smallest |minimum )?(?:remaining distance|distance(?: remaining| left)?) to (?:the )?finish)");
@@ -2059,14 +2093,7 @@ std::optional<QJsonObject> post052Setup(const QString &source,const QJsonObject 
         if(!m.hasMatch())m=bareNoStart.match(text);
         const bool useBasic=m.hasMatch();
         if(!useBasic)m=target.match(text);
-        if(m.hasMatch()){
-            const auto unit=m.captured(2);
-            const auto raw=m.captured(1).toDouble()*(unit=="ms" || unit.startsWith("millisecond")?1.:1000.);
-            const auto at=std::round(raw);
-            if(at<10 || at>36000000 || std::abs(at-raw)>1e-6 || std::fmod(at,10.)!=0)
-                return refuse(QStringLiteral("Use a positive time on the race's 10 ms clock."),"invalid");
-            return program(QJsonArray{setupStep(distanceCap,{{"at_ms",at},{"basic",useBasic}})});
-        }
+        if(m.hasMatch())return configureAt(m,useBasic);
     }
     return {};
 }

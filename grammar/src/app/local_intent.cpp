@@ -2935,7 +2935,7 @@ static std::optional<LocalIntent> ConversationalReadback(const QString &text) {
 // negation, conditional scoping and withdrawal still take the old guard.
 static std::optional<LocalIntent> ScopedOffWording(const QString &raw, QString &problem) {
     if (raw.contains(QLatin1String("build on"),Qt::CaseInsensitive)) {
-        static const QRegularExpression off(R"(^(?:i (?:don't|do not) want to build on (?:each|every) (?:new )?best)$)");
+        static const QRegularExpression off(R"(^(?:i (?:don't|do not) want to build on (?:each|every) (?:new )?best)(?: this time)?$)");
         if (off.match(language::NormalizeSpoken(raw)).hasMatch())
             return ParseLegacyIntent(QStringLiteral("set strategy option build on each new best to off"),problem);
     }
