@@ -7,7 +7,7 @@ inline constexpr char kInGameWireframe62[] = "setup.ingame_wireframe_v1";
 inline constexpr char kSimplifiedRealCar62[] = "setup.simplified_real_car_v1";
 
 inline bool Potential62(const QString &text) {
-    return text.contains("wireframe overlay") || text.contains("wire frame overlay") ||
+    return text.contains("real car model") || text.contains("wireframe overlay") || text.contains("wire frame overlay") ||
            ((text.contains("wireframe") || text.contains("wire frame") || text.contains("mesh edges") ||
              text.contains("triangle edges")) &&
             (text.contains("in-game") || text.contains("in game") || text.contains("ingame") ||
@@ -29,8 +29,8 @@ inline std::optional<Command> ParseDedicated62(const QString &source) {
     t.replace(keepTextures,QStringLiteral(""));
     static const QRegularExpression notShapes(R"([,]? instead of (?:the )?(?:car )?collision shapes$)");
     if (t.contains("simplified")) t.replace(notShapes,QStringLiteral(""));
-    // Scoped target names only: standalone Wireframe and the In-game car
-    // are other controls. No bare "use the game car", no implicit view switch.
+    // Exact bare checkbox label names this setting. All other car aliases
+    // remain view-scoped; no bare "use the game car" or implicit view switch.
     static const QString game=QStringLiteral(R"(in[ -]?game(?: view| mode)?)");
     static const QString simple=QStringLiteral(R"(simplified(?: view| mode)?)");
     static const QString edges=QStringLiteral(R"((?:(?:rendered |visible )?(?:mesh |triangle )?edges|(?:rendered |track )?wire[ -]?frame(?: overlay)?))");
@@ -39,7 +39,8 @@ inline std::optional<Command> ParseDedicated62(const QString &source) {
         QStringLiteral(R"())");
     static const QString car=QStringLiteral(R"((?:the )?(?:(?:real|actual) (?:car model|car body|car)|game car model|car body))");
     static const QString carTarget=QStringLiteral(R"((?:)") + car + QStringLiteral(R"( (?:in|for) (?:the )?)") + simple +
-        QStringLiteral(R"(|(?:the )?)") + simple + u' ' + car + QStringLiteral(R"())");
+        QStringLiteral(R"(|(?:the )?)") + simple + u' ' + car +
+        QStringLiteral(R"(|(?:the )?real car model))");
     static const QString shape=QStringLiteral(R"((?:the )?(?:car's |car )?collision shapes (?:in|for) (?:the )?)") + simple;
 
     const auto toCommand=[](bool wireframe, bool on) {

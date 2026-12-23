@@ -7,7 +7,7 @@ inline constexpr char kWindowSearchContext62[] = "condition_search_windows_v1";
 
 inline bool PotentialWindow62(const QString &t) {
     if (!(t.contains("iteration") || t.contains("attempt") || t.contains("time_since") ||
-          t.contains("last search restart") || t.contains("last restarted") ||
+          t.contains("restart") ||
           t.contains("last improvement") || t.contains("last improved"))) return false;
     // "Notify once it hits N attempts" is a notification, not a race
     // window. Only scoped words can enter the new setup grammar.
@@ -70,17 +70,27 @@ inline QString WindowRule62(const QString &r) {
         if (const auto count=Int(n.captured(2),0,999999999))
             return QStringLiteral("iterations ")+op+u' '+QString::number(*count);
     }
+    // The restart clock is the search's clock, never a race restart, a
+    // respawn or an app relaunch. Only a scoped Always/Once row reaches here.
     static const QString source=QStringLiteral(
-        R"((?:the )?(last (?:search )?restart|search last restarted|last (?:search )?improvement|search last improved))");
+        R"((?:the )?(last (?:search )?restart|search (?:last )?restarted|(?:search )?restart|last (?:search )?improvement|search last improved))");
     static const QRegularExpression clock(QStringLiteral(R"(^(?:be )?)") + relation + u' ' + time + u' ' + unit +
         QStringLiteral(R"( (?:(?:has |have )?(?:passed|elapsed) )?(?:since|after) )") + source + u'$');
-    if (const auto m=clock.match(r);m.hasMatch()) {
-        if (const auto ms=Milliseconds(m.captured(2),m.captured(3),0,36000000)) {
-            const bool restart=m.captured(4).contains("restart");
-            return (restart?QStringLiteral("time_since(last_restart.time) "):QStringLiteral("time_since(last_improvement.time) "))+
-                   Compare62(m.captured(1))+u' '+WindowSeconds62(*ms);
-        }
-    }
+    static const QRegularExpression clockSubject(
+        QStringLiteral(R"(^(?:the )?(?:elapsed )?(?:search )?(?:clock|time) since )") + source +
+        QStringLiteral(R"((?: must be | should be | is | be | ))") + relation + u' ' + time + u' ' + unit + u'$');
+    const auto clockRule=[](const QString &name, const QString &op, const QString &n, const QString &u) -> QString {
+        const auto ms=Milliseconds(n,u,0,36000000);
+        const auto comparison=Compare62(op);
+        if (!ms || comparison.isEmpty())return {};
+        return (name.contains("restart")?QStringLiteral("time_since(last_restart.time) "):
+                                         QStringLiteral("time_since(last_improvement.time) "))+
+               comparison+u' '+WindowSeconds62(*ms);
+    };
+    if (const auto m=clock.match(r);m.hasMatch())
+        return clockRule(m.captured(4),m.captured(1),m.captured(2),m.captured(3));
+    if (const auto m=clockSubject.match(r);m.hasMatch())
+        return clockRule(m.captured(1),m.captured(2),m.captured(3),m.captured(4));
     return {};
 }
 
