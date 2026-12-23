@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 9), and close neighbours that must not change.
+"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 10), and close neighbours that must not change.
 
 Usage: python3 tests/sweep052.py FV_NATIVE        (tools/build-native-qtlite.sh)
        python3 tests/sweep052.py MODULE.wasm CAPABILITIES.json
 Every request is asked typed and as a spoken final. Nothing is executed."""
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 
 WINDOW = ("setup.input_window", {"from_ms": 3000, "to_ms": 5000})
 WINDOW24 = ("setup.input_window", {"from_ms": 2000, "to_ms": 4000})
@@ -15,6 +15,8 @@ INPUT = lambda line: ("tas.add_input", {"argument": line})
 ALERT = ("notifications.existing_job", {"integer": 500})
 LISTED, TAB, REPLAY = "Say one pass at a time", "Change the tab first, then", "Move the replay first, then"
 COUNTED = "Is the window in race time, or counted from the checkpoint?"
+OVERLONG = ("go to five seconds and ", "2,5,")
+fill = lambda unit, n: (unit * (n // len(unit) + 1))[:n]
 CASES = [
     # 1: two listed passes are not a range
     ("disable passes 2 and 5", LISTED), ("turn off passes 1 and 4", LISTED), ("enable passes 1 and 4", LISTED),
@@ -77,18 +79,24 @@ CASES = [
         "set the window from 2 to 4 seconds only when before checkpoint 2", "set the window from 2 to 4 seconds while before checkpoint 2")],
     ("set the window from 2 to 4 seconds, after checkpoint 2", [WINDOW24, ("setup.condition", {"expr": "car.cps >= 2"})]),
     ("set the window from 2 to 4 seconds after that go to checkpoint 2", [WINDOW24, ("viewer.seek", {"argument": "checkpoint 2"})]),
+    # 10: a text no request can have is refused before it is parsed (its cost: below); a long real one still runs
+    *[(fill(unit, n), "Use a single command of at most 256 characters.") for unit in OVERLONG for n in (300, 3600, 4096)],
+    (", ".join(["set the input window from 3 to 5 seconds"] + [f"require speed above {n}" for n in range(200, 214)]),
+     [WINDOW] + [("setup.condition", {"expr": f"kmh(car.speed) > {n}"}) for n in range(200, 214)]),
 ]
-requests = []
-for text, _ in CASES:
-    for speech in (False, True):
-        requests.append(dict(interface=1, id=f"sweep052-{len(requests)}", context_revision=52, mode="speech" if speech else "typed",
-                             transcript=text, final=True, native_final=speech, stable=speech, confidence=None, context={}, alternatives=[]))
+def request_for(text, speech, number, readings=()):
+    return dict(interface=1, id=f"sweep052-{number}", context_revision=52, mode="speech" if speech else "typed", transcript=text,
+                final=True, native_final=speech, stable=speech, confidence=None, context={}, alternatives=list(readings))
 module = sys.argv[1]
 command = ([module] if not module.endswith(".wasm") else
            ["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/run-module.js"), module, sys.argv[2]])
-out = subprocess.run(command, input="".join(json.dumps(r) + "\n" for r in requests), capture_output=True, text=True, check=True).stdout.splitlines()
-answers = [json.loads(line) for line in out[1 if module.endswith(".wasm") else 0:]]
-assert len(answers) == len(requests), (len(answers), len(requests))
+def ask(requests):
+    out = subprocess.run(command, input="".join(json.dumps(r) + "\n" for r in requests), capture_output=True, text=True, check=True).stdout.splitlines()
+    answers = [json.loads(line) for line in out[1 if module.endswith(".wasm") else 0:]]
+    assert len(answers) == len(requests), (len(answers), len(requests))
+    return answers
+requests = [request_for(text, speech, i * 2 + speech) for i, (text, _) in enumerate(CASES) for speech in (False, True)]
+answers = ask(requests)
 bad = 0
 for i, (request, answer) in enumerate(zip(requests, answers)):
     text, want = CASES[i // 2]
@@ -101,5 +109,21 @@ for i, (request, answer) in enumerate(zip(requests, answers)):
     if not ok:
         bad += 1
         print("WRONG", request["mode"], text, "\n  want", want, "\n  got ", json.dumps(answer)[:300])
-print(f"{len(requests) - bad} of {len(requests)} right")
+# 10: 60 over-long requests take less time than 60 of 300 characters (before: three to five times as long)
+def seconds(unit, n, readings):
+    texts = [fill(unit, n - 1) + end for end in "abcd"[:readings]]
+    request = request_for(texts[0], readings > 1, 0, [dict(text=t, logprob=-1 - i / 10) for i, t in enumerate(texts)] if readings > 1 else ())
+    start = time.monotonic()
+    ask([request] * 60)
+    return time.monotonic() - start
+checks = len(requests)
+for unit in OVERLONG:
+    for readings in (1, 4):
+        usual = seconds(unit, 300, readings)
+        for n in (3600, 4096):
+            checks += 1
+            if (took := seconds(unit, n, readings)) >= usual:
+                bad += 1
+                print(f"SLOW {unit!r} {n} characters, {readings} readings: {took:.2f} s, 300 characters: {usual:.2f} s")
+print(f"{checks - bad} of {checks} right")
 sys.exit(1 if bad else 0)
