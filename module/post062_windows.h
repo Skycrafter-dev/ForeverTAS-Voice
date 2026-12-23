@@ -9,9 +9,12 @@ inline bool PotentialWindow62(const QString &t) {
     if (!(t.contains("iteration") || t.contains("attempt") || t.contains("time_since") ||
           t.contains("restart") ||
           t.contains("last improvement") || t.contains("last improved"))) return false;
-    // "Notify once it hits N attempts" is a notification, not a race
-    // window. Only scoped words can enter the new setup grammar.
-    return t.startsWith(QLatin1String("always ")) || t.startsWith(QLatin1String("once ")) ||
+    // "Notify once it hits N attempts" and "Once it hits N attempts, notify me"
+    // are notifications, not race windows. Only scoped words can enter the new
+    // setup grammar: a leading Always/Once needs its two race times.
+    static const QRegularExpression leadingWindow(QStringLiteral(
+        R"(^(?:always|once) (?:(?:from|between) )?-?[0-9][0-9.]*?(?: ?(?:seconds?|s))? *(?:-|[.][.]|to |and ) *-?[0-9])"));
+    return leadingWindow.match(t).hasMatch() ||
            t.contains("always condition") || t.contains("once condition") ||
            t.contains("always rule") || t.contains("once rule") ||
            t.contains("always window") || t.contains("once window") ||
