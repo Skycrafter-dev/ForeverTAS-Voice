@@ -145,6 +145,12 @@ and incompatible targets refuse the whole edit. Approximate physics changes
 fidelity only on a device which offers it; it never changes the chosen device
 or starts a search.
 
+### Latest ticks and spin
+
+Rules on the latest ticks (`ticks_at_least`, `ticks_ago`, `sum_ticks`, `max_ticks`, 1 to 32 ticks) and on the spin about
+the car's own axes (`car.velocity.body_pitch`, `body_yaw`, `body_roll`) are plain `setup.condition` steps, one per request.
+No capability announces them: a host whose condition compiler doesn't know the names refuses the step, and nothing changes.
+
 ### Scoped Graphics and Conditions window support
 
 In hosts that offer them, `setup.ingame_wireframe_v1` and

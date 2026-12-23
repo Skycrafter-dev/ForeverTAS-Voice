@@ -214,7 +214,11 @@ std::string Understand(const std::string &request) {
         if (ContextFields().contains(name)) post052.insert(name, true);
     }
     if (!post052.isEmpty()) q.insert(QStringLiteral("_fv_advertised_post052"), post052);
-    const auto feature=post052::Answer(q,CapabilityDescriptors(),ContextFields());
+    auto feature=post052::Answer(q,CapabilityDescriptors(),ContextFields());
+    // A rule over the latest ticks holds an ordinary angle condition, read in the user's angle convention like any other.
+    if (feature && feature->value("steps").toArray().first().toObject().value("args").toObject()
+                       .value("expr").toString().startsWith(QLatin1String("ticks_at_least(")))
+        feature=usePreferredAngles(q,*feature);
     QJsonObject r = feature ? *feature :
         post052::GuardExplicitAngleQuestions(q,usePreferredAngles(q,AnswerLocalVoiceRequest(q)));
     // The parsers answered nothing once a limit was reached: what came out is not a reading of the whole request.

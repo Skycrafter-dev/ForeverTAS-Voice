@@ -27,6 +27,8 @@ SEEDS = [
     # every rest of these was parsed again inside every rest before it
     "what is a target and ", "how do i search then ", "what are the car's current numbers, then ", "explain eco mode and then ",
     "WHAT IS THE TARGET and then what are inputs and ", "help with tabs then what is a pass and how do i search and ",
+    # every piece can be a rule over the latest ticks
+    "require speed above 300 for the last 20 ticks and ", "require the average body pitch rate over the last 8 ticks above 5 ",
     # spaces and separators, settings the grammar has several names for, letters outside ASCII
     " a,. ,", "set the target to stunt points, then ", "if y is at least 82 require roll below zero, then ", "é’– and ",
 ]

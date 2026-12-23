@@ -33,6 +33,9 @@ inline bool PotentialWindow62(const QString &text);
 inline bool IsWindow62(const Command &command);
 inline std::optional<Command> ParseWindow62(const QString &text);
 inline bool New62(const QString &name);
+inline bool Potential63(const QString &text);
+inline bool IsTicks63(const Command &command);
+inline std::optional<Command> ParseTicks63(const QString &surface,const QString &text);
 inline std::optional<Command> ParseDedicated62(const QString &text);
 inline QString Resolve62(const Command &command,const QJsonObject &context,const QSet<QString> &fields,
                          const QJsonObject &descriptor);
@@ -172,6 +175,7 @@ inline bool Potential(const QString &s) {
            either("steering", "hold") ||
            either("anti", "trigger") || either("pose", "tolerance") || s.contains("pose matches") ||
            LastCarMention(s) || KeyboardMention(s) || LiveTarget60(s) || Unbound60(s) || Potential61(s) || Potential62(s) || PotentialWindow62(s) ||
+           Potential63(s) ||
            either("trajectory", "trail") || either("trajectory", "last") || either("trajectory", "tail") ||
            (s.contains("trail") && s.contains("behind") && s.contains("car")) ||
            either("comparison", "offset") || either("keyboard", "steering") ||
@@ -774,6 +778,7 @@ inline std::optional<Command> ParseUncached(const QString &original, bool prefer
     if (!command) command=ParseDedicated61(text);
     if (!command) command=ParseDedicated62(text);
     if (!command) command=ParseWindow62(text);
+    if (!command) command=ParseTicks63(surface,text);
     // Don't turn an established target setter into a .61-only clause when
     // this host has no new goal contract/live readiness. This also keeps
     // older, already-supported command combinations and N-best intact.
@@ -789,7 +794,7 @@ inline std::optional<Command> ParseUncached(const QString &original, bool prefer
         static const QRegularExpression question(
             R"(^(?:(?:can|could|would|should|do|does|did|will|may|is|are|has|have) (?:i|we|you|it|this|that|there|the|pass|requiring|setting)\b|(?:how|what|when|where|why|which)\b))");
         if (WrittenQuestion(surface) ||
-            ((New62(command->capability) || IsWindow62(*command)) && question.match(surface).hasMatch()) ||
+            ((New62(command->capability) || IsWindow62(*command) || IsTicks63(*command)) && question.match(surface).hasMatch()) ||
             ((LastCarMention(text) || KeyboardMention(text) || Unbound60(text) || New61(command->capability) || New62(command->capability)) &&
              question.match(text).hasMatch()))
             return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
@@ -1028,5 +1033,6 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
 #include "module/post061_frames.h"
 #include "module/post062_graphics.h"
 #include "module/post062_windows.h"
+#include "module/post063_ticks.h"
 
 #endif

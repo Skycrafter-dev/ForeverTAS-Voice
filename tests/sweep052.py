@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 12), and close neighbours that must not change.
+"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 13), and close neighbours that must not change.
 
-Usage: python3 tests/sweep052.py FV_NATIVE        (tools/build-native-qtlite.sh)
+Usage: python3 tests/sweep052.py FV_NATIVE CAPABILITIES.json        (tools/build-native-qtlite.sh)
        python3 tests/sweep052.py MODULE.wasm CAPABILITIES.json
 Every request is asked typed and as a spoken final. Nothing is executed."""
 import json, os, subprocess, sys, time
@@ -11,6 +11,9 @@ WINDOW24 = ("setup.input_window", {"from_ms": 2000, "to_ms": 4000})
 SEEK = lambda to: ("viewer.seek", {"argument": to})
 BACK = lambda ms: ("viewer.rewind", {"integer": ms})
 RANGE = lambda state, first, last: ("passes.set_range", {"argument": f"{state}:{last}", "integer": first})
+RULE = lambda expr: [("setup.condition", {"expr": expr})]
+AIRBORNE = " AND ".join(f"car.wheels.{w}.groundcontact = 0" for w in ("frontleft", "frontright", "backleft", "backright"))
+PITCH, SPEED = "car.velocity.body_pitch", "kmh(car.speed)"
 INPUT = lambda line: ("tas.add_input", {"argument": line})
 ALERT = ("notifications.existing_job", {"integer": 500})
 LISTED, TAB, REPLAY = "Say one pass at a time", "Change the tab first, then", "Move the replay first, then"
@@ -94,16 +97,55 @@ CASES = [
     (", then ".join(["go to 5 seconds, then pause"] * 8), [SEEK("5"), ("viewer.pause", {})] * 8),
     (", ".join(["after checkpoint 2"] * 16), [("setup.condition", {"expr": "car.cps >= 2"})] * 16),
     (", ".join(["pause"] * 30 + ["go to 5 seconds"]), [("viewer.pause", {}), SEEK("5")]),  # said again: one step
+    # 13: conditions on the spin about the car's own axes and on the latest ticks
+    *[(text, RULE(expr)) for text, expr in (
+        ("require body pitch rate above 100 degrees per second", f"deg({PITCH}) > 100"),
+        ("Require the car's body yaw speed to be at least 3 radians per second.", "car.velocity.body_yaw >= 3"),
+        ("only when body yaw rate is at most 90 degrees a second", "deg(car.velocity.body_yaw) <= 90"),
+        ("require body roll spin under 50 deg/s in either direction", "abs(deg(car.velocity.body_roll)) < 50"),
+        ("only when it flips backwards faster than 300 degrees per second", f"deg({PITCH}) > 300"),
+        ("only when the car flips forwards faster than 300 degrees per second", f"0 - deg({PITCH}) > 300"),
+        ("require the car rolls faster than 200 degrees per second", "abs(deg(car.velocity.body_roll)) > 200"),
+        ("require car.velocity.body_pitch > 3", f"{PITCH} > 3"),
+        ("add condition ticks_at_least(20, 20, car.wheels.backleft.groundcontact = 1)", "ticks_at_least(20, 20, car.wheels.backleft.groundcontact = 1)"),
+        ("require car.speed - ticks_ago(10, car.speed) > 5", "car.speed - ticks_ago(10, car.speed) > 5"),
+        ("require speed above 300 for the last 20 ticks", f"ticks_at_least(20, 20, {SPEED} > 300)"),
+        ("require speed above three hundred on at least one of the last twenty ticks", f"ticks_at_least(1, 20, {SPEED} > 300)"),
+        ("require speed above 300 in at least 7 of the last 8 ticks", f"ticks_at_least(7, 8, {SPEED} > 300)"),
+        ("require the car airborne for 0.2 seconds", f"ticks_at_least(20, 20, {AIRBORNE})"),
+        ("require speed above 300 or y above 20 for the last 200 ms", f"ticks_at_least(20, 20, {SPEED} > 300 or car.position.y > 20)"),
+        ("require speed 10 ticks ago above 300", f"ticks_ago(10, {SPEED}) > 300"),
+        ("require speed was above 80 metres per second 0.1 seconds ago", "ticks_ago(10, car.speed) > 80"),
+        ("require the average speed over the last 32 ticks above 300", f"sum_ticks(32, {SPEED}) / 32 > 300"),
+        ("require the highest speed of the last 20 ticks above 400 km/h", f"max_ticks(20, {SPEED}) > 400"),
+        ("require the lowest speed in the last 20 ticks to be at least 200", f"0 - max_ticks(20, 0 - {SPEED}) >= 200"),
+        ("require the car gained at least 20 km/h in the last 10 ticks", f"{SPEED} - ticks_ago(10, {SPEED}) >= 20"),
+        ("only when the car dropped more than 3 metres in the last 0.3 seconds", "ticks_ago(30, car.y) - car.y > 3"),
+        ("require the car to have flipped at least 80 degrees backwards in the last 8 ticks", f"deg(sum_ticks(8, {PITCH}) * 0.01) >= 80"),
+        ("require the car flipped forwards at least 80 degrees over the last 8 ticks", f"0 - deg(sum_ticks(8, {PITCH}) * 0.01) >= 80"))],
+    ("require pitch rate above 100 degrees per second", "Say body pitch, body yaw or body roll rate"),
+    ("require body pitch rate above 100", "Say the spin in degrees or radians per second"),
+    ("require the car spins faster than 200 degrees per second", "Say which spin"),
+    ("require speed above 300 for the last 40 ticks", "The latest ticks go back 1 to 32 ticks"),
+    ("require the car on the ground for the last 0.205 seconds", "The latest ticks go back 1 to 32 ticks"),
+    ("require the car airborne in the last 10 ticks", 'Say "for the last 10 ticks"'), ("require the car inside box 1 for the last 10 ticks", "By voice, a box"),
+    ("start the search and require speed above 300 for the last 20 ticks", "Give that setting as its own command"),
+    ("require body pitch rate above 100 degrees per second and start the search", "Give that setting as its own command"),
+    ("is the body pitch rate above 3 radians per second?", ""), ("can i require body pitch rate above 100 degrees per second", ""),
+    ("require speed to last for 5 ticks", [("setup.velocity_hold_v1", {"kind": "speed", "ticks": 5})]),
+    # no typed capability sets the Bazooka target: nothing runs, and a search never starts
+    *[(text, "") for text in ("find a bazooka", "find me a backwards bazooka", "set the target to a backwards bazooka", "use the bazooka target",
+        "start a bazooka search", "search for a running bazooka at least 2 metres high", "minimum height 2 metres")],
 ]
 def request_for(text, speech, number, readings=()):
     return dict(interface=1, id=f"sweep052-{number}", context_revision=52, mode="speech" if speech else "typed", transcript=text,
                 final=True, native_final=speech, stable=speech, confidence=None, context={}, alternatives=list(readings))
 module = sys.argv[1]
-command = ([module] if not module.endswith(".wasm") else
+command = ([module, "--capabilities", sys.argv[2]] if not module.endswith(".wasm") else
            ["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/run-module.js"), module, sys.argv[2]])
 def ask(requests):
     out = subprocess.run(command, input="".join(json.dumps(r) + "\n" for r in requests), capture_output=True, text=True, check=True).stdout.splitlines()
-    answers = [json.loads(line) for line in out[1 if module.endswith(".wasm") else 0:]]
+    answers = [json.loads(line) for line in out[1:]]
     assert len(answers) == len(requests), (len(answers), len(requests))
     return answers
 requests = [request_for(text, speech, i * 2 + speech) for i, (text, _) in enumerate(CASES) for speech in (False, True)]
@@ -120,7 +162,8 @@ for i, (request, answer) in enumerate(zip(requests, answers)):
     if not ok:
         bad += 1
         print("WRONG", request["mode"], text, "\n  want", want, "\n  got ", json.dumps(answer)[:300])
-# 10: 60 over-long requests take less time than 60 of 300 characters (before: three to five times as long)
+# 10: 60 over-long requests take no longer than 60 of 300 characters, give or take the start of the program (before: three
+# to five times as long)
 def seconds(unit, n, readings):
     texts = [fill(unit, n - 1) + end for end in "abcd"[:readings]]
     request = request_for(texts[0], readings > 1, 0, [dict(text=t, logprob=-1 - i / 10) for i, t in enumerate(texts)] if readings > 1 else ())
@@ -133,7 +176,7 @@ for unit in OVERLONG:
         usual = seconds(unit, 300, readings)
         for n in (3600, 4096):
             checks += 1
-            if (took := seconds(unit, n, readings)) >= usual:
+            if (took := seconds(unit, n, readings)) >= 1.5 * usual:
                 bad += 1
                 print(f"SLOW {unit!r} {n} characters, {readings} readings: {took:.2f} s, 300 characters: {usual:.2f} s")
 print(f"{checks - bad} of {checks} right")
