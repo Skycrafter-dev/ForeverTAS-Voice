@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 7), and close neighbours that must not change.
+"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 9), and close neighbours that must not change.
 
 Usage: python3 tests/sweep052.py FV_NATIVE        (tools/build-native-qtlite.sh)
        python3 tests/sweep052.py MODULE.wasm CAPABILITIES.json
@@ -7,18 +7,31 @@ Every request is asked typed and as a spoken final. Nothing is executed."""
 import json, os, subprocess, sys
 
 WINDOW = ("setup.input_window", {"from_ms": 3000, "to_ms": 5000})
+WINDOW24 = ("setup.input_window", {"from_ms": 2000, "to_ms": 4000})
 SEEK = lambda to: ("viewer.seek", {"argument": to})
 BACK = lambda ms: ("viewer.rewind", {"integer": ms})
 RANGE = lambda state, first, last: ("passes.set_range", {"argument": f"{state}:{last}", "integer": first})
 INPUT = lambda line: ("tas.add_input", {"argument": line})
 ALERT = ("notifications.existing_job", {"integer": 500})
 LISTED, TAB, REPLAY = "Say one pass at a time", "Change the tab first, then", "Move the replay first, then"
+COUNTED = "Is the window in race time, or counted from the checkpoint?"
 CASES = [
     # 1: two listed passes are not a range
     ("disable passes 2 and 5", LISTED), ("turn off passes 1 and 4", LISTED), ("enable passes 1 and 4", LISTED),
     ("disable pass 2 and pass 5", LISTED), ("disable the second and fifth pass", LISTED), ("turn passes 2 and 5 off", LISTED),
     ("disable passes 2 and 3", [RANGE("off", 2, 3)]), ("disable passes between 2 and 5", [RANGE("off", 2, 5)]),
     ("disable passes 2 to 5", [RANGE("off", 2, 5)]), ("enable passes two through four", [RANGE("on", 2, 4)]),
+    # 8: nor are numbers with a comma, a space or a slash between them; only a range word or sign makes a range
+    *[(text, LISTED) for text in (
+        "Disable passes 2, 5.", "Turn off passes 2, 5.", "Disable passes 2 5.", "disable passes 2,5", "enable passes 1, 4",
+        "turn on passes 1 4", "turn passes 2, 5 off", "passes 2, 5 off", "disable pass 2, pass 5", "disable pass 2 pass 5",
+        "disable the second, fifth pass", "disable passes 2/5", "turn off passes numbers 2, 5", "turn off all passes from 2, 5",
+        "disable passes 10 12", "passes 2, 5 to off")],
+    ("disable passes 2, 4, 6", None), ("disable passes 2, 3 and 5", None), ("turn off passes two, five", None),
+    ("disable passes 2, 3", [RANGE("off", 2, 3)]), ("disable passes 2 3", [RANGE("off", 2, 3)]),
+    *[(text, [RANGE("off", 2, 5)]) for text in (
+        "disable passes 2-5", "disable passes 2..5", "disable passes 2 through 5", "disable passes 2 until 5", "disable passes from 2 to 5",
+        "disable pass 2 to pass 5", "disable the second to fifth pass", "turn passes 2 to 5 off", "disable passes two to five")],
     # 2 and 7: a spoken order the program would not keep
     ("go to 5 seconds, then put a box 5 metres in front of the car", REPLAY),
     ("go to checkpoint 2 and put a box 5 metres in front of the car", REPLAY),
@@ -49,6 +62,21 @@ CASES = [
     ("Set the input window from 3 to 5 seconds, only when after checkpoint 2", [WINDOW, ("setup.condition", {"expr": "car.cps >= 2"})]),
     ("At checkpoint time, use an input window from half a second to the pickup. Max speed, Y at least eighty-two, optimized CPU. "
      "Tell me at base plus two kph or five thousand attempts.", ""),
+    # 9: "2 to 4 seconds before checkpoint 2" may be counted from the checkpoint; a comma, "only" or "and" keeps the condition apart
+    *[(text, COUNTED) for text in (
+        "Set the window from 2 to 4 seconds before checkpoint 2.", "Set the window from 2 to 4 seconds after checkpoint 2.",
+        "set the input window from 2 to 4 seconds before checkpoint 2", "set the input window from 2 to 4 seconds after checkpoint 2",
+        "set the timeframe to 2s to 4s before checkpoint 2", "set the window from 2 to 4 before the second checkpoint",
+        "set the window from 2 to 4 seconds after the car reaches checkpoint 2", "set the window from 2 to 4 seconds before cp 2, speed above 200",
+        "change inputs from 2 to 4 seconds before checkpoint 2",
+        "set a box target 5 m in front of the car, window from 2 to 4 seconds before checkpoint 2",
+        "set a box target 5 m in front of the car with the 2 to 4 window before checkpoint 2")],
+    *[(text, [WINDOW24, ("setup.condition", {"expr": "car.cps < 2"})]) for text in (
+        "set the window from 2 to 4 seconds, before checkpoint 2", "set the window from 2 to 4 seconds only before checkpoint 2",
+        "set the input window from 2 to 4 seconds, only before checkpoint 2", "set the window from 2 to 4 seconds and before checkpoint 2",
+        "set the window from 2 to 4 seconds only when before checkpoint 2", "set the window from 2 to 4 seconds while before checkpoint 2")],
+    ("set the window from 2 to 4 seconds, after checkpoint 2", [WINDOW24, ("setup.condition", {"expr": "car.cps >= 2"})]),
+    ("set the window from 2 to 4 seconds after that go to checkpoint 2", [WINDOW24, ("viewer.seek", {"argument": "checkpoint 2"})]),
 ]
 requests = []
 for text, _ in CASES:
