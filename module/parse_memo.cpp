@@ -36,11 +36,17 @@ extern "C" std::optional<LocalIntent> FV_CAT(__wrap_, FV_PARSE_SYMBOL)(const QSt
         problem = it->second;
         return it->first;
     }
+    // A parse may start another one inside it. The last rest of a sentence is parsed first, so they stay a few deep;
+    // each level takes about 5 KiB of the 64 KiB stack, and past that there is no answer but a crash.
+    static int depth = 0;
+    if (depth >= 6) fvoice::StopWork();
     if (fvoice::OutOfWork()) {
         problem = QString::fromLatin1(fvoice::kTooMuchWork);
         return {};
     }
+    ++depth;
     auto intent = FV_CAT(__real_, FV_PARSE_SYMBOL)(text, problem);
+    --depth;
     if (memo.size() >= 512) memo.clear();
     memo.insert(text, {intent, problem});
     return intent;

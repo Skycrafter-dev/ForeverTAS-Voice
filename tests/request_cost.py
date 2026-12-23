@@ -2,16 +2,18 @@
 """The most expensive requests: none may come near the fuel limit of one call (sw-voicemod-11).
 
 Usage: python3 tests/request_cost.py FV_NATIVE         the work of every request stays below the ceiling
+       python3 tests/request_cost.py MODULE.wasm CAPABILITIES.json
+           none of them crashes the module (its stack is 64 KiB), and no real request is refused for its work
        python3 tests/request_cost.py --write FILE      the requests, for the module itself:
-           run them through the app's --check-voice-module, then
+           run them through the app's --check-voice-module (it counts the fuel), then
            python3 tools/check-dev-fuel.py FILE LOG --ceiling 45000000
 """
 import json, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIMIT = 320_000    # kMostWork, module/work.h
-CEILING = 400_000  # with what still runs once the limit is reached
+LIMIT = 290_000    # kMostWork, module/work.h
+CEILING = 340_000  # with what still runs once the limit is reached
 TOO_MUCH = "That is too much at once."
 SEEDS = [
     "Go at checkpoint time, change inputs from half a second until that pickup. Use Basic bruteforce for top speed, only accept "
@@ -22,6 +24,7 @@ SEEDS = [
     "delete the inputs between 1 and 2 seconds, ", "press 0.5 steer 1000 gas ",
     # every rest of these was parsed again inside every rest before it
     "what is a target and ", "how do i search then ", "what are the car's current numbers, then ", "explain eco mode and then ",
+    "WHAT IS THE TARGET and then what are inputs and ", "help with tabs then what is a pass and how do i search and ",
     # spaces and separators, settings the grammar has several names for, letters outside ASCII
     " a,. ,", "set the target to stunt points, then ", "if y is at least 82 require roll below zero, then ", "é’– and ",
 ]
@@ -55,12 +58,14 @@ if sys.argv[1] == "--write":
 real = [json.loads(line)["request"] for line in (ROOT / "selftest/cases.jsonl").read_text().splitlines()
         if TOO_MUCH not in line]
 worst = list(requests())
-out = subprocess.run([sys.argv[1], "--work"], input="".join(json.dumps(r) + "\n" for r in real + worst),
-                     capture_output=True, text=True, check=True).stdout.splitlines()
+wasm = sys.argv[1].endswith(".wasm")
+command = ["node", str(ROOT / "tools/run-module.js"), *sys.argv[1:3]] if wasm else [sys.argv[1], "--work"]
+out = subprocess.run(command, input="".join(json.dumps(r) + "\n" for r in real + worst),
+                     capture_output=True, text=True, check=True).stdout.splitlines()[wasm:]
 assert len(out) == len(real) + len(worst), (len(out), len(real) + len(worst))
 rows = []
 for r, line in zip(real + worst, out):
-    work, tab, answer = line.partition("\t")
+    work, tab, answer = ("0", "\t", line) if wasm else line.partition("\t")
     assert tab and work.isdigit(), "this build does not count its work"
     rows.append((int(work), r["id"], json.loads(answer)))
 bad = 0
@@ -69,6 +74,7 @@ for i, (work, name, answer) in enumerate(rows):
     if work > CEILING or (i < len(real) and refused) or (work > LIMIT and answer["kind"] == "program"):
         bad += 1
         print("WRONG", name, work, json.dumps(answer)[:200])
-print("most work: real", max(rows[:len(real)], key=lambda r: r[0])[:2], "worst cases", max(rows[len(real):], key=lambda r: r[0])[:2])
+if not wasm:
+    print("most work: real", max(rows[:len(real)], key=lambda r: r[0])[:2], "worst cases", max(rows[len(real):], key=lambda r: r[0])[:2])
 print(f"{len(rows) - bad} of {len(rows)} right")
 sys.exit(1 if bad else 0)

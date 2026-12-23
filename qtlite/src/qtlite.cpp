@@ -5,6 +5,7 @@
 #endif
 #include "pcre2.h"
 #include "qtlite.h"
+#include "qtlite_needed.h"
 
 #include <charconv>
 #include <chrono>
@@ -825,6 +826,7 @@ struct QtliteRegexCode {
     bool literalWords = false;
     std::vector<std::u16string> literals;
     std::vector<std::vector<uint32_t>> byFirst;  // 128 lists of literal indexes, pattern order
+    std::vector<uint16_t> needed;  // the text every match contains (qtlite_needed.h)
     int errorCode = 0;
     PCRE2_SIZE errorOffset = 0;
     int captures = 0;
@@ -903,6 +905,7 @@ std::shared_ptr<QtliteRegexCode> compile(const QString &pattern, unsigned opts) 
             }
         }
     }
+    if (!c->literalWords && !(opts & QRegularExpression::ExtendedPatternSyntaxOption)) c->needed = qtlite::NeededText::Of(pattern.u16());
     uint32_t n = 0;
     pcre2_pattern_info_16(c->code, PCRE2_INFO_CAPTURECOUNT, &n);
     c->captures = int(n);
@@ -939,6 +942,7 @@ std::size_t RegexFootprint(const QtliteRegexCode &value, const std::u16string &k
     for (const auto &name : value.names) n += name.first.u16().capacity()*sizeof(char16_t);
     n += value.literals.capacity()*sizeof(decltype(value.literals)::value_type);
     for (const auto &literal : value.literals) n += literal.capacity()*sizeof(char16_t);
+    n += value.needed.capacity()*sizeof(uint16_t);
     n += value.byFirst.capacity()*sizeof(decltype(value.byFirst)::value_type);
     for (const auto &indexes : value.byFirst) n += indexes.capacity()*sizeof(uint32_t);
     return n;
@@ -1119,6 +1123,28 @@ void doMatch(const QRegularExpression &re, const std::shared_ptr<QtliteRegexCode
         const int r = LiteralMatch(*code, *subject, offset, (pcreOptions & PCRE2_ANCHORED) != 0, offsets, last);
         matched = r == 1;
         if (r >= 0) return;
+    }
+    if (!code->needed.empty()) {
+        static std::shared_ptr<const std::u16string> marked;
+        static qtlite::Pairs marks;
+        if (marked != subject) {
+            qtliteWork += 1 + subject->size() / 8;
+            marked = subject;
+            marks = qtlite::PairsOf(*subject);
+        }
+        qtliteWork += 1;
+        if (!qtlite::NeededText::MayMatch(code->needed, marks)) {
+#ifdef QTLITE_CHECK_NEEDED
+            pcre2_match_data_16 *all = pcre2_match_data_create_from_pattern_16(code->code, nullptr);
+            if (pcre2_match_16(code->code, reinterpret_cast<PCRE2_SPTR16>(subject->data()), subject->size(), PCRE2_SIZE(offset),
+                               pcreOptions, all, nullptr) >= 0) {
+                std::fprintf(stderr, "NEEDED TEXT WRONG: %s\n", code->pattern.toStdString().c_str());
+                std::abort();
+            }
+            pcre2_match_data_free_16(all);
+#endif
+            return;
+        }
     }
 #ifdef QTLITE_STATS
     ++gStats.calls[(pcreOptions & PCRE2_ANCHORED) ? 1 : 0][code->pattern.u16()];

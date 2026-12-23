@@ -223,8 +223,7 @@ using QVector = QList<T>;
 size_t qtliteHash(const QString &s);
 
 // Work done since the count was last set to 0, by the text and pattern calls. Their weights are fitted to the
-// instructions executed over whole requests (one unit is about 100 of them), so the count follows what a request
-// costs. It depends on the texts only, never on the machine: a limit on it stops at the same place everywhere.
+// fuel of whole requests in the app (one unit is about 100 fuel), so the count follows what a request costs. It depends on the texts only, never on the machine: a limit on it stops at the same place everywhere.
 extern std::uint64_t qtliteWork;
 // Work that is done once and kept (tables) is not counted to the request that needs it first, and never stopped.
 struct QtliteUncounted {

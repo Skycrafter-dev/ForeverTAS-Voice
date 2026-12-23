@@ -1808,9 +1808,13 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
         // "help with steering and start the search": the topic must not
         // hide a second command that would be silently dropped.
         static const QRegularExpression joint(QStringLiteral(R"( (?:and then|and|then) )"));
-        for (auto it = joint.globalMatch(query); it.hasNext();) {
+        // The last rest first: each one then finds the rests inside it already parsed. From the first one on, every
+        // question would open the parse of the next inside its own, one level of the module's 64 KiB stack for each.
+        QList<qsizetype> rests;
+        for (auto it = joint.globalMatch(query); it.hasNext();) rests.prepend(it.next().capturedEnd());
+        for (const auto at : rests) {
             QString ignored;
-            const auto rest = ParseTextAgain(query.mid(it.next().capturedEnd()), ignored);
+            const auto rest = ParseTextAgain(query.mid(at), ignored);
             if (rest && rest->action != A::Explain) {
                 problem = kAskOneThing;
                 return {};
