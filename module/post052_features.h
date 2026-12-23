@@ -25,6 +25,12 @@ struct Command {
     bool needsAngleContext = false;
 };
 
+inline bool Potential61(const QString &text);
+inline bool New61(const QString &name);
+inline bool LegacyCompatibleGoal61(const QString &surface,const QString &goal);
+inline std::optional<Command> ParseDedicated61(const QString &text);
+inline QString Resolve61(Command &command,const QJsonObject &context,const QSet<QString> &fields);
+
 inline QString Clean(QString text) {
     text=text.trimmed().toLower();
     if (text.startsWith(QLatin1String("please ")))text=text.mid(7);
@@ -151,7 +157,7 @@ inline bool Potential(const QString &s) {
     return either("hold", "tick") || either("reject", "uber") ||
            either("steering", "hold") ||
            either("anti", "trigger") || either("pose", "tolerance") || s.contains("pose matches") ||
-           LastCarMention(s) || KeyboardMention(s) || LiveTarget60(s) || Unbound60(s) ||
+           LastCarMention(s) || KeyboardMention(s) || LiveTarget60(s) || Unbound60(s) || Potential61(s) ||
            either("trajectory", "trail") || either("trajectory", "last") || either("trajectory", "tail") ||
            (s.contains("trail") && s.contains("behind") && s.contains("car")) ||
            either("comparison", "offset") || either("keyboard", "steering") ||
@@ -751,13 +757,15 @@ inline std::optional<Command> Parse(const QString &original) {
     auto command=ParseCanonical(surface,text);
     if (!command) command=ParseNatural(text);
     if (!command) command=ParseDedicated60(surface,text);
+    if (!command) command=ParseDedicated61(text);
     if (!command && Unbound60(text))
         command=Invalid("That feature",{},"That setting has no verified voice control here.");
     if (command) {
         static const QRegularExpression question(
             R"(^(?:(?:can|could|would|should|do|does|did|will|may|is|are|has|have) (?:i|we|you|it|this|that|there|the|pass|requiring|setting)\b|(?:how|what|when|where|why|which)\b))");
         if (WrittenQuestion(surface) ||
-            ((LastCarMention(text) || KeyboardMention(text) || Unbound60(text)) && question.match(text).hasMatch()))
+            ((LastCarMention(text) || KeyboardMention(text) || Unbound60(text) || New61(command->capability)) &&
+             question.match(text).hasMatch()))
             return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
     }
     return command;
@@ -823,6 +831,9 @@ inline bool Advertised(const Command &command, const QJsonObject &descriptors) {
         const auto type=arg.value("type").toString();
         if (type=="expr") {
             if (!value.isString()) return false;
+        } else if (type=="ref") {
+            if (command.capability!="setup.comparison_inputs_v1" || arg.value("of")!="comparison_input_sources_v1" ||
+                !value.isString() || value.toString().isEmpty() || value.toString().size()>160)return false;
         } else if (type=="enum") {
             bool found=false;
             for (const auto &allowed:arg.value("values").toArray())
@@ -873,7 +884,7 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
     const QString mode=request.value("mode").toString();
     if (mode!="typed" && mode!="speech" && mode!="readings")return std::nullopt;
     const auto text=request.value("transcript").toString();
-    const auto chosen=Parse(text);
+    auto chosen=Parse(text);
     const bool compound=!chosen && ContainsFeatureClause(text);
     const auto rows=mode=="typed"?QJsonArray{}:request.value("alternatives").toArray();
     double best=-std::numeric_limits<double>::infinity();
@@ -904,6 +915,8 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         if ((targetOrPanel(text) && SearchLifecycle60(alt)) ||
             (targetOrPanel(alt) && SearchLifecycle60(text))) targetDisagreement=true;
         const auto other=Parse(alt);
+        if ((LiveTarget60(text.toLower()) || LiveTarget60(alt.toLower())) && Clean(text)!=Clean(alt) &&
+            (!chosen || !other || !Equivalent(*chosen,*other))) targetDisagreement=true;
         const bool altCompound=!other && ContainsFeatureClause(alt);
         witness=witness || other.has_value() || altCompound;
         if (other ? !chosen || !Equivalent(*chosen,*other) : chosen.has_value() || altCompound) disagreement=true;
@@ -922,6 +935,17 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         return Refusal(request,"The readings disagree about this setting. Nothing changed.","disagree");
     if (!chosen)return std::nullopt;
     if (!chosen->error.isEmpty())return Refusal(request,chosen->error+" Nothing changed.","invalid");
+    const auto context=request.value("context").toObject();
+    // Existing aliases already select this exact target on older hosts.
+    // Preserve them unless the new host supplied actual readiness. Missing
+    // context does not license a new alias, or bypass a known negative.
+    if (chosen->capability=="setup.race_goal_v1" &&
+        (!descriptors.contains(chosen->capability) || !context.contains("race_goal_choices_v1")) &&
+        LegacyCompatibleGoal61(text,chosen->arguments.value("goal").toString()))return std::nullopt;
+    if (New61(chosen->capability) && descriptors.contains(chosen->capability)) {
+        const auto why=Resolve61(*chosen,context,contextFields);
+        if (!why.isEmpty())return Refusal(request,why+" Nothing changed.");
+    }
     if (!Advertised(*chosen,descriptors) ||
         (chosen->needsAngleContext && !contextFields.contains("orientation_condition_convention_v1"))) {
         if (chosen->capability==QLatin1String(kComparisonShift))
@@ -948,5 +972,7 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
 
 }  // namespace post052
 }  // namespace fvoice
+
+#include "module/post061_frames.h"
 
 #endif

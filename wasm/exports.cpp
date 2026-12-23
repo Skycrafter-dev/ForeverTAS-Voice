@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -23,9 +24,96 @@ std::uint64_t Result(const std::string &s) {
 std::string Input(std::uint32_t ptr, std::uint32_t len) {
     return std::string(reinterpret_cast<const char *>(std::uintptr_t(ptr)), len);
 }
+struct JsonSpan { const char *begin = nullptr, *end = nullptr; };
+const char *SkipSpaces(const char *p, const char *e) {
+    while (p < e && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')) ++p;
+    return p;
+}
+const char *StringEnd(const char *p, const char *e) {
+    if (p == e || *p++ != '"') return nullptr;
+    while (p < e) {
+        const auto c = *p++;
+        if (c == '"') return p;
+        if (c == '\\' && p < e) ++p;
+    }
+    return nullptr;
+}
+const char *ValueEnd(const char *p, const char *e) {
+    if (p == e) return nullptr;
+    if (*p == '"') return StringEnd(p,e);
+    if (*p == '{' || *p == '[') {
+        unsigned depth = 1;
+        for (++p; p < e; ++p) {
+            switch (*p) {
+            case '"': {
+                const auto *q=StringEnd(p,e);
+                if (!q) return nullptr;
+                p=q-1;
+                break;
+            }
+            case '{': case '[': ++depth; break;
+            case '}': case ']': if (--depth == 0) return p+1; break;
+            }
+        }
+        return nullptr;
+    }
+    const auto *start=p;
+    while (p < e && *p != ',' && *p != '}' && *p != ']' && *p != ' ' &&
+                         *p != '\t' && *p != '\r' && *p != '\n') ++p;
+    return p!=start?p:nullptr;
+}
+// Locate a top-level value in a row of trusted, embedded fixture JSON.
+// No decoding or construction of a QVariant/QJson tree is needed.
+JsonSpan Member(const char *p, const char *e, std::string_view wanted) {
+    p=SkipSpaces(p,e);
+    while (p < e && *p != '}') {
+        const auto *keyEnd=StringEnd(p,e);
+        if (!keyEnd) return {};
+        const std::string_view key(p+1, static_cast<std::size_t>(keyEnd-p-2));
+        p=SkipSpaces(keyEnd,e);
+        if (p==e || *p++!=':')return {};
+        p=SkipSpaces(p,e);
+        const auto *q=ValueEnd(p,e);
+        if (!q)return {};
+        if (key==wanted)return {p,q};
+        p=SkipSpaces(q,e);
+        if (p==e || *p++!=',')return {};
+        p=SkipSpaces(p,e);
+    }
+    return {};
+}
+
+bool AppendAdvertisedCase(std::string &out, const char *value, const char *end) {
+    value=SkipSpaces(value,end);
+    if (value==end || *value!='{')return false;
+    const auto *altEnd=ValueEnd(value,end);
+    if (!altEnd)return false;
+    const auto cap=Member(value+1,altEnd,"capability");
+    if (!cap.begin || cap.end-cap.begin<3 || *cap.begin!='"'|| cap.end[-1]!='"')return false;
+    const std::string_view id(cap.begin+1,static_cast<std::size_t>(cap.end-cap.begin-2));
+    if (id.find('\\')!=std::string_view::npos)return false;
+    auto *rest=SkipSpaces(altEnd,end);
+    if (rest==end || *rest++!=',')return false;
+    // The alternate, not the incoming request, is checked against the
+    // immutable init capabilities. Preserve the old row's exact expectation.
+    if (!fvoice::HasAdvertisedCapability(std::string(id))) {
+        out+='{' ;
+        out.append(rest,end);
+        return true;
+    }
+    const auto old=Member(rest,end,"expect"), next=Member(value+1,altEnd,"expect");
+    if (!old.begin || !next.begin)return false;
+    out+='{' ;
+    out.append(rest,old.begin);
+    out.append(next.begin,next.end);
+    out.append(old.end,end);
+    return true;
+}
+
 // {"cases":[...]} from the embedded JSON Lines.
 std::string Selftest() {
     std::string out = "{\"cases\":[";
+    out.reserve(sizeof(kSelftestCases)+4096);
     const char *p = kSelftestCases;
     bool first = true;
     while (*p) {
@@ -42,6 +130,13 @@ std::string Selftest() {
             static constexpr char advertisedKey[] = "{\"advertised_expect\":";
             if (n >= sizeof(advertisedKey)-1 && p[2] == 'a' &&
                 std::memcmp(p, advertisedKey, sizeof(advertisedKey)-1) == 0) {
+                if (AppendAdvertisedCase(out,p+sizeof(advertisedKey)-1,p+n)) {
+                    first=false;
+                    p+=n+(e?1:0);
+                    continue;
+                }
+                // Compatibility fallback for a fixture that is not laid out
+                // like the ordinary generated rows.
                 auto c = QJsonDocument::fromJson(QByteArray(p, n)).object();
                 const auto alternate = c.value(QStringLiteral("advertised_expect")).toObject();
                 c.remove(QStringLiteral("advertised_expect"));
