@@ -66,6 +66,8 @@ ForeverTAS writes it (`ForeverTAS --export-capabilities FILE`). Schema `forevert
 - Speech evidence: `confidence` (calibrated, or null), `native_final` (the engine's own final), `stable` (the final
   repeated the last partials), `preview_staged` (a search-plan preview is shown), `alternatives` (the engine's N-best
   readings, `[0]` = the final, at most 4; a reading whose score is not finite is `{"text", "nonfinite": true}`).
+- Length: a single command has at most 256 characters, a chain of settings 600, a search plan 620. A request whose
+  `transcript` or any reading is longer than 620 is refused before anything is parsed, at almost no fuel.
 - `context.pending_choice`: true while ForeverTAS has an open choice question (replay or comparison choice).
 - `pending`: the words answer a card the module asked:
   `{"question_id", "options": [the card's options], "allow_default": bool}`.
