@@ -1610,7 +1610,8 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             parsed = joined;
             pendingPart.clear();
         } else if (!Clause(text, parsed)) {
-            problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(parsed.unknown.left(80));
+            problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(
+                QString(parsed.unknown).replace(QRegularExpression(QStringLiteral("(?<=\\d)_(?=\\d)")), QStringLiteral(",")).left(80));
             return {};
         }
         if (!pendingRange.isEmpty() &&
