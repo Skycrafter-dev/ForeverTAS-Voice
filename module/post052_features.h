@@ -28,6 +28,7 @@ struct Command {
 inline bool Potential61(const QString &text);
 inline bool New61(const QString &name);
 inline bool LegacyCompatibleGoal61(const QString &surface,const QString &goal);
+inline bool LegacyBarePanel61(const QString &text);
 inline std::optional<Command> ParseDedicated61(const QString &text);
 inline QString Resolve61(Command &command,const QJsonObject &context,const QSet<QString> &fields);
 
@@ -749,7 +750,7 @@ inline bool WrittenQuestion(const QString &source) {
     return false;
 }
 
-inline std::optional<Command> Parse(const QString &original, bool preferLegacyGoal=false) {
+inline std::optional<Command> Parse(const QString &original, bool preferLegacyGoal=false, bool preferLegacyPanel=false) {
     const auto surface=original.trimmed().toLower();
     if (surface.size()>270 || !Potential(surface)) return {};
     const auto text=Clean(surface);
@@ -763,6 +764,10 @@ inline std::optional<Command> Parse(const QString &original, bool preferLegacyGo
     // older, already-supported command combinations and N-best intact.
     if (command && command->capability=="setup.race_goal_v1" && preferLegacyGoal &&
         LegacyCompatibleGoal61(text,command->arguments.value("goal").toString()))command.reset();
+    // On older surfaces the bare name was a Help alias, not permission
+    // to change the dock. Explicit panel requests still fail closed.
+    if (command && command->capability=="setup.search_controls_panel_v1" && preferLegacyPanel &&
+        LegacyBarePanel61(text))command.reset();
     if (!command && Unbound60(text))
         command=Invalid("That feature",{},"That setting has no verified voice control here.");
     if (command) {
@@ -859,7 +864,7 @@ inline bool Advertised(const Command &command, const QJsonObject &descriptors) {
 // A known new setting must never disappear from a multi-step command and
 // let an old host run the remainder. These are boundaries, not an
 // instruction to execute either clause; full composition needs a host plan.
-inline bool ContainsFeatureClause(const QString &source, bool preferLegacyGoal=false) {
+inline bool ContainsFeatureClause(const QString &source, bool preferLegacyGoal=false, bool preferLegacyPanel=false) {
     const auto surface=source.trimmed().toLower();
     if (!Potential(surface) || surface.size()>1024) return false;
     static const QRegularExpression hard(R"((;|[.][ ]+|,[ ]+(?:and )?then | and then | then ))");
@@ -869,9 +874,9 @@ inline bool ContainsFeatureClause(const QString &source, bool preferLegacyGoal=f
         int end=0, edges=0;
         while (parts.hasNext() && edges++<16) {
             const auto part=parts.next();
-            if (Parse(surface.mid(end,part.capturedStart()-end),preferLegacyGoal) ||
-                (end && Parse(surface.left(part.capturedStart()),preferLegacyGoal)) ||
-                Parse(surface.mid(part.capturedEnd()),preferLegacyGoal)) return true;
+            if (Parse(surface.mid(end,part.capturedStart()-end),preferLegacyGoal,preferLegacyPanel) ||
+                (end && Parse(surface.left(part.capturedStart()),preferLegacyGoal,preferLegacyPanel)) ||
+                Parse(surface.mid(part.capturedEnd()),preferLegacyGoal,preferLegacyPanel)) return true;
             end=part.capturedEnd();
         }
         return false;
@@ -892,8 +897,9 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
     const auto context=request.value("context").toObject();
     const bool preferLegacyGoal=!descriptors.contains("setup.race_goal_v1") ||
                                 !context.contains("race_goal_choices_v1");
-    auto chosen=Parse(text,preferLegacyGoal);
-    const bool compound=!chosen && ContainsFeatureClause(text,preferLegacyGoal);
+    const bool preferLegacyPanel=!descriptors.contains("setup.search_controls_panel_v1");
+    auto chosen=Parse(text,preferLegacyGoal,preferLegacyPanel);
+    const bool compound=!chosen && ContainsFeatureClause(text,preferLegacyGoal,preferLegacyPanel);
     const auto rows=mode=="typed"?QJsonArray{}:request.value("alternatives").toArray();
     double best=-std::numeric_limits<double>::infinity();
     bool invalid=rows.size()>12;
@@ -922,10 +928,10 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         };
         if ((targetOrPanel(text) && SearchLifecycle60(alt)) ||
             (targetOrPanel(alt) && SearchLifecycle60(text))) targetDisagreement=true;
-        const auto other=Parse(alt,preferLegacyGoal);
+        const auto other=Parse(alt,preferLegacyGoal,preferLegacyPanel);
         if ((LiveTarget60(text.toLower()) || LiveTarget60(alt.toLower())) && Clean(text)!=Clean(alt) &&
             (!chosen || !other || !Equivalent(*chosen,*other))) targetDisagreement=true;
-        const bool altCompound=!other && ContainsFeatureClause(alt,preferLegacyGoal);
+        const bool altCompound=!other && ContainsFeatureClause(alt,preferLegacyGoal,preferLegacyPanel);
         witness=witness || other.has_value() || altCompound;
         if (other ? !chosen || !Equivalent(*chosen,*other) : chosen.has_value() || altCompound) disagreement=true;
     }

@@ -32,6 +32,11 @@ inline bool LegacyCompatibleGoal61(const QString &surface,const QString &goal) {
     return id==goal;
 }
 
+inline bool LegacyBarePanel61(const QString &text) {
+    static const QRegularExpression oldHelp(R"(^(?:show|bring up) (?:the |my )?search controls$)");
+    return oldHelp.match(text).hasMatch();
+}
+
 inline std::optional<int> Millimetres61(const QString &number, const QString &unit) {
     bool ok = false;
     const auto value=number.toDouble(&ok);
