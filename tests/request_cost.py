@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 LIMIT = 290_000    # kMostWork, module/work.h
 CEILING = 340_000  # with what still runs once the limit is reached
 TOO_MUCH = "That is too much at once."
+# the Bazooka is the target: its settings are then read without its name
+CONTEXT = {"bazooka_target_v1": {"selected": True, "kind": "forwards", "editable": True}}
 SEEDS = [
     "Go at checkpoint time, change inputs from half a second until that pickup. Use Basic bruteforce for top speed, only accept "
     "runs where world Y is at least 82 meters, start the search and ping me when speed improves by 5 kilometers per hour. ",
@@ -29,13 +31,14 @@ SEEDS = [
     "WHAT IS THE TARGET and then what are inputs and ", "help with tabs then what is a pass and how do i search and ",
     # every piece can be a rule over the latest ticks
     "require speed above 300 for the last 20 ticks and ", "require the average body pitch rate over the last 8 ticks above 5 ",
+    "find a bazooka at least 2 metres high and ", "minimum height 2 metres and ",
     # spaces and separators, settings the grammar has several names for, letters outside ASCII
     " a,. ,", "set the target to stunt points, then ", "if y is at least 82 require roll below zero, then ", "é’– and ",
 ]
 
 
 def request(name, texts, speech):
-    q = dict(interface=1, id=name, context_revision=1, context={}, final=True, transcript=texts[0], mode="speech" if speech else "typed")
+    q = dict(interface=1, id=name, context_revision=1, context=CONTEXT, final=True, transcript=texts[0], mode="speech" if speech else "typed")
     if speech:
         q.update(confidence=None, native_final=True, stable=True, preview_staged=False,
                  alternatives=[dict(text=t, logprob=-.5 - .1 * i) for i, t in enumerate(texts)])

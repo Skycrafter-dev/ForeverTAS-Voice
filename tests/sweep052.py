@@ -133,7 +133,7 @@ CASES = [
     ("require body pitch rate above 100 degrees per second and start the search", "Give that setting as its own command"),
     ("is the body pitch rate above 3 radians per second?", ""), ("can i require body pitch rate above 100 degrees per second", ""),
     ("require speed to last for 5 ticks", [("setup.velocity_hold_v1", {"kind": "speed", "ticks": 5})]),
-    # no typed capability sets the Bazooka target: nothing runs, and a search never starts
+    # the Bazooka target without its context (tests/bazooka.py has the rest): nothing runs, and a search never starts
     *[(text, "") for text in ("find a bazooka", "find me a backwards bazooka", "set the target to a backwards bazooka", "use the bazooka target",
         "start a bazooka search", "search for a running bazooka at least 2 metres high", "minimum height 2 metres")],
 ]

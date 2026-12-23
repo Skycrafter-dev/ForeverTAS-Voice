@@ -151,6 +151,15 @@ Rules on the latest ticks (`ticks_at_least`, `ticks_ago`, `sum_ticks`, `max_tick
 the car's own axes (`car.velocity.body_pitch`, `body_yaw`, `body_roll`) are plain `setup.condition` steps, one per request.
 No capability announces them: a host whose condition compiler doesn't know the names refuses the step, and nothing changes.
 
+### Bazooka target
+
+In a host that offers it, `setup.bazooka_target_v1` chooses the Bazooka target in one undoable step. Its arguments are all
+optional: `kind` (`forwards`, `backwards`, `running`), `least_height_m` and `least_speed_kmh` (0 to 1000). Only what was said
+is sent; the host keeps the rest. The context field `bazooka_target_v1` (`selected`, `kind`, `editable`) is required:
+`editable` false refuses the request, and "minimum height 2 metres" without the word bazooka counts only when `selected` is
+true. The step is always alone in its program and never comes with a search start. A speed of 0 is refused, since a launch
+forwards or backwards then never counts. Without the capability the answer is that it needs a newer ForeverTAS.
+
 ### Scoped Graphics and Conditions window support
 
 In hosts that offer them, `setup.ingame_wireframe_v1` and
