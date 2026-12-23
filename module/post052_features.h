@@ -749,7 +749,7 @@ inline bool WrittenQuestion(const QString &source) {
     return false;
 }
 
-inline std::optional<Command> Parse(const QString &original) {
+inline std::optional<Command> Parse(const QString &original, bool preferLegacyGoal=false) {
     const auto surface=original.trimmed().toLower();
     if (surface.size()>270 || !Potential(surface)) return {};
     const auto text=Clean(surface);
@@ -758,6 +758,11 @@ inline std::optional<Command> Parse(const QString &original) {
     if (!command) command=ParseNatural(text);
     if (!command) command=ParseDedicated60(surface,text);
     if (!command) command=ParseDedicated61(text);
+    // Don't turn an established target setter into a .61-only clause when
+    // this host has no new goal contract/live readiness. This also keeps
+    // older, already-supported command combinations and N-best intact.
+    if (command && command->capability=="setup.race_goal_v1" && preferLegacyGoal &&
+        LegacyCompatibleGoal61(text,command->arguments.value("goal").toString()))command.reset();
     if (!command && Unbound60(text))
         command=Invalid("That feature",{},"That setting has no verified voice control here.");
     if (command) {
@@ -854,7 +859,7 @@ inline bool Advertised(const Command &command, const QJsonObject &descriptors) {
 // A known new setting must never disappear from a multi-step command and
 // let an old host run the remainder. These are boundaries, not an
 // instruction to execute either clause; full composition needs a host plan.
-inline bool ContainsFeatureClause(const QString &source) {
+inline bool ContainsFeatureClause(const QString &source, bool preferLegacyGoal=false) {
     const auto surface=source.trimmed().toLower();
     if (!Potential(surface) || surface.size()>1024) return false;
     static const QRegularExpression hard(R"((;|[.][ ]+|,[ ]+(?:and )?then | and then | then ))");
@@ -864,9 +869,9 @@ inline bool ContainsFeatureClause(const QString &source) {
         int end=0, edges=0;
         while (parts.hasNext() && edges++<16) {
             const auto part=parts.next();
-            if (Parse(surface.mid(end,part.capturedStart()-end)) ||
-                (end && Parse(surface.left(part.capturedStart()))) ||
-                Parse(surface.mid(part.capturedEnd()))) return true;
+            if (Parse(surface.mid(end,part.capturedStart()-end),preferLegacyGoal) ||
+                (end && Parse(surface.left(part.capturedStart()),preferLegacyGoal)) ||
+                Parse(surface.mid(part.capturedEnd()),preferLegacyGoal)) return true;
             end=part.capturedEnd();
         }
         return false;
@@ -884,8 +889,11 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
     const QString mode=request.value("mode").toString();
     if (mode!="typed" && mode!="speech" && mode!="readings")return std::nullopt;
     const auto text=request.value("transcript").toString();
-    auto chosen=Parse(text);
-    const bool compound=!chosen && ContainsFeatureClause(text);
+    const auto context=request.value("context").toObject();
+    const bool preferLegacyGoal=!descriptors.contains("setup.race_goal_v1") ||
+                                !context.contains("race_goal_choices_v1");
+    auto chosen=Parse(text,preferLegacyGoal);
+    const bool compound=!chosen && ContainsFeatureClause(text,preferLegacyGoal);
     const auto rows=mode=="typed"?QJsonArray{}:request.value("alternatives").toArray();
     double best=-std::numeric_limits<double>::infinity();
     bool invalid=rows.size()>12;
@@ -914,10 +922,10 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         };
         if ((targetOrPanel(text) && SearchLifecycle60(alt)) ||
             (targetOrPanel(alt) && SearchLifecycle60(text))) targetDisagreement=true;
-        const auto other=Parse(alt);
+        const auto other=Parse(alt,preferLegacyGoal);
         if ((LiveTarget60(text.toLower()) || LiveTarget60(alt.toLower())) && Clean(text)!=Clean(alt) &&
             (!chosen || !other || !Equivalent(*chosen,*other))) targetDisagreement=true;
-        const bool altCompound=!other && ContainsFeatureClause(alt);
+        const bool altCompound=!other && ContainsFeatureClause(alt,preferLegacyGoal);
         witness=witness || other.has_value() || altCompound;
         if (other ? !chosen || !Equivalent(*chosen,*other) : chosen.has_value() || altCompound) disagreement=true;
     }
@@ -935,13 +943,6 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         return Refusal(request,"The readings disagree about this setting. Nothing changed.","disagree");
     if (!chosen)return std::nullopt;
     if (!chosen->error.isEmpty())return Refusal(request,chosen->error+" Nothing changed.","invalid");
-    const auto context=request.value("context").toObject();
-    // Existing aliases already select this exact target on older hosts.
-    // Preserve them unless the new host supplied actual readiness. Missing
-    // context does not license a new alias, or bypass a known negative.
-    if (chosen->capability=="setup.race_goal_v1" &&
-        (!descriptors.contains(chosen->capability) || !context.contains("race_goal_choices_v1")) &&
-        LegacyCompatibleGoal61(text,chosen->arguments.value("goal").toString()))return std::nullopt;
     if (New61(chosen->capability) && descriptors.contains(chosen->capability)) {
         const auto why=Resolve61(*chosen,context,contextFields);
         if (!why.isEmpty())return Refusal(request,why+" Nothing changed.");
