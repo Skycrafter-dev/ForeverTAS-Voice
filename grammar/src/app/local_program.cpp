@@ -1393,6 +1393,25 @@ QString RepairSpoken(const QString &spoken) {
 }
 
 namespace {
+#ifdef FV_PARSE_MEMO
+// How many of these steps are certain to stay in the program: a command said again right after itself is dropped,
+// conditions joined by "and" can become one, and a later window, box or target replaces an earlier one.
+int CertainSteps(const QList<LocalProgramStep> &steps, const QList<int> &conditionBreaks) {
+    int certain = 0;
+    for (int i = 0; i < steps.size(); ++i) {
+        const auto &s = steps[i];
+        if (s.kind == u"command")
+            certain += !(i > 0 && steps[i - 1].kind == u"command" && s.command && steps[i - 1].command &&
+                         SameCommand(*steps[i - 1].command, *s.command));
+        else if (s.kind == u"condition")
+            certain += i == 0 || steps[i - 1].kind != u"condition" || conditionBreaks.contains(i);
+        else
+            certain += s.kind.endsWith(QStringLiteral("_v1"));
+    }
+    return certain;
+}
+#endif
+
 // A scored restriction ("only when speed exceeds 150") is not a guard
 // on a second imperative. Keep it on the ordinary condition/setup route.
 const QRegularExpression &OnlyWhenLead() {
@@ -1601,6 +1620,14 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     }
     QList<int> conditionBreaks;
     for (const auto &part : clauses) {
+#ifdef FV_PARSE_MEMO
+        // More steps than one answer holds: refused here, before the other clauses and readings are parsed.
+        if (CertainSteps(parsed.steps, conditionBreaks) > fvoice::kMostSteps) {
+            fvoice::StopWork();
+            problem = QString::fromLatin1(fvoice::kTooMuchWork);
+            return {};
+        }
+#endif
         const auto &clause=part.words;
         if(!part.joinedByAnd)conditionBreaks.append(int(parsed.steps.size()));
         // "show telemetry and then the splits panel": a clause without its verb
@@ -1797,6 +1824,13 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             if (effect != LocalEffect::Read && effect != LocalEffect::View) ++changing;
         }
     if (changing > 1) { problem = QStringLiteral("Say those changes one at a time. Nothing changed."); return {}; }
+#ifdef FV_PARSE_MEMO
+    if (steps.size() > fvoice::kMostSteps) {
+        fvoice::StopWork();
+        problem = QString::fromLatin1(fvoice::kTooMuchWork);
+        return {};
+    }
+#endif
     return LocalProgram{steps};
 }
 

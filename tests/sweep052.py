@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 11), and close neighbours that must not change.
+"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 12), and close neighbours that must not change.
 
 Usage: python3 tests/sweep052.py FV_NATIVE        (tools/build-native-qtlite.sh)
        python3 tests/sweep052.py MODULE.wasm CAPABILITIES.json
@@ -86,6 +86,14 @@ CASES = [
     ("what is a target and what is a pass", [("app.explain", {"argument": "a target"}), ("passes.list_all", {})]),
     (", ".join(["set the input window from 3 to 5 seconds"] + [f"require speed above {n}" for n in range(200, 214)]),
      [WINDOW] + [("setup.condition", {"expr": f"kmh(car.speed) > {n}"}) for n in range(200, 214)]),
+    # 12: the app takes a program of more than 16 steps for a fault of the module; 16 still run
+    *[(", then ".join(["go to 5 seconds, then pause"] * n), "That is too much at once.") for n in (9, 17)],
+    *[(", then ".join(["go to 5 seconds, then pause"] * n), "Use a single command of at most 256 characters.") for n in (20, 30)],
+    *[(", ".join(["after checkpoint 2"] * n), "That is too much at once.") for n in (17, 20, 30)],
+    *[(joint.join(["require speed above 200"] * 17), "That is too much at once.") for joint in (", ", " and ")],
+    (", then ".join(["go to 5 seconds, then pause"] * 8), [SEEK("5"), ("viewer.pause", {})] * 8),
+    (", ".join(["after checkpoint 2"] * 16), [("setup.condition", {"expr": "car.cps >= 2"})] * 16),
+    (", ".join(["pause"] * 30 + ["go to 5 seconds"]), [("viewer.pause", {}), SEEK("5")]),  # said again: one step
 ]
 def request_for(text, speech, number, readings=()):
     return dict(interface=1, id=f"sweep052-{number}", context_revision=52, mode="speech" if speech else "typed", transcript=text,

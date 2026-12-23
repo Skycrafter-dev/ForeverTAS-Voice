@@ -12,6 +12,8 @@
 
 namespace fvoice {
 constexpr std::uint64_t kMostWork = 290'000;
+// The most steps in one answer (INTERFACE.md section 5): the app takes a longer program for a fault of the module.
+constexpr int kMostSteps = 16;
 inline constexpr char kTooMuchWork[] = "That is too much at once. Say one command at a time. Nothing changed.";
 inline bool OutOfWork() { return qtliteWork > kMostWork; }
 inline void StopWork() { if (!OutOfWork()) qtliteWork = kMostWork + 1; }

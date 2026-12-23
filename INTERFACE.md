@@ -80,7 +80,7 @@ ForeverTAS writes it (`ForeverTAS --export-capabilities FILE`). Schema `forevert
 
 ## 5. Answer
 Every answer echoes `interface`, `id` and `context_revision` and carries `module` (the version) and `kind`:
-- `program`: `steps` = `[{"capability", "args"}]`, all or nothing, as one undo step. The host applies the
+- `program`: `steps` = `[{"capability", "args"}]`, 1 to 16 of them (a request for more is refused), all or nothing, as one undo step. The host applies the
   setup steps first, then the one step that changes state outside them, then the views; a program never relies on
   another order (a request whose spoken order means something else is refused). `uncertain: true` = show it as a one-option card first. `text` = the reading
   that was chosen, when it is not the final.

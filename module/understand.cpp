@@ -37,6 +37,15 @@ bool Supported(const QJsonArray &steps) {
     return true;
 }
 
+// More steps than the app accepts in one answer, in the program, in an option or to bind.
+bool TooManySteps(const QJsonObject &r) {
+    const auto over = [](const QJsonValue &steps) { return steps.toArray().size() > kMostSteps; };
+    bool any = over(r.value(QStringLiteral("steps"))) || over(r.value(QStringLiteral("intents")));
+    for (const auto &option : r.value(QStringLiteral("options")).toArray())
+        any = any || over(option.toObject().value(QStringLiteral("steps")));
+    return any;
+}
+
 QJsonObject usePreferredAngles(const QJsonObject &request,QJsonObject answer) {
     const auto contextName=QStringLiteral("orientation_condition_convention_v1");
     if (answer.value("kind").toString()!="program")return answer;
@@ -208,8 +217,8 @@ std::string Understand(const std::string &request) {
     const auto feature=post052::Answer(q,CapabilityDescriptors(),ContextFields());
     QJsonObject r = feature ? *feature :
         post052::GuardExplicitAngleQuestions(q,usePreferredAngles(q,AnswerLocalVoiceRequest(q)));
-    // The parsers answered nothing once the limit was reached: what came out is not a reading of the whole request.
-    if (OutOfWork()) return Dump(AnswerUnread(q, kTooMuchWork));
+    // The parsers answered nothing once a limit was reached: what came out is not a reading of the whole request.
+    if (OutOfWork() || TooManySteps(r)) return Dump(AnswerUnread(q, kTooMuchWork));
     if (Initialized()) {
         bool missing = r.value(QStringLiteral("kind")).toString() == u"program" && !Supported(r.value(QStringLiteral("steps")).toArray());
         for (const auto &option : r.value(QStringLiteral("options")).toArray())
