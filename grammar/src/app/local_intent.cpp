@@ -3184,17 +3184,16 @@ static std::optional<LocalIntent> ConversationalWorkflow(const QString &text, QS
     return {};
 }
 
-// "passes 2 and 5" names two passes; "between 2 and 5" and "2 to 5" name a range. The range frame reads all three,
-// so a list with passes left out between its two numbers must not reach it.
-static bool SkipsListedPasses(const QString &raw) {
-    static const QRegularExpression two(R"(\b(\d+)(?:st|nd|rd|th)?((?:\s+[a-z]+)*)\s+(\d+)(?:st|nd|rd|th)?\b)");
-    static const QRegularExpression joined(R"(\band\b)"), range(R"(\b(?:to|through|thru|until|till|up to)\b)"),
-        between(R"(\bbetween\b)");
-    const auto text=language::PrepareSpoken(raw).toLower();
-    const auto m=two.match(text);
-    if(!m.hasMatch() || !joined.match(m.captured(2)).hasMatch() || range.match(m.captured(2)).hasMatch() ||
-       between.match(text.left(m.capturedStart())).hasMatch()) return false;
-    return m.captured(3).toInt()!=m.captured(1).toInt()+1;
+// "passes 2 and 5", "passes 2, 5" and "passes 2 5" name two passes; only a range word makes a range ("2 to 5",
+// "between 2 and 5", "2-5", "2..5"). The range frame reads all of them, so a list that leaves passes out between its
+// two numbers must not reach it. `canonical` is the frame's own reading, "disable passes 2 to 5".
+static bool SkipsListedPasses(const QString &raw, const QString &canonical) {
+    static const QRegularExpression bounds(R"(passes (\d+) to (\d+)$)");
+    const auto read=bounds.match(canonical);
+    if(!read.hasMatch() || read.captured(2).toInt()<=read.captured(1).toInt()+1) return false;
+    static const QRegularExpression signs(QStringLiteral("\\d\\s*(?:-|\u2013|\u2014|\\.{2,}|\u2026)\\s*\\d"));
+    static const QRegularExpression words(R"(\d(?:st|nd|rd|th)?\b[^0-9]*\b(?:to|through|thru|until|till)\b[^0-9]*\d|\bbetween\b[^0-9]*\d)");
+    return !signs.match(raw).hasMatch() && !words.match(language::PrepareSpoken(raw).toLower()).hasMatch();
 }
 
 static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QString &problem) {
@@ -3444,7 +3443,7 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     const bool convention=existing && (existing->action==A::PassDisable || existing->action==A::PassEnable ||
                                       existing->action==A::PassList || existing->action==A::PassAdd);
     const auto frames=(!existing || isBroad || convention) ? language::MatchFrames(raw) : language::FrameMatch{};
-    if(!existing && frames.id==QLatin1String("passes.set_range") && SkipsListedPasses(raw)) {
+    if(!existing && frames.id==QLatin1String("passes.set_range") && SkipsListedPasses(raw,frames.canonical)) {
         problem=QStringLiteral("Say one pass at a time, or a range such as “passes 2 to 5”. Nothing changed.");
         return {};
     }
