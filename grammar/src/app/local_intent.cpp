@@ -3671,9 +3671,13 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
         static const QRegularExpression time(R"(^(\d+)(?:\.(\d{1,3}))?(?=\s))");
         QString a=intent->argument;
         if(const auto m=time.match(a);m.hasMatch()) {
-            const QString frac=m.captured(2).leftJustified(3,u'0');
+            // A whole number is milliseconds in an input script (TMInterface: "1200 press up" is 1.2 s).
+            const bool milliseconds=m.captured(2).isEmpty();
+            const qint64 whole=m.captured(1).toLongLong();
+            const QString frac=milliseconds ? QString::number(whole%1000).rightJustified(3,u'0')
+                                            : m.captured(2).leftJustified(3,u'0');
             const QString shown=frac.endsWith(u'0')?frac.left(2):frac;
-            a=m.captured(1)+QStringLiteral(".")+shown+a.mid(m.capturedEnd());
+            a=(milliseconds ? QString::number(whole/1000) : m.captured(1))+QStringLiteral(".")+shown+a.mid(m.capturedEnd());
         }
         intent->argument=a;
     }
