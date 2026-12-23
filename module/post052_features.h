@@ -2,6 +2,7 @@
 #define FV_VOICE_POST052_FEATURES_H
 
 #include "app/local_number_normalizer.h"
+#include "app/local_intent.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -83,32 +84,64 @@ inline bool LiveTarget60(const QString &text) {
            text.contains("stunt-points");
 }
 
+inline bool SearchLifecycle60(const QString &source) {
+    QString problem;
+    const auto intent=forevertas::app::ParseLocalIntent(source,problem);
+    return intent && (intent->action==forevertas::app::LocalAction::Start ||
+                      intent->action==forevertas::app::LocalAction::Stop);
+}
+
+inline bool NamedStartStopPanel60(const QString &text) {
+    if (!text.contains("panel"))return false;
+    static const QRegularExpression name(R"(\bstart(?:\s*[/–-]\s*| (?:or|and) )stop\b)");
+    return name.match(text).hasMatch();
+}
+
 inline bool Unbound60(const QString &text) {
-    // Preserve the existing canonical target route. New natural aliases need
-    // a live value/typed capability; a generic setter is not that proof.
     if (LiveTarget60(text)) {
-        static const QRegularExpression canonical(R"(^set target to (?:path follow|stunt points)[.?!]*$)");
-        if (!canonical.match(text).hasMatch())return true;
+        // A genuine legacy setter for an already-known target is not the
+        // new capability we haven't implemented. Likewise, keep old reads.
+        QString problem;
+        const auto old=forevertas::app::ParseLocalIntent(text,problem);
+        using A=forevertas::app::LocalAction;
+        if (old && old->action==A::SetTarget &&
+            (old->argument==u"stunt points" || old->argument==u"stunt-points" ||
+             old->argument==u"path follow" || old->argument==u"path-follow")) return false;
+        if (old && forevertas::app::LocalActionEffect(old->action)==forevertas::app::LocalEffect::Read)
+            return false;
+        static const QRegularExpression targetEdit(
+            R"(^(?:set|select|switch|change|choose|pick|use|make|score|configure|minimi[sz]e|maximi[sz]e)\b)");
+        if (targetEdit.match(text).hasMatch()) return true;
     }
-    bool panel=false;
-    if (text.contains("panel")) {
-        static const QRegularExpression panelName(
-            R"(\b(?:start\s*[/–-]\s*stop|start (?:or|and) stop|search controls)\b)");
-        panel=panelName.match(text).hasMatch();
+    // Mentioning the panel or the collision measure in an explanation
+    // request isn't asking the app to change it.
+    if (NamedStartStopPanel60(text)) {
+        static const QRegularExpression edit(R"(^(?:show|hide|open|close|bring|reveal|toggle|move|collapse|expand)\b)");
+        if (edit.match(text).hasMatch())return true;
     }
-    if (panel || ((text.contains("collision distance") || text.contains("collision-distance") ||
-                   text.contains("checkpoint collision")) && text.contains("checkpoint")))return true;
+    if (text.contains("checkpoint") && (text.contains("collision distance") ||
+        text.contains("collision-distance") || text.contains("checkpoint collision"))) {
+        static const QRegularExpression edit(R"(^(?:require|add|set|configure|only|reject|enable|disable)\b)");
+        if (edit.match(text).hasMatch())return true;
+    }
     if (!text.contains("comparison") || text.contains("offset") || text.contains("timing"))return false;
     const bool source=text.contains("saved tas") || text.contains("base run") || text.contains("history run") ||
-          text.contains("history improvement") || text.contains("selecting base") || text.contains("clipboard") ||
+          text.contains("history improvement") || text.contains("clipboard") ||
           text.contains("paste") || text.contains("base") || text.contains("history");
     if (!source)return false;
-    // Loading a source into the comparison slot is not comparing two
-    // already-loaded cars. Preserve the existing checkpoint timing reads.
+    // The existing timing read can use the current comparison; it cannot
+    // prove where that car came from. Don't silently omit a provenance
+    // qualifier, but do leave Help/Explain about that feature alone.
+    static const QRegularExpression provenance(
+        R"(\bcomparison(?: car| slot| run| replay| ghost)? from (?:my |the |our )?(?:base|(?:my )?history|(?:the )?clipboard|(?:a )?saved tas|pasted inputs?)\b)");
+    static const QRegularExpression timingRead(R"(^compare\b|\bcompare (?:to|with|against)\b)");
+    if (timingRead.match(text).hasMatch() && provenance.match(text).hasMatch())return true;
+    static const QRegularExpression load(
+        R"(^(?:set|use|make|load|move|select|pick|choose|put|replace)\b)");
+    if (!load.match(text).hasMatch())return false;
     static const QRegularExpression selection(
         R"(\bcomparison(?: car| slot| run| replay| ghost)? from (?:my |the |our )?(?:base|(?:my )?history|(?:the )?clipboard|(?:a )?saved tas|pasted inputs?)\b|\b(?:use|make|load|move|selecting) [^,.;]{0,80}\b(?:base|history|saved tas|clipboard|pasted)\b[^,.;]{0,80} (?:as |into )?(?:my |the |our )?comparison(?: car| slot| run| replay| ghost)?\b)");
     return selection.match(text).hasMatch();
-
 }
 
 inline bool Potential(const QString &s) {
@@ -720,21 +753,13 @@ inline std::optional<Command> Parse(const QString &original) {
     if (!command) command=ParseDedicated60(surface,text);
     if (!command && Unbound60(text))
         command=Invalid("That feature",{},"That setting has no verified voice control here.");
-    const bool newFrame=LastCarMention(text) || KeyboardMention(text) || LiveTarget60(text) || Unbound60(text);
-    if (newFrame) {
+    if (command) {
         static const QRegularExpression question(
             R"(^(?:(?:can|could|would|should|do|does|did|will|may|is|are|has|have) (?:i|we|you|it|this|that|there|the|pass|requiring|setting)\b|(?:how|what|when|where|why|which)\b))");
-        if (WrittenQuestion(surface) || question.match(text).hasMatch())
-            return Invalid(command?command->name:"That feature",
-                           command?command->capability:QString{},"That sounds like a question about this setting.");
-        if (!command && LastCarMention(text))
-            return Invalid("Last-improvement conditions","setup.last_improvement_condition_v1",
-                           "Specify a comparison of the same field on both runs.");
-        if (!command && KeyboardMention(text))
-            return Invalid("Keyboard steering","setup.keyboard_steering_v1",
-                           "Name one pass and the allowed keyboard directions.");
-    } else if (command && WrittenQuestion(surface))
-        return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
+        if (WrittenQuestion(surface) ||
+            ((LastCarMention(text) || KeyboardMention(text) || Unbound60(text)) && question.match(text).hasMatch()))
+            return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
+    }
     return command;
 }
 
@@ -869,15 +894,21 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         const auto score=o.value("logprob").toDouble(-std::numeric_limits<double>::infinity());
         if (!std::isfinite(score) || score<best-3.0)continue;
         const auto alt=o.value("text").toString();
-        if ((LiveTarget60(text.toLower()) || LiveTarget60(alt.toLower())) &&
-            Clean(text)!=Clean(alt)) targetDisagreement=true;
+        // A target name competing with explicit Start/Stop is never
+        // consensus. Equally grounded paraphrases of one target, however,
+        // are already compared by the mature native intent binder.
+        const auto targetOrPanel=[](const QString &raw) {
+            const auto lower=raw.toLower();
+            return LiveTarget60(lower) || NamedStartStopPanel60(lower);
+        };
+        if ((targetOrPanel(text) && SearchLifecycle60(alt)) ||
+            (targetOrPanel(alt) && SearchLifecycle60(text))) targetDisagreement=true;
         const auto other=Parse(alt);
         const bool altCompound=!other && ContainsFeatureClause(alt);
         witness=witness || other.has_value() || altCompound;
         if (other ? !chosen || !Equivalent(*chosen,*other) : chosen.has_value() || altCompound) disagreement=true;
     }
-    if (!chosen && !compound && !witness && !targetDisagreement &&
-        !(invalid && LiveTarget60(text.toLower())))return std::nullopt;
+    if (!chosen && !compound && !witness && !targetDisagreement)return std::nullopt;
     if (request.value("pending").isObject() ||
         !request.value("final").toBool(true) || request.value("context").toObject().value("pending_choice").toBool()) {
         auto result=Envelope(request);
