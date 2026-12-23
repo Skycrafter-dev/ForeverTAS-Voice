@@ -159,17 +159,57 @@ FV_EXPORT(fv_interface) int fv_interface() { return fvoice::kInterface; }
 FV_EXPORT(fv_alloc) std::uint32_t fv_alloc(std::uint32_t size) { return std::uint32_t(std::uintptr_t(std::malloc(size ? size : 1))); }
 FV_EXPORT(fv_free) void fv_free(std::uint32_t ptr, std::uint32_t) { std::free(reinterpret_cast<void *>(std::uintptr_t(ptr))); }
 // The grammar builds its tables (compiled patterns) on first use; build them here, inside the
-// initialisation budget, so a request pays only for its own work. Answers do not depend on this.
+// initialisation budget, so a request pays only for its own work. The app does not run the self-test on the
+// instance it answers with, and a new instance follows a fault: without these, the first requests cost up to 35M fuel
+// more than the same ones later. Each text was chosen for the patterns it is the first to reach
+// (tests/request_cost.py --cold checks them). Answers do not depend on this.
 void WarmUp() {
-    static const char *const texts[] = {"zz"};
-    for (const char *t : texts) fvoice::Understand(std::string("{\"transcript\":\"") + t + "\"}");
+    static const char *const texts[] = {
+        "Disable pass 2.",
+        "Start the bruteful.",
+        "Go ahead and show the base run",
+        "Use the setup of the selected history result.",
+        "zz",
+        "help with tabs then what is a pass and how do i search",
+        "box target, start the search, set the target to finish time, use the cpu, on the ground",
+        "Go to checkpoint time, modify inputs from half a second until that pickup. Use Basic brute force for maximum speed, "
+        "only accept runs where Y is at least 82, start the search and ping me when speed improves by 5 kilometers per hour.",
+        "first checkpoint compare selected history with comparison car",
+        "one hundred and twenty three point five seconds",
+        "Can I use arrow keys on pass 2",
+        "Add a Once condition from one to two seconds: less than half a second since the last restart.",
+        "um restart when best reaches twelve point five",
+        "Use the real car model",
+        "Set playback to 0.5 times normal, then go back two more game ticks on my replay.",
+        "move the point 2 metres left, make it 6 by 2, x above 100, after checkpoint 2, window from 3 to 5 seconds",
+        "which results have been saved?",
+        "Save this setup as speed test.",
+        "My inputs after 2 seconds should be 0.2 seconds later.",
+        "Set the target to Stunt points.",
+        "Start a finish-distance search with basic bruteforce measured at a tenth of a second.",
+    };
+    int spoken = 4;  // the first ones also as a spoken final: its readings are compared by patterns of their own
+    for (const char *t : texts) {
+        const auto text = std::string("\"") + t + "\"";
+        fvoice::Understand("{\"transcript\":" + text + "}");
+        if (spoken-- <= 0) continue;
+        fvoice::Understand("{\"interface\":1,\"id\":\"\",\"context\":{},\"final\":true,\"mode\":\"speech\",\"native_final\":true,"
+                           "\"stable\":true,\"transcript\":" + text + ",\"alternatives\":[{\"logprob\":-0.5,\"text\":" + text +
+                           "},{\"logprob\":-0.6,\"text\":\"zz\"}]}");
+    }
 }
 FV_EXPORT(fv_init) std::uint64_t fv_init(std::uint32_t ptr, std::uint32_t len) {
     const std::string r = fvoice::Init(Input(ptr, len));
     WarmUp();
     return Result(r);
 }
-FV_EXPORT(fv_understand) std::uint64_t fv_understand(std::uint32_t ptr, std::uint32_t len) { return Result(fvoice::Understand(Input(ptr, len))); }
+FV_EXPORT(fv_understand) std::uint64_t fv_understand(std::uint32_t ptr, std::uint32_t len) {
+    const auto request = Input(ptr, len);
+#ifdef FV_COLD_CHECK  // tests/request_cost.py --cold: the app makes a new instance after a fault
+    if (request.find("\"id\": \"NEW-INSTANCE\"") != std::string::npos) __builtin_trap();
+#endif
+    return Result(fvoice::Understand(request));
+}
 FV_EXPORT(fv_selftest) std::uint64_t fv_selftest() { return Result(Selftest()); }
 FV_EXPORT(fv_info) std::uint64_t fv_info() { return Result(fvoice::Info()); }
 

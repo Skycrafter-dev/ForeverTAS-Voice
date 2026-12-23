@@ -44,6 +44,8 @@ top = []
 focused = {}
 for request, (response, fuel) in zip(requests, rows):
     request_id = str(request["id"])
+    if request_id == "NEW-INSTANCE" and response is None:
+        continue  # meant to fault (tests/request_cost.py --cold)
     top.append((fuel, request_id))
     if response is None or fuel >= limit:
         errors.append(f"{request_id}: fault or exhausted cap ({fuel})")

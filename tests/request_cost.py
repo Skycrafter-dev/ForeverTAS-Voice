@@ -7,6 +7,8 @@ Usage: python3 tests/request_cost.py FV_NATIVE         the work of every request
        python3 tests/request_cost.py --write FILE      the requests, for the module itself:
            run them through the app's --check-voice-module (it counts the fuel), then
            python3 tools/check-dev-fuel.py FILE LOG --ceiling 45000000
+       python3 tests/request_cost.py --cold FILE       the same, each on a new instance, as the app's first request is:
+           for a module built with FV_FLAGS=-DFV_COLD_CHECK, checked in the same way
 """
 import json, subprocess, sys
 from pathlib import Path
@@ -49,8 +51,9 @@ def requests():
             yield request(f"apart-{length}-{i}", [(s * (length // len(s) + 1))[:length] for s in others], True)
 
 
-if sys.argv[1] == "--write":
-    Path(sys.argv[2]).write_text("".join(json.dumps(r) + "\n" for r in requests()))
+if sys.argv[1] in ("--write", "--cold"):
+    new = json.dumps(request("NEW-INSTANCE", ["pause"], False)) + "\n" if sys.argv[1] == "--cold" else ""
+    Path(sys.argv[2]).write_text("".join(new + json.dumps(r) + "\n" for r in requests()))
     sys.exit()
 
 # The self-test's requests first: the tables they fill are then not part of any cost below. All of them are real requests:
