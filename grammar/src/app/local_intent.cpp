@@ -3184,6 +3184,19 @@ static std::optional<LocalIntent> ConversationalWorkflow(const QString &text, QS
     return {};
 }
 
+// "passes 2 and 5" names two passes; "between 2 and 5" and "2 to 5" name a range. The range frame reads all three,
+// so a list with passes left out between its two numbers must not reach it.
+static bool SkipsListedPasses(const QString &raw) {
+    static const QRegularExpression two(R"(\b(\d+)(?:st|nd|rd|th)?((?:\s+[a-z]+)*)\s+(\d+)(?:st|nd|rd|th)?\b)");
+    static const QRegularExpression joined(R"(\band\b)"), range(R"(\b(?:to|through|thru|until|till|up to)\b)"),
+        between(R"(\bbetween\b)");
+    const auto text=language::PrepareSpoken(raw).toLower();
+    const auto m=two.match(text);
+    if(!m.hasMatch() || !joined.match(m.captured(2)).hasMatch() || range.match(m.captured(2)).hasMatch() ||
+       between.match(text.left(m.capturedStart())).hasMatch()) return false;
+    return m.captured(3).toInt()!=m.captured(1).toInt()+1;
+}
+
 static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QString &problem) {
     if(raw.size()>256||raw.contains(u'\n')||raw.contains(u'\r')||raw.contains(QChar::Null)||
        raw.contains(QChar::LineSeparator)||raw.contains(QChar::ParagraphSeparator))
@@ -3431,6 +3444,10 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     const bool convention=existing && (existing->action==A::PassDisable || existing->action==A::PassEnable ||
                                       existing->action==A::PassList || existing->action==A::PassAdd);
     const auto frames=(!existing || isBroad || convention) ? language::MatchFrames(raw) : language::FrameMatch{};
+    if(!existing && frames.id==QLatin1String("passes.set_range") && SkipsListedPasses(raw)) {
+        problem=QStringLiteral("Say one pass at a time, or a range such as “passes 2 to 5”. Nothing changed.");
+        return {};
+    }
     if(!existing && !frames.canonical.isEmpty()){
         QString detail;
         if(auto match=ParseLegacyIntent(frames.canonical,detail)){problem.clear();return match;}
