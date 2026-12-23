@@ -138,3 +138,23 @@ axis convention as box creation. Missing direction when needed, mixed frames,
 and incompatible targets refuse the whole edit. Approximate physics changes
 fidelity only on a device which offers it; it never changes the chosen device
 or starts a search.
+
+### Scoped Graphics and Conditions window support
+
+In hosts that offer them, `setup.ingame_wireframe_v1` and
+`setup.simplified_real_car_v1` are undoable single setup steps requiring a
+boolean `enabled`. Each advertises its own boolean readiness flag
+(`ingame_wireframe_ready_v1` or `simplified_real_car_ready_v1`). A request
+needs the matching control and readiness from the active view. These steps
+don't select another renderer or edit the separate In-game car setting.
+
+A host can advertise a boolean `condition_search_windows_v1` to confirm
+its engine handles search-clock and attempt-ordinal Always/Once windows.
+The request context must supply that field as true to emit a new window.
+The step is still `setup.condition` with its existing `expr` argument.
+For example, `once 0.2-0.22: iterations = 2` uses inclusive race seconds
+for the window and the search's ordinal for the expression; elapsed
+search-clock thresholds use `time_since(last_restart.time)` or
+`time_since(last_improvement.time)`, in seconds. A setup doesn't start a
+search. Generic Conditions support, an app version, or a program decision
+from an earlier turn cannot stand in for the advertised context.

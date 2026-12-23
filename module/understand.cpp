@@ -129,8 +129,19 @@ std::string Init(const std::string &capabilities) {
             CapabilityDescriptors().insert(name,descriptor);
     }
     ContextFields().clear();
-    for (const auto &c : o.value(QStringLiteral("context")).toArray())
-        ContextFields().insert(c.toObject().value(QStringLiteral("name")).toString());
+    QSet<QString> seen62, invalid62;
+    for (const auto &c : o.value(QStringLiteral("context")).toArray()) {
+        const auto field=c.toObject();
+        const auto name=field.value(QStringLiteral("name")).toString();
+        if (name==u"ingame_wireframe_ready_v1" || name==u"simplified_real_car_ready_v1" ||
+            name==QLatin1String(post052::kWindowSearchContext62)) {
+            if (seen62.contains(name) || field.value(QStringLiteral("type")).toString()!=u"bool")
+                invalid62.insert(name);
+            seen62.insert(name);
+        }
+        ContextFields().insert(name);
+    }
+    for (const auto &name:invalid62) ContextFields().remove(name);
     Initialized() = true;
     return Dump({{"ok", true}});
 }

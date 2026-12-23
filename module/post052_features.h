@@ -26,6 +26,14 @@ struct Command {
 };
 
 inline bool Potential61(const QString &text);
+inline bool Potential62(const QString &text);
+inline bool PotentialWindow62(const QString &text);
+inline bool IsWindow62(const Command &command);
+inline std::optional<Command> ParseWindow62(const QString &text);
+inline bool New62(const QString &name);
+inline std::optional<Command> ParseDedicated62(const QString &text);
+inline QString Resolve62(const Command &command,const QJsonObject &context,const QSet<QString> &fields,
+                         const QJsonObject &descriptor);
 inline bool New61(const QString &name);
 inline bool LegacyCompatibleGoal61(const QString &surface,const QString &goal);
 inline bool LegacyBarePanel61(const QString &text);
@@ -158,7 +166,7 @@ inline bool Potential(const QString &s) {
     return either("hold", "tick") || either("reject", "uber") ||
            either("steering", "hold") ||
            either("anti", "trigger") || either("pose", "tolerance") || s.contains("pose matches") ||
-           LastCarMention(s) || KeyboardMention(s) || LiveTarget60(s) || Unbound60(s) || Potential61(s) ||
+           LastCarMention(s) || KeyboardMention(s) || LiveTarget60(s) || Unbound60(s) || Potential61(s) || Potential62(s) || PotentialWindow62(s) ||
            either("trajectory", "trail") || either("trajectory", "last") || either("trajectory", "tail") ||
            (s.contains("trail") && s.contains("behind") && s.contains("car")) ||
            either("comparison", "offset") || either("keyboard", "steering") ||
@@ -759,6 +767,8 @@ inline std::optional<Command> Parse(const QString &original, bool preferLegacyGo
     if (!command) command=ParseNatural(text);
     if (!command) command=ParseDedicated60(surface,text);
     if (!command) command=ParseDedicated61(text);
+    if (!command) command=ParseDedicated62(text);
+    if (!command) command=ParseWindow62(text);
     // Don't turn an established target setter into a .61-only clause when
     // this host has no new goal contract/live readiness. This also keeps
     // older, already-supported command combinations and N-best intact.
@@ -774,7 +784,8 @@ inline std::optional<Command> Parse(const QString &original, bool preferLegacyGo
         static const QRegularExpression question(
             R"(^(?:(?:can|could|would|should|do|does|did|will|may|is|are|has|have) (?:i|we|you|it|this|that|there|the|pass|requiring|setting)\b|(?:how|what|when|where|why|which)\b))");
         if (WrittenQuestion(surface) ||
-            ((LastCarMention(text) || KeyboardMention(text) || Unbound60(text) || New61(command->capability)) &&
+            ((New62(command->capability) || IsWindow62(*command)) && question.match(surface).hasMatch()) ||
+            ((LastCarMention(text) || KeyboardMention(text) || Unbound60(text) || New61(command->capability) || New62(command->capability)) &&
              question.match(text).hasMatch()))
             return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
     }
@@ -849,6 +860,8 @@ inline bool Advertised(const Command &command, const QJsonObject &descriptors) {
             for (const auto &allowed:arg.value("values").toArray())
                 if (allowed==value) {found=true; break;}
             if (!value.isString() || !found) return false;
+        } else if (type=="bool" && New62(command.capability)) {
+            if (key!="enabled" || !value.isBool() || !arg.value("required").toBool())return false;
         } else if (type=="integer") {
             const auto v=value.toDouble();
             if (!value.isDouble() || v!=std::floor(v) ||
@@ -953,6 +966,16 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         const auto why=Resolve61(*chosen,context,contextFields);
         if (!why.isEmpty())return Refusal(request,why+" Nothing changed.");
     }
+    if (New62(chosen->capability) && descriptors.contains(chosen->capability)) {
+        const auto why=Resolve62(*chosen,context,contextFields,descriptors.value(chosen->capability).toObject());
+        if (!why.isEmpty())return Refusal(request,why+" Nothing changed.");
+    }
+    if (IsWindow62(*chosen)) {
+        const auto key=QStringLiteral("condition_search_windows_v1");
+        const auto available=context.value(key);
+        if (!contextFields.contains(key) || !available.isBool() || !available.toBool())
+            return Refusal(request,"This ForeverTAS can't verify clock or attempt windows. Nothing changed.");
+    }
     if (!Advertised(*chosen,descriptors) ||
         (chosen->needsAngleContext && !contextFields.contains("orientation_condition_convention_v1"))) {
         if (chosen->capability==QLatin1String(kComparisonShift))
@@ -981,5 +1004,7 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
 }  // namespace fvoice
 
 #include "module/post061_frames.h"
+#include "module/post062_graphics.h"
+#include "module/post062_windows.h"
 
 #endif
