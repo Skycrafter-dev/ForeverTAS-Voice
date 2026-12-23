@@ -1,6 +1,7 @@
 #include "app/local_program.h"
 #include "app/local_number_normalizer.h"
 #include "app/local_frames.h"
+#include "app/local_pass_window.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -1290,7 +1291,74 @@ int Rank(const QString &kind) {
     return order.indexOf(kind);
 }
 
+// Steps placed from the car (a box target alone goes at the car too).
+bool PlacedFromCar(const QString &kind) {
+    return kind == u"target" || kind == u"box_place" || kind == u"box_size" || kind == u"point_place_v1" ||
+           kind == u"target_translate_v1";
+}
+
+bool FromPlayhead(const LocalIntent &intent) {
+    using A = LocalAction;
+    if (intent.action == A::TasBranchHere) return true;
+    if (intent.action != A::PassWindow || !intent.passWindow) return false;
+    const auto fromHere = [](const std::optional<ReplayEventReference> &event) {
+        return event && (event->kind == ReplayEventKind::Current || event->kind == ReplayEventKind::Next ||
+                         event->kind == ReplayEventKind::Previous);
+    };
+    return fromHere(intent.passWindow->startEvent) || fromHere(intent.passWindow->endEvent);
+}
 }  // namespace
+
+bool IsLocalProgramOrderProblem(const QString &problem) {
+    return problem.contains(QLatin1String(" first, then ")) && problem.endsWith(QLatin1String(" on its own. Nothing changed."));
+}
+
+QString LocalProgramOrderProblem(const QList<LocalProgramStep> &said) {
+    using A = LocalAction;
+    for (int i = 0; i < said.size(); ++i) {
+        if (said[i].kind != u"command" || !said[i].command) continue;
+        const A first = said[i].command->action;
+        const auto firstEffect = LocalActionEffect(first);
+        const bool view = firstEffect == LocalEffect::Read || firstEffect == LocalEffect::View;
+        for (int j = i + 1; j < said.size(); ++j) {
+            const auto &later = said[j];
+            const bool command = later.kind == u"command";
+            if (command && !later.command) continue;
+            if (command) {
+                const auto effect = LocalActionEffect(later.command->action);
+                // Views keep their order among themselves, and a changing command already runs before the views.
+                if (!view || effect == LocalEffect::Read || effect == LocalEffect::View) continue;
+            }
+            switch (first) {
+            case A::TabNew: case A::TabDuplicate: case A::NextTab: case A::PreviousTab: case A::JumpTab: case A::TabByName:
+                return QStringLiteral("Change the tab first, then say the rest on its own. Nothing changed.");
+            case A::Seek: case A::Rewind: case A::Step: case A::InputJump: case A::JumpBack: case A::SelectRun:
+                if (command ? FromPlayhead(*later.command) : PlacedFromCar(later.kind))
+                    return QStringLiteral("Move the replay first, then say the rest on its own. Nothing changed.");
+                break;
+            case A::HistorySelect:
+                if (command && (later.command->action == A::UseHistorySetup || later.command->action == A::HistoryKeep ||
+                                later.command->action == A::OpenHistoryCopy))
+                    return QStringLiteral("Select the History result first, then say the rest on its own. Nothing changed.");
+                break;
+            case A::ConditionClear:
+                if (later.kind == u"condition")
+                    return QStringLiteral("Clear the conditions first, then add the new one on its own. Nothing changed.");
+                break;
+            case A::PassReset: case A::PassAdd: case A::PassEnable: case A::PassSetOne: case A::PassRange:
+                // The window goes to the passes that are on when it is set.
+                if (later.kind == u"window" && !(first == A::PassSetOne && said[i].command->argument == u"off") &&
+                    !(first == A::PassRange && said[i].command->argument.startsWith(QLatin1String("off"))))
+                    return QStringLiteral("Change the passes first, then set the input window on its own. Nothing changed.");
+                break;
+            case A::SetupUse: case A::UseHistorySetup: case A::TasOpen: case A::TabClose: case A::OpenFirstRun: case A::OpenHistoryCopy:
+                return QStringLiteral("Say that change first, then the rest on its own. Nothing changed.");
+            default: break;
+            }
+        }
+    }
+    return {};
+}
 
 QString RepairSpoken(const QString &spoken) {
     bool retracted = false;
@@ -1633,6 +1701,7 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
             steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const LocalProgramStep &o) { return o.kind == s.kind; }), steps.end());
         steps.append(s);
     }
+    if (const auto order = LocalProgramOrderProblem(steps); !order.isEmpty()) { problem = order; return {}; }
     // A target change followed by a guard is already in execution order.
     // Moving the change behind the guard may install the guard on the old target.
     const bool targetThenGuard=steps.size()==2 && steps[0].command &&

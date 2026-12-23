@@ -767,7 +767,7 @@ QJsonObject decideTyped(const QString &said)
         // A compound request: one program, applied all or nothing.
         QString programProblem;
         if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
-        if (programProblem.startsWith(QLatin1String("Say if this is a scoring-time rule.")))
+        if (programProblem.startsWith(QLatin1String("Say if this is a scoring-time rule.")) || IsLocalProgramOrderProblem(programProblem))
             return IsQuestion(text) ? asked() : refuse(programProblem,"blocked");
         if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
         // A viewer request in free word order ("play it back at half speed"): the command its value names.
@@ -855,7 +855,7 @@ QJsonObject decideSpeech(const LocalVoiceInput &in, const LocalSearchPlan *confi
     if (!intent && (calibrated || in.nativeFinal)) {
         QString programProblem;
         if (const auto p = ParseProgramOnce(text, programProblem)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
-        if (programProblem.startsWith(QLatin1String("Say if this is a scoring-time rule.")))
+        if (programProblem.startsWith(QLatin1String("Say if this is a scoring-time rule.")) || IsLocalProgramOrderProblem(programProblem))
             return IsQuestion(text) ? asked() : refuse(programProblem,"blocked");
         if (const auto p = rewrittenProgram(text)) return IsQuestion(text) && writtenQuestion(text) && ProgramChanges(*p) ? asked() : programAnswer(*p);
         // A viewer request in free word order ("play it back at half speed"): the command its value names.
