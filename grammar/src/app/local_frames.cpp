@@ -1,6 +1,10 @@
 #include "app/local_frames.h"
 #include "app/local_number_normalizer.h"
 
+#ifdef FV_PARSE_MEMO
+#include "module/work.h"
+#endif
+
 #include <QHash>
 #include <QList>
 #include <QRegularExpression>
@@ -99,6 +103,9 @@ QRegularExpression Rx(const QString &pattern) {
 
 const QList<Lexeme> &Lexicon() {
     static const QList<Lexeme> lex = [] {
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
         QList<Lexeme> out;
         for (const auto &l : kLexicon) {
             // Longest alternative first: a regular expression takes the first
@@ -135,6 +142,9 @@ const QSet<QString> &Neutral() {
 
 const QList<Frame> &Frames() {
     static const QList<Frame> frames = [] {
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
         QList<Frame> out;
         for (const auto &f : kFrames) {
             // "a b / c d": either need set (one frame each).
@@ -334,7 +344,7 @@ QString Prepare(const QString &raw, bool keepPunctuation = false) {
         auto &memo = PreparedSpokenMemo(keepPunctuation);
         if (const auto found = memo.constFind(raw); found != memo.cend()) return found.value();
         const auto result = PrepareUncached(raw, keepPunctuation);
-        if (memo.size() < 64) memo.insert(raw, result);
+        if (memo.size() < 512) memo.insert(raw, result);
         return result;
     }
 #endif
@@ -398,14 +408,10 @@ void ExtractSlots(Parsed &p) {
     }
 }
 
-void Tag(Parsed &p) {
-    struct Hit { qsizetype start, length; QString tag; };
-    QList<Hit> hits;
-    // Every phrase at every word start (a left-to-right scan would hide
-    // "next checkpoint pickup" behind "the next checkpoint").
-    QList<qsizetype> starts;
-    for (qsizetype i = 0; i < p.normalized.size(); ++i)
-        if (i == 0 || p.normalized.at(i - 1) == u' ') starts.append(i);
+// The lexicon's phrases that start a text (a word start and all that follows). The readings of one final, and the
+// frames that take a name, share most of their words: each remainder of a text is looked up once per request.
+struct Phrase { qsizetype length; const Lexeme *lexeme; };
+QList<Phrase> PhrasesAtUncached(const QString &text, qsizetype at) {
     static const auto byInitial = [] {
         std::array<QList<const Lexeme *>, 27> buckets;
         for (const auto &lexeme : Lexicon())
@@ -414,12 +420,44 @@ void Tag(Parsed &p) {
                     buckets[initial].append(&lexeme);
         return buckets;
     }();
+    QList<Phrase> found;
+    for (const auto *l : byInitial[Initial(text.at(at))]) {
+        const auto m = l->rx.match(text, at, QRegularExpression::NormalMatch, QRegularExpression::AnchorAtOffsetMatchOption);
+        if (m.hasMatch() && m.capturedLength() > 0) found.append({m.capturedLength(), l});
+    }
+    return found;
+}
+#ifdef FV_PARSE_MEMO
+QHash<QString, QList<Phrase>> &PhrasesMemo() {
+    static thread_local QHash<QString, QList<Phrase>> memo;
+    return memo;
+}
+#endif
+QList<Phrase> PhrasesAt(const QString &text, qsizetype at) {
+#ifdef FV_PARSE_MEMO
+    auto &memo = PhrasesMemo();
+    const auto rest = text.mid(at);
+    if (const auto found = memo.constFind(rest); found != memo.cend()) return found.value();
+    if (fvoice::OutOfWork()) return {};
+    const auto result = PhrasesAtUncached(text, at);
+    if (memo.size() < 2048) memo.insert(rest, result);
+    return result;
+#else
+    return PhrasesAtUncached(text, at);
+#endif
+}
+
+void Tag(Parsed &p) {
+    struct Hit { qsizetype start, length; QString tag; };
+    QList<Hit> hits;
+    // Every phrase at every word start (a left-to-right scan would hide
+    // "next checkpoint pickup" behind "the next checkpoint").
+    QList<qsizetype> starts;
+    for (qsizetype i = 0; i < p.normalized.size(); ++i)
+        if (i == 0 || p.normalized.at(i - 1) == u' ') starts.append(i);
+    // Each start is a word start (the text's, or after a space), so what may precede a phrase is always satisfied.
     for (const auto at : starts)
-        for (const auto *l : byInitial[Initial(p.normalized.at(at))]) {
-            const auto m = l->rx.match(p.normalized, at, QRegularExpression::NormalMatch,
-                                       QRegularExpression::AnchorAtOffsetMatchOption);
-            if (m.hasMatch() && m.capturedLength() > 0) hits.append({m.capturedStart(), m.capturedLength(), l->tag});
-        }
+        for (const auto &phrase : PhrasesAt(p.normalized, at)) hits.append({at, phrase.length, phrase.lexeme->tag});
     // Ties have the same start, so bucket order preserves original lexicon
     // order even though we now visit one start at a time.
     std::stable_sort(hits.begin(), hits.end(), [](const Hit &a, const Hit &b) {
@@ -531,10 +569,6 @@ std::optional<Candidate> Try(const Frame &f, const QString &prepared, const Pars
     Parsed named;
     const bool hasName = f.hasName;
     if (hasName) {
-        // Names are words: a path or file pattern is not a name.
-        // ("?" only inside a word: at the end it is a question mark.)
-        static const QRegularExpression pathLike(QStringLiteral(R"([\\/:*<>|]|\?(?=\S))"));
-        if (pathLike.match(raw).hasMatch()) return {};
         const auto m = f.name.match(prepared);
         if (!m.hasMatch()) return {};
         named.name = m.captured(QStringLiteral("name"));
@@ -721,11 +755,16 @@ static FrameMatch MatchFramesOnceUncached(const QString &spoken) {
     const bool unknown = std::any_of(base.items.begin(), base.items.end(), [](const Item &item) {
         return item.kind == Item::Unknown;
     });
+    // Names are words: a path or file pattern is not a name.
+    // ("?" only inside a word: at the end it is a question mark.)
+    static const QRegularExpression pathLike(QStringLiteral(R"([\\/:*<>|]|\?(?=\S))"));
+    const bool path = pathLike.match(spoken).hasMatch();
     QList<Candidate> found;
     for (const auto &f : Frames()) {
         // Try rejects any unknown token. Only a name-taking frame has
         // a second tagged view in which the token can legally be a name.
         if (unknown && !f.hasName) continue;
+        if (path && f.hasName) continue;
         if (auto c = Try(f, prepared, base, spoken)) found.append(*c);
     }
     if (found.isEmpty()) return out;
@@ -746,18 +785,22 @@ static QHash<QString, FrameMatch> &FramesMemo(bool contextual) {
     return contextual ? withContext : single;
 }
 
+static QHash<QString, QString> &DiscourseMemo();
 void ClearFramesMemo() {
+    DiscourseMemo().clear();
     PreparedSpokenMemo(false).clear();
     PreparedSpokenMemo(true).clear();
     FramesMemo(false).clear();
     FramesMemo(true).clear();
+    PhrasesMemo().clear();
 }
 
 static FrameMatch MemoizedFrames(const QString &spoken, bool contextual) {
     auto &memo = FramesMemo(contextual);
     if (const auto it = memo.constFind(spoken); it != memo.cend()) return it.value();
+    if (fvoice::OutOfWork()) return {};
     const auto result = contextual ? MatchFramesUncached(spoken) : MatchFramesOnceUncached(spoken);
-    if (memo.size() < 64 && spoken.size() <= 1200) memo.insert(spoken, result);
+    if (memo.size() < 512 && spoken.size() <= 1200) memo.insert(spoken, result);
     return result;
 }
 #endif
@@ -780,7 +823,7 @@ FrameMatch MatchFramesOnce(const QString &spoken) {
 
 QString PrepareSpoken(const QString &spoken, bool keepPunctuation) { return Prepare(spoken, keepPunctuation); }
 
-QString StripDiscourse(const QString &spoken) {
+static QString StripDiscourseUncached(const QString &spoken) {
     QString t = spoken.trimmed();
     t.replace(QChar(0x2019), u'\'');
     // A removed piece may not change the request.
@@ -878,6 +921,26 @@ QString StripDiscourse(const QString &spoken) {
         if (t == before) break;
     }
     return t.isEmpty() ? spoken : t;
+}
+
+#ifdef FV_PARSE_MEMO
+static QHash<QString, QString> &DiscourseMemo() {
+    static thread_local QHash<QString, QString> memo;
+    return memo;
+}
+#endif
+
+QString StripDiscourse(const QString &spoken) {
+#ifdef FV_PARSE_MEMO
+    auto &memo = DiscourseMemo();
+    if (const auto found = memo.constFind(spoken); found != memo.cend()) return found.value();
+    if (fvoice::OutOfWork()) return spoken;
+    const auto result = StripDiscourseUncached(spoken);
+    if (memo.size() < 512 && spoken.size() <= 1200) memo.insert(spoken, result);
+    return result;
+#else
+    return StripDiscourseUncached(spoken);
+#endif
 }
 
 QString SpansFrames(const QString &spoken) {

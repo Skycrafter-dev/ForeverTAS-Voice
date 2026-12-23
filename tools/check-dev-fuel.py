@@ -14,11 +14,14 @@ p.add_argument("requests", type=Path)
 p.add_argument("log", type=Path)
 p.add_argument("--focus", action="append", default=[], metavar="REQUEST_ID")
 p.add_argument("--focus-fuel", type=int, default=30_000_000)
+p.add_argument("--ceiling", type=int, default=60_000_000, help="the most fuel any row may use")
 p.add_argument("--reference", type=Path, help="optionally report content changes from another host log (ignoring version)")
 args = p.parse_args()
 limit = 60_000_000
 if not 0 < args.focus_fuel < limit:
     p.error("--focus-fuel must be a positive number below the unchanged 60M cap")
+if not 0 < args.ceiling <= limit:
+    p.error("--ceiling must be a positive number up to the unchanged 60M cap")
 requests = [json.loads(line) for line in args.requests.read_text().splitlines() if line.strip()]
 
 
@@ -44,6 +47,8 @@ for request, (response, fuel) in zip(requests, rows):
     top.append((fuel, request_id))
     if response is None or fuel >= limit:
         errors.append(f"{request_id}: fault or exhausted cap ({fuel})")
+    elif fuel > args.ceiling:
+        errors.append(f"{request_id}: {fuel:,} fuel, over the ceiling of {args.ceiling:,}")
     elif str(response.get("id")) != request_id:
         errors.append(f"{request_id}: mismatched reply ID")
     if request_id in args.focus:

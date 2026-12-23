@@ -3,7 +3,9 @@
 
 #include "app/local_number_normalizer.h"
 #include "app/local_intent.h"
+#include "module/work.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -112,22 +114,8 @@ inline bool NamedStartStopPanel60(const QString &text) {
     return name.match(text).hasMatch();
 }
 
-inline bool Unbound60(const QString &text) {
-    if (LiveTarget60(text)) {
-        // A genuine legacy setter for an already-known target is not the
-        // new capability we haven't implemented. Likewise, keep old reads.
-        QString problem;
-        const auto old=forevertas::app::ParseLocalIntent(text,problem);
-        using A=forevertas::app::LocalAction;
-        if (old && old->action==A::SetTarget &&
-            (old->argument==u"stunt points" || old->argument==u"stunt-points" ||
-             old->argument==u"path follow" || old->argument==u"path-follow")) return false;
-        if (old && forevertas::app::LocalActionEffect(old->action)==forevertas::app::LocalEffect::Read)
-            return false;
-        static const QRegularExpression targetEdit(
-            R"(^(?:set|select|switch|change|choose|pick|use|make|score|configure|minimi[sz]e|maximi[sz]e)\b)");
-        if (targetEdit.match(text).hasMatch()) return true;
-    }
+// The settings below other than a live target.
+inline bool UnboundSetting60(const QString &text) {
     // Mentioning the panel or the collision measure in an explanation
     // request isn't asking the app to change it.
     if (NamedStartStopPanel60(text)) {
@@ -159,9 +147,26 @@ inline bool Unbound60(const QString &text) {
     return selection.match(text).hasMatch();
 }
 
+inline bool Unbound60(const QString &text) {
+    if (!LiveTarget60(text)) return UnboundSetting60(text);
+    static const QRegularExpression targetEdit(
+        R"(^(?:set|select|switch|change|choose|pick|use|make|score|configure|minimi[sz]e|maximi[sz]e)\b)");
+    // Neither an edit of the target nor another such setting: no need to parse the whole text as a command.
+    if (!targetEdit.match(text).hasMatch() && !UnboundSetting60(text)) return false;
+    // A genuine legacy setter for an already-known target is not the
+    // new capability we haven't implemented. Likewise, keep old reads.
+    QString problem;
+    const auto old=forevertas::app::ParseLocalIntent(text,problem);
+    using A=forevertas::app::LocalAction;
+    if (old && old->action==A::SetTarget &&
+        (old->argument==u"stunt points" || old->argument==u"stunt-points" ||
+         old->argument==u"path follow" || old->argument==u"path-follow")) return false;
+    return !old || forevertas::app::LocalActionEffect(old->action)!=forevertas::app::LocalEffect::Read;
+}
+
 inline bool Potential(const QString &s) {
     const auto either = [&](const char *a, const char *b) {
-        return s.contains(QString::fromLatin1(a)) && s.contains(QString::fromLatin1(b));
+        return s.contains(a) && s.contains(b);
     };
     return either("hold", "tick") || either("reject", "uber") ||
            either("steering", "hold") ||
@@ -758,7 +763,7 @@ inline bool WrittenQuestion(const QString &source) {
     return false;
 }
 
-inline std::optional<Command> Parse(const QString &original, bool preferLegacyGoal=false, bool preferLegacyPanel=false) {
+inline std::optional<Command> ParseUncached(const QString &original, bool preferLegacyGoal, bool preferLegacyPanel) {
     const auto surface=original.trimmed().toLower();
     if (surface.size()>270 || !Potential(surface)) return {};
     const auto text=Clean(surface);
@@ -789,6 +794,23 @@ inline std::optional<Command> Parse(const QString &original, bool preferLegacyGo
              question.match(text).hasMatch()))
             return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
     }
+    return command;
+}
+
+// The readings of one final, and the cuts of a compound one, repeat the same clauses: each is parsed once per request.
+inline QHash<QString,std::optional<Command>> &ParseMemo(bool legacyGoal,bool legacyPanel) {
+    static QHash<QString,std::optional<Command>> memos[4];
+    return memos[(legacyGoal?2:0)+(legacyPanel?1:0)];
+}
+inline void ClearParseMemos() {
+    for (const bool goal:{false,true}) for (const bool panel:{false,true}) ParseMemo(goal,panel).clear();
+}
+inline std::optional<Command> Parse(const QString &original, bool preferLegacyGoal=false, bool preferLegacyPanel=false) {
+    auto &memo=ParseMemo(preferLegacyGoal,preferLegacyPanel);
+    if (const auto known=memo.constFind(original);known!=memo.cend()) return known.value();
+    if (OutOfWork()) return {};
+    auto command=ParseUncached(original,preferLegacyGoal,preferLegacyPanel);
+    if (memo.size()<512) memo.insert(original,command);
     return command;
 }
 

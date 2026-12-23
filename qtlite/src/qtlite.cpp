@@ -251,6 +251,7 @@ QString QString::section(const QString &sep, qsizetype start, qsizetype end) con
     return r;
 }
 QString QString::toLower() const {
+    qtliteWork += d.size();
     QString r;
     r.d.reserve(d.size());
     for (char16_t c : d) {
@@ -276,6 +277,7 @@ QString QString::trimmed() const {
     return QString(d.substr(b, e - b));
 }
 QString QString::simplified() const {
+    qtliteWork += 4 * d.size();
     QString r;
     r.d.reserve(d.size());
     bool space = false;
@@ -320,21 +322,99 @@ bool QString::endsWith(const QString &s, Qt::CaseSensitivity cs) const {
     return s.d.size() <= d.size() && eqAt(d, d.size() - s.d.size(), s.d, cs);
 }
 bool QString::endsWith(QChar c, Qt::CaseSensitivity cs) const { return !d.empty() && eqChar(d.back(), c.unicode(), cs); }
+namespace {
+inline char16_t folded(char16_t c) {
+    if (c < 0x80) return unsigned(c) - unsigned('A') < 26u ? char16_t(c + 32) : c;
+    return lowerOf(c);
+}
+inline char16_t unit(char16_t c) { return c; }
+inline char16_t unit(char c) { return char16_t(uint8_t(c)); }
+// The first unit decides nearly every position, so it is tested on its own. n > 0.
+template <typename N>
+qsizetype findText(const std::u16string &text, const N *s, size_t n, size_t from, Qt::CaseSensitivity cs) {
+    const char16_t *h = text.data();
+    const size_t len = text.size();
+    if (n > len || from > len - n) return -1;
+    qtliteWork += 12 + (len - from) / 16;
+    const size_t last = len - n;
+    if (cs == Qt::CaseSensitive) {
+        const char16_t first = unit(s[0]);
+        // Four units at a time over the ones that cannot start the needle.
+        constexpr uint64_t ones = 0x0001000100010001ull, high = 0x8000800080008000ull;
+        for (size_t i = from; i <= last; ++i) {
+            for (uint64_t x; i + 3 <= last; i += 4) {
+                std::memcpy(&x, h + i, sizeof x);
+                x ^= ones * first;
+                if ((x - ones) & ~x & high) break;
+            }
+            if (i > last) return -1;
+            if (h[i] != first) continue;
+            size_t k = 1;
+            while (k < n && h[i + k] == unit(s[k])) ++k;
+            if (k == n) return qsizetype(i);
+        }
+        return -1;
+    }
+    const char16_t first = folded(unit(s[0]));
+    for (size_t i = from; i <= last; ++i) {
+        if (folded(h[i]) != first) continue;
+        size_t k = 1;
+        while (k < n && folded(h[i + k]) == folded(unit(s[k]))) ++k;
+        if (k == n) return qsizetype(i);
+    }
+    return -1;
+}
+bool textAt(const std::u16string &text, size_t at, const char *s, size_t n, Qt::CaseSensitivity cs) {
+    if (at + n > text.size()) return false;
+    for (size_t i = 0; i < n; ++i)
+        if (!eqChar(text[at + i], unit(s[i]), cs)) return false;
+    return true;
+}
+// Length of plain ASCII text, or -1 (UTF-8: goes through a QString).
+qsizetype asciiLength(const char *s) {
+    qsizetype n = 0;
+    for (; s && s[n]; ++n)
+        if (uint8_t(s[n]) >= 0x80) return -1;
+    return n;
+}
+}  // namespace
 qsizetype QString::indexOf(const QString &s, qsizetype from, Qt::CaseSensitivity cs) const {
     const qsizetype len = size();
     if (from < 0) from = std::max<qsizetype>(from + len, 0);
     if (from > len) return -1;
     if (s.isEmpty()) return from;
-    for (qsizetype i = from; i + s.size() <= len; ++i)
-        if (eqAt(d, size_t(i), s.d, cs)) return i;
-    return -1;
+    return findText(d, s.d.data(), s.d.size(), size_t(from), cs);
+}
+qsizetype QString::indexOf(QLatin1String s, qsizetype from, Qt::CaseSensitivity cs) const {
+    const qsizetype len = size();
+    if (from < 0) from = std::max<qsizetype>(from + len, 0);
+    if (from > len) return -1;
+    if (s.isEmpty()) return from;
+    return findText(d, s.data(), size_t(s.size()), size_t(from), cs);
+}
+qsizetype QString::indexOf(const char *s, qsizetype from, Qt::CaseSensitivity cs) const {
+    const qsizetype n = asciiLength(s);
+    return n < 0 ? indexOf(QString(s), from, cs) : indexOf(QLatin1String(s, n), from, cs);
+}
+bool QString::contains(QLatin1String s, Qt::CaseSensitivity cs) const { return indexOf(s, 0, cs) >= 0; }
+bool QString::startsWith(QLatin1String s, Qt::CaseSensitivity cs) const { return textAt(d, 0, s.data(), size_t(s.size()), cs); }
+bool QString::startsWith(const char *s, Qt::CaseSensitivity cs) const {
+    const qsizetype n = asciiLength(s);
+    return n < 0 ? startsWith(QString(s), cs) : textAt(d, 0, s, size_t(n), cs);
+}
+bool QString::endsWith(QLatin1String s, Qt::CaseSensitivity cs) const {
+    return s.size() <= size() && textAt(d, size_t(size() - s.size()), s.data(), size_t(s.size()), cs);
+}
+bool QString::isText(const char *utf8) const {
+    const qsizetype n = asciiLength(utf8);
+    return n < 0 ? *this == QString(utf8) : n == size() && textAt(d, 0, utf8, size_t(n), Qt::CaseSensitive);
 }
 qsizetype QString::indexOf(QChar c, qsizetype from, Qt::CaseSensitivity cs) const {
     const qsizetype len = size();
     if (from < 0) from = std::max<qsizetype>(from + len, 0);
-    for (qsizetype i = from; i < len; ++i)
-        if (eqChar(d[size_t(i)], c.unicode(), cs)) return i;
-    return -1;
+    const char16_t u = c.unicode();
+    if (from >= len) return -1;
+    return findText(d, &u, 1, size_t(from), cs);
 }
 qsizetype QString::lastIndexOf(const QString &s, qsizetype from, Qt::CaseSensitivity cs) const {
     const qsizetype len = size(), n = s.size();
@@ -717,7 +797,9 @@ void QStringList::sort(Qt::CaseSensitivity cs) {
     std::sort(begin(), end(), [cs](const QString &a, const QString &b) { return a.compare(b, cs) < 0; });
 }
 
+std::uint64_t qtliteWork = 0;
 size_t qtliteHash(const QString &s) {
+    qtliteWork += 3 + s.u16().size() / 5;
     std::uint64_t h = 1469598103934665603ULL;
     for (char16_t c : s.u16()) { h ^= c; h *= 1099511628211ULL; }
     return size_t(h ^ (h >> 32));
@@ -992,6 +1074,24 @@ int LiteralAt(const QtliteRegexCode &code, const std::u16string &s, size_t at, s
     }
     return 0;
 }
+// Literal word list from `offset` on: 1 = match, 0 = no match, -1 = undecided.
+int LiteralMatch(const QtliteRegexCode &code, const std::u16string &s, qsizetype offset, bool anchored,
+                 std::vector<qsizetype> &offsets, int &last) {
+    for (size_t at = size_t(offset); at <= s.size(); ++at) {
+        size_t end = 0;
+        const int r = LiteralAt(code, s, at, &end);
+        if (r < 0) return -1;
+        if (r == 1) {
+            offsets.assign(size_t(code.captures + 1) * 2, -1);
+            offsets[0] = qsizetype(at);
+            offsets[1] = qsizetype(end);
+            last = 0;
+            return 1;
+        }
+        if (anchored) break;
+    }
+    return 0;
+}
 // One match attempt; fills m (subject shared).
 void doMatch(const QRegularExpression &re, const std::shared_ptr<QtliteRegexCode> &code,
              const std::shared_ptr<const std::u16string> &subject, qsizetype offset, uint32_t pcreOptions,
@@ -1016,27 +1116,14 @@ void doMatch(const QRegularExpression &re, const std::shared_ptr<QtliteRegexCode
 #endif
     if (((pcreOptions & PCRE2_ANCHORED) || code->selfAnchored) && CannotStart(*code, *subject, offset)) return;
     if (code->literalWords && (pcreOptions & ~uint32_t(PCRE2_ANCHORED | PCRE2_NO_UTF_CHECK)) == 0) {
-        const bool anchored = (pcreOptions & PCRE2_ANCHORED) != 0;
-        bool undecided = false;
-        for (size_t at = size_t(offset); at <= subject->size(); ++at) {
-            size_t end = 0;
-            const int r = LiteralAt(*code, *subject, at, &end);
-            if (r < 0) { undecided = true; break; }
-            if (r == 1) {
-                matched = true;
-                offsets.assign(size_t(code->captures + 1) * 2, -1);
-                offsets[0] = qsizetype(at);
-                offsets[1] = qsizetype(end);
-                last = 0;
-                return;
-            }
-            if (anchored) break;
-        }
-        if (!undecided) return;
+        const int r = LiteralMatch(*code, *subject, offset, (pcreOptions & PCRE2_ANCHORED) != 0, offsets, last);
+        matched = r == 1;
+        if (r >= 0) return;
     }
 #ifdef QTLITE_STATS
     ++gStats.calls[(pcreOptions & PCRE2_ANCHORED) ? 1 : 0][code->pattern.u16()];
 #endif
+    qtliteWork += 2 + (subject->size() - size_t(offset)) / 8;
     static RegexScratch scratch;
     pcre2_match_data_16 *md = scratch.get(static_cast<uint32_t>(code->captures) + 1);
     if (!md) return;
@@ -1070,7 +1157,12 @@ void doMatch(const QRegularExpression &re, const std::shared_ptr<QtliteRegexCode
 
 namespace {
 bool ValidUtf16(const std::u16string &s) {
-    for (size_t i = 0; i < s.size(); ++i) {
+    size_t ascii = 0;  // four units at a time while the text is ASCII
+    for (uint64_t x; ascii + 4 <= s.size(); ascii += 4) {
+        std::memcpy(&x, s.data() + ascii, sizeof x);
+        if (x & 0xff80ff80ff80ff80ull) break;
+    }
+    for (size_t i = ascii; i < s.size(); ++i) {
         if (QChar::isHighSurrogate(s[i])) {
             if (i + 1 >= s.size() || !QChar::isLowSurrogate(s[i + 1])) return false;
             ++i;
@@ -1085,7 +1177,8 @@ bool ValidUtf16(const std::u16string &s) {
 std::shared_ptr<const std::u16string> SharedSubject(const QString &subject, bool *valid) {
     static std::shared_ptr<const std::u16string> last;
     static bool lastValid = true;
-    if (!last || *last != subject.u16()) {
+    if (!last || !QtliteSameText(*last, subject.u16())) {
+        qtliteWork += subject.size();
         last = std::make_shared<const std::u16string>(subject.u16());
         lastValid = ValidUtf16(*last);
     }
@@ -1100,11 +1193,21 @@ QRegularExpressionMatch QRegularExpression::match(const QString &subject, qsizet
     m.code = c;
     m.valid = c && c->code;
     if (type == NoMatch || !m.valid) return m;
+    qtliteWork += 6;
     uint32_t o = 0;
     if (options & AnchorAtOffsetMatchOption) o |= PCRE2_ANCHORED;
     if (options & DontCheckSubjectStringMatchOption) o |= PCRE2_NO_UTF_CHECK;
     if (((o & PCRE2_ANCHORED) || c->selfAnchored) && offset >= 0 && offset <= subject.size() && CannotStart(*c, subject.u16(), offset)) return m;
     bool validText = false;
+    if (c->literalWords && !(o & ~uint32_t(PCRE2_ANCHORED | PCRE2_NO_UTF_CHECK)) && offset >= 0 && offset <= subject.size()) {
+        // The word lists are tried at every word of the text: sharing (and comparing) the text waits for a match.
+        const int r = LiteralMatch(*c, subject.u16(), offset, (o & PCRE2_ANCHORED) != 0, m.offsets, m.last);
+        if (r >= 0) {
+            m.matched = r == 1;
+            if (m.matched) m.subject = SharedSubject(subject, &validText);
+            return m;
+        }
+    }
     m.subject = SharedSubject(subject, &validText);
     if (validText) o |= PCRE2_NO_UTF_CHECK;
     doMatch(*this, compiled(), m.subject, offset, o, m, m.offsets, m.last, m.matched);

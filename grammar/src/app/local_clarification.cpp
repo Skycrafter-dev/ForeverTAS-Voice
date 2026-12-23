@@ -21,7 +21,11 @@ QString ClarifyCommand(const QString &raw) {
  {R"((?:apply|start|stop|undo) (?:it|the other one|something))","Which action do you mean?"},
  {R"(stop)","Pause playback, or stop the search?"}
  };
- static const auto rules=[] {QList<QPair<QRegularExpression,QString>> out;for(const auto &s:spec){
+ static const auto rules=[] {
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
+QList<QPair<QRegularExpression,QString>> out;for(const auto &s:spec){
     QRegularExpression rx(QRegularExpression::anchoredPattern(QString::fromLatin1(s.pattern)));rx.optimize();
     out.append({rx,QString::fromLatin1(s.question)});}return out;}();
  for(const auto &[r,question]:rules)if(r.match(text).hasMatch())return question;

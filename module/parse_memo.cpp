@@ -2,8 +2,11 @@
 // witness each parse every reading). ParseLocalIntent depends only on its text (its only statics are
 // compiled-pattern caches), so within one request each text is parsed once. The link wraps the
 // symbol (-Wl,--wrap), so the app's sources stay as imported; fvoice::Understand clears the memo
-// at the start of every request.
+// at the start of every request. The wrap reaches the other files only: the parses that
+// local_intent.cpp starts itself come through ParseTextAgain. Without it, "what is this and what
+// is that and ..." parses every rest again inside every rest before it (2^n for n joints).
 #include "app/local_intent.h"
+#include "module/work.h"
 
 #include <QHash>
 #include <QString>
@@ -33,11 +36,22 @@ extern "C" std::optional<LocalIntent> FV_CAT(__wrap_, FV_PARSE_SYMBOL)(const QSt
         problem = it->second;
         return it->first;
     }
+    if (fvoice::OutOfWork()) {
+        problem = QString::fromLatin1(fvoice::kTooMuchWork);
+        return {};
+    }
     auto intent = FV_CAT(__real_, FV_PARSE_SYMBOL)(text, problem);
-    if (memo.size() >= 64) memo.clear();
+    if (memo.size() >= 512) memo.clear();
     memo.insert(text, {intent, problem});
     return intent;
 }
+
+namespace forevertas::app {
+std::optional<LocalIntent> ParseTextAgain(const QString &text, QString &problem)
+{
+    return FV_CAT(__wrap_, FV_PARSE_SYMBOL)(text, problem);
+}
+}  // namespace forevertas::app
 
 namespace fvoice {
 void ClearParseMemo() { Memo().clear(); }

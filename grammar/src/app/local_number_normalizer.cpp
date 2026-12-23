@@ -3,6 +3,9 @@
 #include <QHash>
 #include <QStringList>
 #include <optional>
+#ifdef FV_PARSE_MEMO
+#include "module/work.h"
+#endif
 
 namespace forevertas::language {
 namespace {
@@ -35,7 +38,10 @@ Opt cardinal(const QStringList &w){
     auto low=under1000(rem);if(!low||!*low)return {};return *high*1000+*low;
 }
 int digit(const QString& w){ const int n=int(units.indexOf(w)); if(n>=0 && n<=9)return n;return w=="oh"?0:w.size()==1 && w[0].isDigit()?w[0].digitValue():-1; }
-bool numerical(const QString&w){return units.contains(w)||tens.contains(w)||w=="hundred"||w=="thousand";}
+bool numerical(const QString&w){
+    // The first letters of the number words below: most words are none of them.
+    if(w.size()<3 || w.size()>9 || !QLatin1String("zotfsenh").contains(w[0]))return false;
+    return units.contains(w)||tens.contains(w)||w=="hundred"||w=="thousand";}
 QString numAt(const QStringList&w, int &i){
     const int start=i;
     int j=i;
@@ -228,8 +234,9 @@ QString NormalizeSpoken(const QString &input) {
     if (input.size() <= 1200) {
         auto &memo = NumberNormalizationMemo();
         if (const auto found = memo.constFind(input); found != memo.cend()) return found.value();
+        if (fvoice::OutOfWork()) return input;
         const auto result = NormalizeSpokenUncached(input);
-        if (memo.size() < 64) memo.insert(input, result);
+        if (memo.size() < 512) memo.insert(input, result);
         return result;
     }
 #endif

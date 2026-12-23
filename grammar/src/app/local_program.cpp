@@ -9,6 +9,9 @@
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
+#ifdef FV_PARSE_MEMO
+#include "module/work.h"
+#endif
 
 namespace forevertas::app {
 namespace {
@@ -1426,6 +1429,9 @@ bool LooksLikeLocalNumericScope(const QString &spoken) {
 
 std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &problem, std::optional<LocalIntent> *single) {
     if (single) single->reset();
+#ifdef FV_PARSE_MEMO
+    if (fvoice::OutOfWork()) { problem = QString::fromLatin1(fvoice::kTooMuchWork); return {}; }
+#endif
     if (spoken.size() > 600) { problem = QStringLiteral("That is too long. Say it in parts."); return {}; }
     // Negated or hypothetical as a whole: not a request.
     static const auto refuse = Rx(R"(^\s*(?:don't|do not|never|please don't|i don't want|what if|would it|will it|could it|suppose)\b)");
@@ -1758,6 +1764,9 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     // catalog ("compare the splits and explain why I lose time in the corners" is not a feature question).
     if (steps.size() > 1) {
         static const QSet<QString> catalogWords = [] {
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
             QSet<QString> out;
             for (const QString &e : LocalExamples(QString(), 100000))
                 for (const QString &w : e.toLower().split(QRegularExpression(QStringLiteral("[^a-z]+")), Qt::SkipEmptyParts))

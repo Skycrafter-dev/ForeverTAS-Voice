@@ -22,7 +22,17 @@
 #include <array>
 #include <cmath>
 
+#ifdef FV_PARSE_MEMO
+#include "module/work.h"
+#endif
+
 namespace forevertas::app {
+#ifdef FV_PARSE_MEMO
+// ParseLocalIntent through the memo of one request (module/parse_memo.cpp), for the parses started in this file.
+std::optional<LocalIntent> ParseTextAgain(const QString &text, QString &problem);
+#else
+static std::optional<LocalIntent> ParseTextAgain(const QString &text, QString &problem) { return ParseLocalIntent(text, problem); }
+#endif
 namespace {
 
 using A = LocalAction;
@@ -657,6 +667,9 @@ const Spec *ExactStandalonePhrase(const QString &text) {
     // The catalog is immutable. Keep the same first matching Spec when
     // aliases overlap, without scanning every alias for every failed parse.
     static const auto index = [] {
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
         QHash<QString, const Spec *> table;
         for (const Spec &spec : kCommands) {
             for (const auto &phrase : QString::fromLatin1(spec.phrases).split(u'|', Qt::SkipEmptyParts)) {
@@ -806,7 +819,7 @@ std::optional<LocalIntent> RepairRegistryNumberWitness(const LocalIntent &chosen
         else if (workers && word == QLatin1String("superior")) word = QStringLiteral("cpu");
     }
     QString problem;
-    auto repaired = ParseLocalIntent(words.join(u' '), problem);
+    auto repaired = ParseTextAgain(words.join(u' '), problem);
     if (!repaired || repaired->action != chosen.action) return {};
     return repaired;
 }
@@ -932,7 +945,7 @@ std::optional<LocalIntent> RepairScopedIndependentSpelling(const LocalIntent &ch
         }
     }
     QString problem;
-    return changed ? ParseLocalIntent(heard,problem) : std::nullopt;
+    return changed ? ParseTextAgain(heard,problem) : std::nullopt;
 }
 
 }  // namespace
@@ -1242,16 +1255,16 @@ QStringList LocalScopedWindowVoicePhrases() {
 
 bool CorroborateReplayPlayback(const QString &ordinary, const QString &focused, const QString &independent) {
     QString reason;
-    const auto plan = ParseLocalIntent(focused,reason);
+    const auto plan = ParseTextAgain(focused,reason);
     if (!plan || plan->action!=A::Seek || !plan->replayEvent ||
         plan->replayFollowup!=LocalReplayFollowup::PlayFromResolvedEvent ||
         !ConfirmShortVoiceIntent(*plan,independent)) return false;
     // A competing ordinary instruction, including a standalone seek, is
     // always a veto. Normalise only unparseable grammar-specific spellings;
     // neither the original number nor the continuation may be discarded.
-    if (ParseLocalIntent(ordinary,reason)) return ConfirmShortVoiceIntent(*plan,ordinary);
+    if (ParseTextAgain(ordinary,reason)) return ConfirmShortVoiceIntent(*plan,ordinary);
     // Never use two unparseable readings to back each other up.
-    if (!ParseLocalIntent(independent,reason)) return false;
+    if (!ParseTextAgain(independent,reason)) return false;
     if (ConfirmShortVoiceIntent(*plan,ordinary)) return true;
     static const QRegularExpression plural(QStringLiteral(
         R"(\bcheckpoint numbers (?=[a-z]+ (?:and )?then ))"));
@@ -1294,7 +1307,7 @@ std::optional<QString> ReconcileSpokenReplayOrder(const QString &restricted, con
     command.replace(found.capturedStart(),3,QStringLiteral("and"));
     QString problem;
     const auto candidate=ReplayViewSequence(command,problem);
-    const auto witness=ParseLocalIntent(independent,problem);
+    const auto witness=ParseTextAgain(independent,problem);
     if (!candidate || !witness || !candidate->replayEvent ||
         witness->replayFollowup!=LocalReplayFollowup::PlayFromResolvedEvent ||
         witness->replayEvent!=candidate->replayEvent) return {};
@@ -1303,7 +1316,7 @@ std::optional<QString> ReconcileSpokenReplayOrder(const QString &restricted, con
 
 bool ConfirmShortVoiceIntent(const LocalIntent &chosen, const QString &independent) {
     QString problem;
-    auto other = ParseLocalIntent(independent, problem);
+    auto other = ParseTextAgain(independent, problem);
     // An actually parsed competing effect is not spelling noise. Only
     // repair an unreadable witness, not a different typed interpretation.
     if (!other) other=RepairScopedIndependentSpelling(chosen,independent);
@@ -1318,13 +1331,13 @@ bool ConfirmShortVoiceIntent(const LocalIntent &chosen, const QString &independe
             R"(^(step (?:back|backward|backwards|forward|forwards) [a-z0-9 -]{1,38}) (?:tex|tax|tics)$)"));
         if (chosen.action == A::Step) {
             const auto match = stepTickSound.match(heard);
-            if (match.hasMatch()) other = ParseLocalIntent(match.captured(1) + QStringLiteral(" ticks"), problem);
+            if (match.hasMatch()) other = ParseTextAgain(match.captured(1) + QStringLiteral(" ticks"), problem);
         }
         if (chosen.action == A::Horizon) {
             static const QRegularExpression endSound(QStringLiteral(R"(^set (?:the )?search and to (.+)$)"));
             const auto match = endSound.match(heard);
             if (match.hasMatch())
-                other = ParseLocalIntent(QStringLiteral("set search end to ") + match.captured(1), problem);
+                other = ParseTextAgain(QStringLiteral("set search end to ") + match.captured(1), problem);
         }
         // An open recognizer may spell "tick N" as "take N". The chosen
         // parse must still explicitly say tick and agree on the count.
@@ -1332,7 +1345,7 @@ bool ConfirmShortVoiceIntent(const LocalIntent &chosen, const QString &independe
             static const QRegularExpression tickSound(QStringLiteral(
                 R"(^(go to|seek to|jump to) take ([a-z0-9 -]{1,38})$)"));
             const auto match = tickSound.match(heard);
-            if (match.hasMatch()) other = ParseLocalIntent(match.captured(1)+QStringLiteral(" tick ")+match.captured(2), problem);
+            if (match.hasMatch()) other = ParseTextAgain(match.captured(1)+QStringLiteral(" tick ")+match.captured(2), problem);
         }
     }
     if (!other || chosen.action != other->action) return false;
@@ -1426,7 +1439,7 @@ QString LocalViewerCanonical(const QString &raw) {
     static const QRegularExpression statedRate(R"(\d|\b(?:half|quarter|twice|double|normal|regular|real|full)\b)");
     if (bare != t.trimmed() && !bare.isEmpty()) {
         QString why;
-        if (const auto framed = ParseLocalIntent(bare, why);
+        if (const auto framed = ParseTextAgain(bare, why);
             framed && QLatin1String(LocalActionId(framed->action)).startsWith(QLatin1String("viewer.")) &&
             !((relativeRate || !statedRate.match(bare).hasMatch()) && framed->action == LocalAction::Speed) &&
             framed->action != LocalAction::Step)  // a step asks how far when it is not said
@@ -1797,7 +1810,7 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
         static const QRegularExpression joint(QStringLiteral(R"( (?:and then|and|then) )"));
         for (auto it = joint.globalMatch(query); it.hasNext();) {
             QString ignored;
-            const auto rest = ParseLocalIntent(query.mid(it.next().capturedEnd()), ignored);
+            const auto rest = ParseTextAgain(query.mid(it.next().capturedEnd()), ignored);
             if (rest && rest->action != A::Explain) {
                 problem = kAskOneThing;
                 return {};
@@ -2371,6 +2384,9 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
 static QString CatalogMatch(const QString &spoken) {
     struct Entry { const Spec *spec; QString phrase; QStringList numbers; };
     static const auto index=[]{
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
         QHash<QString,QList<Entry>> v;
         for(const auto &spec:kCommands) {
             auto aliases=QString::fromLatin1(spec.phrases).split(u'|',Qt::SkipEmptyParts);
@@ -3414,6 +3430,9 @@ static std::optional<LocalIntent> ParseLocalIntentOnce(const QString &raw, QStri
     if (auto timeline=ConversationalTimeline(spoken,problem)) return timeline;
     if (auto search=ConversationalSearch(spoken,problem)) return search;
     auto existing = ParseLegacyIntent(politeStart.match(raw.trimmed()).hasMatch()?spoken:raw,problem);
+#ifdef FV_PARSE_MEMO
+    if (fvoice::OutOfWork()) { problem = QString::fromLatin1(fvoice::kTooMuchWork); return {}; }
+#endif
     // Recognizers punctuate pauses ("the completed history, result"): when
     // the raw words match nothing, the same words without a comma between two
     // words get the same grammar before the guards below judge the sentence.
@@ -3754,6 +3773,9 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     }
     if(intent && (intent->action==LocalAction::Explain||intent->action==LocalAction::ExamplesAbout)) {
         static const QSet<QString> help=[]{
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
             QSet<QString> out;
             for(const auto &w:QString::fromLatin1(kHelpWords).split(u' ',Qt::SkipEmptyParts)) out.insert(w);
             for(const char *w:{"how","to","do","does","i","you","the","a","an","work","works","working","use","using","what","is","are",
@@ -3833,7 +3855,7 @@ std::optional<LocalIntent> ParseLocalIntent(const QString &spokenRaw, QString &p
     // clock" asks for the time.
     if(intent && intent->action==LocalAction::TimeUnit) {
         static const QRegularExpression format(R"(\b(?:as|in|format|unit|units|display|displayed|shown|show|use|using|switch|change|set)\b)",QRegularExpression::CaseInsensitiveOption);
-        if(!format.match(raw).hasMatch()) {QString why; if(auto clock=ParseLocalIntent(QStringLiteral("where am i"),why)) return clock; problem=QStringLiteral("I did not understand. Nothing changed."); return {};}
+        if(!format.match(raw).hasMatch()) {QString why; if(auto clock=ParseTextAgain(QStringLiteral("where am i"),why)) return clock; problem=QStringLiteral("I did not understand. Nothing changed."); return {};}
     }
     // Values no run or machine can have: refuse rather than pass them on.
     if(intent) {

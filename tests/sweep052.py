@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 10), and close neighbours that must not change.
+"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 11), and close neighbours that must not change.
 
 Usage: python3 tests/sweep052.py FV_NATIVE        (tools/build-native-qtlite.sh)
        python3 tests/sweep052.py MODULE.wasm CAPABILITIES.json
@@ -81,6 +81,9 @@ CASES = [
     ("set the window from 2 to 4 seconds after that go to checkpoint 2", [WINDOW24, ("viewer.seek", {"argument": "checkpoint 2"})]),
     # 10: a text no request can have is refused before it is parsed (its cost: below); a long real one still runs
     *[(fill(unit, n), "Use a single command of at most 256 characters.") for unit in OVERLONG for n in (300, 3600, 4096)],
+    # 11: every rest of a run of questions was parsed again inside every rest before it (tests/request_cost.py has the costs)
+    (("what is a target and " * 13)[:256], "That is too much at once."),
+    ("what is a target and what is a pass", [("app.explain", {"argument": "a target"}), ("passes.list_all", {})]),
     (", ".join(["set the input window from 3 to 5 seconds"] + [f"require speed above {n}" for n in range(200, 214)]),
      [WINDOW] + [("setup.condition", {"expr": f"kmh(car.speed) > {n}"}) for n in range(200, 214)]),
 ]

@@ -118,13 +118,9 @@ QJsonObject usePreferredAngles(const QJsonObject &request,QJsonObject answer) {
 // here, before any of them: a few thousand characters used the whole fuel of a request and stopped the module.
 constexpr qsizetype kLongestRequest = 620;
 
-std::optional<QJsonObject> AnswerOverlong(const QJsonObject &q) {
-    bool over = q.value(QStringLiteral("transcript")).toString().size() > kLongestRequest;
-    for (const auto &row : q.value(QStringLiteral("alternatives")).toArray())
-        over = over || row.toObject().value(QStringLiteral("text")).toString().size() > kLongestRequest;
-    if (!over) return {};
+QJsonObject AnswerUnread(const QJsonObject &q, const char *why) {
     const auto mode = q.value(QStringLiteral("mode")).toString();
-    QJsonObject r{{"kind", "refuse"}, {"status_hint", "invalid"}, {"reason", "Use a single command of at most 256 characters."}};
+    QJsonObject r{{"kind", "refuse"}, {"status_hint", "invalid"}, {"reason", QString::fromLatin1(why)}};
     if (mode == u"readings")
         r = QJsonObject{{"kind", "none"}, {"status_hint", "unsupported"}, {"reason", "Invalid hypothesis metadata."}};
     else if (!q.value(QStringLiteral("final")).toBool(true))
@@ -140,6 +136,14 @@ std::optional<QJsonObject> AnswerOverlong(const QJsonObject &q) {
         r.insert(QStringLiteral("context_revision"), q.value(QStringLiteral("context_revision")));
     r.insert(QStringLiteral("module"), QString::fromLatin1(kModuleVersion));
     return r;
+}
+
+std::optional<QJsonObject> AnswerOverlong(const QJsonObject &q) {
+    bool over = q.value(QStringLiteral("transcript")).toString().size() > kLongestRequest;
+    for (const auto &row : q.value(QStringLiteral("alternatives")).toArray())
+        over = over || row.toObject().value(QStringLiteral("text")).toString().size() > kLongestRequest;
+    if (!over) return {};
+    return AnswerUnread(q, "Use a single command of at most 256 characters.");
 }
 }  // namespace
 
@@ -181,6 +185,8 @@ void ClearParseMemo();  // module/parse_memo.cpp
 #endif
 
 std::string Understand(const std::string &request) {
+    qtliteWork = 0;
+    post052::ClearParseMemos();
 #ifdef FV_PARSE_MEMO
     ClearParseMemo();
     forevertas::language::ClearNumberNormalizationMemo();
@@ -202,6 +208,8 @@ std::string Understand(const std::string &request) {
     const auto feature=post052::Answer(q,CapabilityDescriptors(),ContextFields());
     QJsonObject r = feature ? *feature :
         post052::GuardExplicitAngleQuestions(q,usePreferredAngles(q,AnswerLocalVoiceRequest(q)));
+    // The parsers answered nothing once the limit was reached: what came out is not a reading of the whole request.
+    if (OutOfWork()) return Dump(AnswerUnread(q, kTooMuchWork));
     if (Initialized()) {
         bool missing = r.value(QStringLiteral("kind")).toString() == u"program" && !Supported(r.value(QStringLiteral("steps")).toArray());
         for (const auto &option : r.value(QStringLiteral("options")).toArray())

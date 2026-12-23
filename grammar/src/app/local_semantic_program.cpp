@@ -10,6 +10,9 @@ struct Frame {QRegularExpression rx;QString output;};
 QRegularExpression re(const QString &source) {QRegularExpression r(source);Q_ASSERT(r.isValid());r.optimize();return r;}
 const QList<Term>& words(){
  static const auto terms=[]{
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
   QList<Term> rows;
   auto term=[&](const char*pattern,const char*dest){rows<<Term{re("\\b(?:"+QString::fromLatin1(pattern)+")\\b"),QString::fromLatin1(dest)};};
   // Ordered multi-word expressions before individual nouns; opposing
@@ -52,6 +55,9 @@ const QList<Term>& words(){
 }
 const QList<Frame>& programs(){
  static const auto frames=[]{
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
   QList<Frame> v;auto f=[&](const char *pattern,const char *result){v<<Frame{re("^(?:"+QString::fromLatin1(pattern)+")$"),QString::fromLatin1(result)};};
   const char *numbers="[0-9]+(?:\\.[0-9]+)?";Q_UNUSED(numbers);
   // Search state / configuration, distinguishing CURRENT, BASE, BEST and HISTORY.

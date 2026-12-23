@@ -17,6 +17,9 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#ifdef FV_PARSE_MEMO
+#include "module/work.h"
+#endif
 
 namespace forevertas::app {
 
@@ -1629,6 +1632,9 @@ bool readSteps(const QJsonArray &steps) {
     return true;
 }
 QJsonObject enforceQuestion(const QJsonObject &req,QJsonObject r) {
+#ifdef FV_PARSE_MEMO
+    if (fvoice::OutOfWork()) return r;  // the module discards this answer
+#endif
     const auto text=req.value("transcript").toString();
     auto shape=classifyQuestion(text);
     const auto kind=r.value("kind").toString();

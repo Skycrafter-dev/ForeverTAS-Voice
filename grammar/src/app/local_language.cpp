@@ -100,7 +100,11 @@ const Pattern patterns[] = {
 {R"((?:put|place|add|make|set|create|drop|spawn)(?: me)? (?:a |the |one |another )?(?:new )?box(?: target)? (?:behind|in back of|after) (?:the |my |a )?car)","put a box target 10 m behind the car"}
 };
 struct Rule {QRegularExpression input; QString output;};
-const QList<Rule> &rules(){static const auto out=[] {QList<Rule> v;for(const auto &p:patterns){
+const QList<Rule> &rules(){static const auto out=[] {
+#ifdef FV_PARSE_MEMO
+        const QtliteUncounted uncounted;
+#endif
+QList<Rule> v;for(const auto &p:patterns){
  auto re=QRegularExpression(QRegularExpression::anchoredPattern(QString::fromLatin1(p.input)));
  Q_ASSERT(re.isValid());re.optimize();v.append({re,QString::fromLatin1(p.output)});}return v;}();return out;}
 }

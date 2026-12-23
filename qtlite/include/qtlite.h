@@ -88,6 +88,7 @@ private:
 
 class QString;
 class QStringView;
+class QLatin1String;
 class QByteArray;
 class QRegularExpression;
 class QRegularExpressionMatch;
@@ -220,6 +221,16 @@ using QVector = QList<T>;
 // ---------------------------------------------------------------------------
 // Hash support
 size_t qtliteHash(const QString &s);
+
+// Work done since the count was last set to 0, by the text and pattern calls. Their weights are fitted to the
+// instructions executed over whole requests (one unit is about 100 of them), so the count follows what a request
+// costs. It depends on the texts only, never on the machine: a limit on it stops at the same place everywhere.
+extern std::uint64_t qtliteWork;
+// Work that is done once and kept (tables) is not counted to the request that needs it first, and never stopped.
+struct QtliteUncounted {
+    std::uint64_t before = std::exchange(qtliteWork, 0);
+    ~QtliteUncounted() { qtliteWork = before; }
+};
 template <typename T>
 struct QtliteHasher {
     size_t operator()(const T &v) const { return std::hash<T>()(v); }
@@ -369,6 +380,23 @@ public:
 
 // ---------------------------------------------------------------------------
 // QString
+// Equality four units at a time: the standard library compares UTF-16 one unit at a time, and the same few texts are
+// compared thousands of times per request.
+inline bool QtliteSameText(const std::u16string &a, const std::u16string &b) {
+    const size_t n = a.size();
+    if (n != b.size()) return false;
+    const char16_t *p = a.data(), *q = b.data();
+    size_t i = 0;
+    for (; i + 4 <= n; i += 4) {
+        uint64_t x, y;
+        std::memcpy(&x, p + i, sizeof x);
+        std::memcpy(&y, q + i, sizeof y);
+        if (x != y) return false;
+    }
+    for (; i < n; ++i)
+        if (p[i] != q[i]) return false;
+    return true;
+}
 class QString {
 public:
     using value_type = QChar;
@@ -439,22 +467,26 @@ public:
     bool startsWith(QStringView s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool startsWith(QChar c, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool startsWith(const char16_t *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return startsWith(QString(s), cs); }
-    bool startsWith(const char *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return startsWith(QString(s), cs); }
+    bool startsWith(const char *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
+    bool startsWith(QLatin1String s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool endsWith(const QString &s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool endsWith(QStringView s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool endsWith(QChar c, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool endsWith(const char16_t *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return endsWith(QString(s), cs); }
     bool endsWith(const char *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return endsWith(QString(s), cs); }
+    bool endsWith(QLatin1String s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool contains(const QString &s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return indexOf(s, 0, cs) >= 0; }
     bool contains(QStringView s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool contains(QChar c, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return indexOf(c, 0, cs) >= 0; }
     bool contains(const char16_t *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return contains(QString(s), cs); }
-    bool contains(const char *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return contains(QString(s), cs); }
+    bool contains(const char *s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return indexOf(s, 0, cs) >= 0; }
+    bool contains(QLatin1String s, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     bool contains(const QRegularExpression &re, QRegularExpressionMatch *m = nullptr) const;
     qsizetype indexOf(const QString &s, qsizetype from = 0, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     qsizetype indexOf(QChar c, qsizetype from = 0, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     qsizetype indexOf(const char16_t *s, qsizetype from = 0, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return indexOf(QString(s), from, cs); }
-    qsizetype indexOf(const char *s, qsizetype from = 0, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return indexOf(QString(s), from, cs); }
+    qsizetype indexOf(const char *s, qsizetype from = 0, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
+    qsizetype indexOf(QLatin1String s, qsizetype from = 0, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     qsizetype indexOf(const QRegularExpression &re, qsizetype from = 0, QRegularExpressionMatch *m = nullptr) const;
     qsizetype lastIndexOf(const QString &s, qsizetype from = -1, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
     qsizetype lastIndexOf(QChar c, qsizetype from = -1, Qt::CaseSensitivity cs = Qt::CaseSensitive) const;
@@ -543,8 +575,8 @@ public:
     QString &operator+=(const char *s) { return *this += QString(s); }
     QString &operator+=(QStringView v);
 
-    friend bool operator==(const QString &a, const QString &b) { return a.d == b.d; }
-    friend bool operator!=(const QString &a, const QString &b) { return a.d != b.d; }
+    friend bool operator==(const QString &a, const QString &b) { return QtliteSameText(a.d, b.d); }
+    friend bool operator!=(const QString &a, const QString &b) { return !QtliteSameText(a.d, b.d); }
     friend bool operator<(const QString &a, const QString &b) { return a.d < b.d; }
     friend bool operator>(const QString &a, const QString &b) { return a.d > b.d; }
     friend bool operator<=(const QString &a, const QString &b) { return a.d <= b.d; }
@@ -553,10 +585,10 @@ public:
     friend bool operator!=(const QString &a, const char16_t *b) { return a.d != b; }
     friend bool operator==(const char16_t *a, const QString &b) { return b.d == a; }
     friend bool operator!=(const char16_t *a, const QString &b) { return b.d != a; }
-    friend bool operator==(const QString &a, const char *b) { return a == QString(b); }
-    friend bool operator!=(const QString &a, const char *b) { return a != QString(b); }
-    friend bool operator==(const char *a, const QString &b) { return QString(a) == b; }
-    friend bool operator!=(const char *a, const QString &b) { return QString(a) != b; }
+    friend bool operator==(const QString &a, const char *b) { return a.isText(b); }
+    friend bool operator!=(const QString &a, const char *b) { return !a.isText(b); }
+    friend bool operator==(const char *a, const QString &b) { return b.isText(a); }
+    friend bool operator!=(const char *a, const QString &b) { return !b.isText(a); }
     friend bool operator==(const QString &a, QChar b) { return a.size() == 1 && a.d[0] == b.unicode(); }
     friend bool operator!=(const QString &a, QChar b) { return !(a == b); }
     friend QString operator+(const QString &a, const QString &b) { QString r = a; r.d += b.d; return r; }
@@ -589,6 +621,7 @@ public:
     std::u16string &u16() { return d; }
 
 private:
+    bool isText(const char *utf8) const;
     static QString argText(const QString &s) { return s; }
     static QString argText(QStringView s);
     static QString argText(const char16_t *s) { return QString(s); }
@@ -632,10 +665,10 @@ public:
     bool contains(QLatin1String o) const { return toString().contains(o.toString()); }
     bool contains(const QString &o, Qt::CaseSensitivity cs = Qt::CaseSensitive) const { return toString().contains(o, cs); }
     bool endsWith(QLatin1String o) const { return o.n <= n && std::equal(o.p, o.p + o.n, p + n - o.n); }
-    friend bool operator==(const QString &a, QLatin1String b) { return a == b.toString(); }
-    friend bool operator==(QLatin1String a, const QString &b) { return a.toString() == b; }
-    friend bool operator!=(const QString &a, QLatin1String b) { return !(a == b.toString()); }
-    friend bool operator!=(QLatin1String a, const QString &b) { return !(a.toString() == b); }
+    friend bool operator==(const QString &a, QLatin1String b) { return a.size() == b.n && a.startsWith(b); }
+    friend bool operator==(QLatin1String a, const QString &b) { return b == a; }
+    friend bool operator!=(const QString &a, QLatin1String b) { return !(a == b); }
+    friend bool operator!=(QLatin1String a, const QString &b) { return !(b == a); }
     friend bool operator==(QLatin1String a, QLatin1String b) { return a.n == b.n && std::equal(a.p, a.p + a.n, b.p); }
     friend bool operator==(QStringView a, QLatin1String b);
     friend QString operator+(const QString &a, QLatin1String b) { return a + b.toString(); }
