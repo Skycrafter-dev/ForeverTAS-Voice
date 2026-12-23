@@ -487,9 +487,25 @@ QString Condition(QString c, bool negated) {
 struct Parsed {
     QList<LocalProgramStep> steps;
     QString unknown;
+    QString problem;  // the reason to show when a clause was understood but has two meanings
     bool declaresBox = false;  // an explicit declaration in this same program
     int dropped = 0;  // statement clauses left out
 };
+
+// "2 to 4 seconds before checkpoint 2": race times and a condition, or times counted from the checkpoint? `rest` is
+// what follows the window's times in its clause. A comma, "only", "while" or "and" keeps the condition apart.
+QString WindowOffsetProblem(const QString &rest) {
+    static const auto counted = Rx(R"(^\s*(before|after|past|beyond|following|post|from|prior to|later than)\b.*\b(?:checkpoints?|cp)\b)");
+    const auto m = counted.match(rest);
+    if (!m.hasMatch()) return {};
+    static const auto number = Rx(R"(\b(\d+)(?:st|nd|rd|th)?\b)");
+    const auto n = number.match(rest);
+    const auto side = m.captured(1);
+    // The words offered are ones that work.
+    return QStringLiteral("Is the window in race time, or counted from the checkpoint? For race time, say “…, only %1 checkpoint %2”. Nothing changed.")
+        .arg(side == u"before" || side == u"prior to" ? QStringLiteral("before") : QStringLiteral("after"),
+             n.hasMatch() ? n.captured(1) : QStringLiteral("2"));
+}
 
 // The same command said twice ("previous tab, uh, go back one tab") is one command.
 bool SameCommand(const LocalIntent &a, const LocalIntent &b) {
@@ -1039,6 +1055,7 @@ bool Clause(const QString &clause, Parsed &out) {
         if (const auto m = window2.match(c); m.hasMatch()) {
             const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
             if (!(b > a)) { out.unknown = clause; return false; }
+            if (const auto problem = WindowOffsetProblem(c.mid(m.capturedEnd())); !problem.isEmpty()) { out.unknown = clause; out.problem = problem; return false; }
             out.steps.append({QStringLiteral("window"), QJsonObject{{"from_s", a}, {"to_s", b}}, {}});
             c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
             matched = true;
@@ -1068,6 +1085,7 @@ bool Clause(const QString &clause, Parsed &out) {
     if (const auto m = window.match(c); m.hasMatch()) {
         const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
         if (!(b > a)) { out.unknown = clause; return false; }
+        if (const auto problem = WindowOffsetProblem(c.mid(m.capturedEnd())); !problem.isEmpty()) { out.unknown = clause; out.problem = problem; return false; }
         out.steps.append({QStringLiteral("window"), QJsonObject{{"from_s", a}, {"to_s", b}}, {}});
         c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
         matched = true;
@@ -1085,6 +1103,7 @@ bool Clause(const QString &clause, Parsed &out) {
             if (const auto m = rx->match(c); m.hasMatch()) {
                 const double a = m.captured(1).toDouble(), b = m.captured(2).toDouble();
                 if (!(b > a)) { out.unknown = clause; return false; }
+                if (const auto problem = WindowOffsetProblem(c.mid(m.capturedEnd())); !problem.isEmpty()) { out.unknown = clause; out.problem = problem; return false; }
                 out.steps.append({QStringLiteral("window"), QJsonObject{{"from_s", a}, {"to_s", b}}, {}});
                 c = (c.left(m.capturedStart()) + u' ' + c.mid(m.capturedEnd())).simplified();
                 matched = true;
@@ -1311,6 +1330,10 @@ bool FromPlayhead(const LocalIntent &intent) {
 
 bool IsLocalProgramOrderProblem(const QString &problem) {
     return problem.contains(QLatin1String(" first, then ")) && problem.endsWith(QLatin1String(" on its own. Nothing changed."));
+}
+
+bool IsLocalWindowOffsetProblem(const QString &problem) {
+    return problem.startsWith(QLatin1String("Is the window in race time, or counted from the checkpoint?"));
 }
 
 QString LocalProgramOrderProblem(const QList<LocalProgramStep> &said) {
@@ -1604,12 +1627,14 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
         if (!pendingPart.isEmpty()) {
             Parsed joined = parsed;
             if (!Clause(pendingPart + u' ' + text, joined)) {
+                if (!joined.problem.isEmpty()) { problem = joined.problem; return {}; }
                 problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(pendingPart.left(80));
                 return {};
             }
             parsed = joined;
             pendingPart.clear();
         } else if (!Clause(text, parsed)) {
+            if (!parsed.problem.isEmpty()) { problem = parsed.problem; return {}; }
             problem = QStringLiteral("I did not understand “%1”. Nothing changed.").arg(
                 QString(parsed.unknown).replace(QRegularExpression(QStringLiteral("(?<=\\d)_(?=\\d)")), QStringLiteral(",")).left(80));
             return {};

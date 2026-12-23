@@ -50,6 +50,8 @@ bool LooksLikeLocalNumericScope(const QString &spoken);
 QString LocalProgramOrderProblem(const QList<LocalProgramStep> &said);
 // `problem` (from ParseLocalProgram) is one of those reasons: the parts were all understood, only their order is wrong.
 bool IsLocalProgramOrderProblem(const QString &problem);
+// `problem` asks whether "2 to 4 seconds before checkpoint 2" is race time or counted from the checkpoint.
+bool IsLocalWindowOffsetProblem(const QString &problem);
 
 // The repaired transcript (stage 1), for tests and tools.
 QString RepairSpoken(const QString &spoken);
