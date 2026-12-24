@@ -6,7 +6,7 @@
 
 namespace fvoice {
 constexpr int kInterface = 1;
-constexpr const char *kModuleVersion = "0.5.0-preview.67";
+constexpr const char *kModuleVersion = "0.5.0-preview.69";
 // Capabilities document (section 3); returns {"ok":true} or {"ok":false,"error":...}.
 std::string Init(const std::string &capabilities);
 bool HasAdvertisedCapability(const std::string &name);
