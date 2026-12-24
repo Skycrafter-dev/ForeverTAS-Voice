@@ -57,7 +57,9 @@ tools/build-native-qt.sh         # the same code against real Qt 6 (QT=<prefix>)
 
 The understanding code is ForeverTAS's own voice grammar (`grammar/`), compiled without Qt on a small Qt-compatible
 layer (`qtlite/`, over PCRE2 10.44). The interface between ForeverTAS and the module is in [INTERFACE.md](INTERFACE.md);
-`selftest/cases.jsonl` holds the requests ForeverTAS checks before it uses a module.
+`selftest/cases.jsonl` holds the requests ForeverTAS checks before it uses a module. One that fails makes that ForeverTAS
+refuse the module: `python3 tests/selftest_hosts.py build/wasm/forevertas-voice.wasm` checks them with the capabilities of
+the published version.
 
 ## Links
 

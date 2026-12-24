@@ -110,7 +110,9 @@ new natural angle expressions use its TMInterface preference; existing explicit 
 `{"cases": [{"request": {...}, "expect": {...}, "must": bool}]}`. When loading, the host runs every case through
 `fv_understand` with its own capabilities document: every key of `expect` must equal the answer's (`say`, `repaired`,
 `debug`, `id`, `module`, `interface` and `context_revision` are not compared), and the host's own answer check must accept
-the answer. Any failure rejects the module.
+the answer. Any failure rejects the module. A case is skipped only when its `expect` has a step whose capability the host
+lacks, never because of a context field: an expectation must hold on every host from `min_app` on
+(`tests/selftest_hosts.py`).
 
 ## 7. Module information (`fv_info`) and index entry
 `{"name": "forevertas-voice", "version", "interface": 1, "requires": [...], "changelog"}`. `requires` lists capabilities

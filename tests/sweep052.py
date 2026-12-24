@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 13), and close neighbours that must not change.
+"""Requests that ran as something else before 0.5.2 (sw-voicemod-1 to 14), and close neighbours that must not change.
 
 Usage: python3 tests/sweep052.py FV_NATIVE CAPABILITIES.json        (tools/build-native-qtlite.sh)
        python3 tests/sweep052.py MODULE.wasm CAPABILITIES.json
@@ -137,6 +137,15 @@ CASES = [
     *[(text, "") for text in ("find a bazooka", "find me a backwards bazooka", "set the target to a backwards bazooka", "use the bazooka target",
         "start a bazooka search", "search for a running bazooka at least 2 metres high", "minimum height 2 metres")],
 ]
+# 14: an angle follows the user's convention if the app says which one it is; 0.5.1 does not, and keeps the default. The
+# self-test, which every app has to pass, asks this only with the default (tests/selftest_hosts.py).
+FIELD = "orientation_condition_convention_v1"
+with open(sys.argv[2]) as f:
+    KNOWN = FIELD in [c["name"] for c in json.load(f)["context"]]
+ANGLES = [({FIELD: convention} if convention else {}, text, RULE(expr.replace("car.", car))) for convention, car in
+          (("tminterface", "car.tmi." if KNOWN else "car."), ("forevertas", "car."), (None, "car.")) for text, expr in (
+              ("require yaw above 20 degrees for the last 200 ms", "ticks_at_least(20, 20, deg(car.yaw) > 20)"),
+              ("require roll below 15 degrees for the last 5 ticks", "ticks_at_least(5, 5, deg(car.roll) < 15)"))]
 def request_for(text, speech, number, readings=()):
     return dict(interface=1, id=f"sweep052-{number}", context_revision=52, mode="speech" if speech else "typed", transcript=text,
                 final=True, native_final=speech, stable=speech, confidence=None, context={}, alternatives=list(readings))
@@ -149,10 +158,14 @@ def ask(requests):
     assert len(answers) == len(requests), (len(answers), len(requests))
     return answers
 requests = [request_for(text, speech, i * 2 + speech) for i, (text, _) in enumerate(CASES) for speech in (False, True)]
+wants = [want for _, want in CASES for _ in range(2)]
+for context, text, want in ANGLES:
+    for speech in (False, True):
+        requests.append({**request_for(text, speech, len(requests)), "context": context})
+        wants.append(want)
 answers = ask(requests)
 bad = 0
-for i, (request, answer) in enumerate(zip(requests, answers)):
-    text, want = CASES[i // 2]
+for request, want, answer in zip(requests, wants, answers):
     if isinstance(want, list):
         steps = answer.get("steps", [])
         ok = answer["kind"] == "program" and len(steps) == len(want) and all(
@@ -161,7 +174,7 @@ for i, (request, answer) in enumerate(zip(requests, answers)):
         ok = answer["kind"] != "program" and not answer.get("options") and str(answer.get("reason", "")).startswith(want or "")
     if not ok:
         bad += 1
-        print("WRONG", request["mode"], text, "\n  want", want, "\n  got ", json.dumps(answer)[:300])
+        print("WRONG", request["mode"], *request["context"].values(), request["transcript"], "\n  want", want, "\n  got ", json.dumps(answer)[:300])
 # 10: 60 over-long requests take no longer than 60 of 300 characters, give or take the start of the program (before: three
 # to five times as long)
 def seconds(unit, n, readings):
