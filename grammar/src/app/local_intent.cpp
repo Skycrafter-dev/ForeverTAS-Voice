@@ -2058,6 +2058,7 @@ static std::optional<LocalIntent> ParseLegacyIntent(const QString &raw, QString 
             {QStringLiteral("camera"), QStringLiteral("camera")}, {QStringLiteral("drawings"), QStringLiteral("drawings")},
             {QStringLiteral("whiteboard"), QStringLiteral("whiteboard")}, {QStringLiteral("attempts"), QStringLiteral("attempts")},
             {QStringLiteral("triggers"), QStringLiteral("triggers")}, {QStringLiteral("code"), QStringLiteral("code")},
+            {QStringLiteral("conditions"), QStringLiteral("conditions")},
             {QStringLiteral("graphics"), QStringLiteral("graphics")}, {QStringLiteral("tas"), QStringLiteral("tases")},
             {QStringLiteral("tas list"), QStringLiteral("tases")}, {QStringLiteral("race"), QStringLiteral("race")},
             {QStringLiteral("race view"), QStringLiteral("race")}, {QStringLiteral("manual drive"), QStringLiteral("manualDrive")},
