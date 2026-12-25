@@ -36,11 +36,6 @@ inline bool New62(const QString &name);
 inline bool Potential63(const QString &text);
 inline bool IsTicks63(const Command &command);
 inline std::optional<Command> ParseTicks63(const QString &surface,const QString &text);
-inline void BindBazooka64(const QJsonObject &context,const QJsonObject &descriptors,const QSet<QString> &fields);
-inline bool IsBazooka64(const Command &command);
-inline bool Potential64(const QString &text);
-inline std::optional<Command> ParseBazooka64(QString text);
-inline QString Resolve64(const QJsonObject &context,const QSet<QString> &fields);
 inline std::optional<Command> ParseDedicated62(const QString &text);
 inline QString Resolve62(const Command &command,const QJsonObject &context,const QSet<QString> &fields,
                          const QJsonObject &descriptor);
@@ -174,7 +169,7 @@ inline bool Potential(const QString &s) {
            either("steering", "hold") ||
            either("anti", "trigger") || either("pose", "tolerance") || s.contains("pose matches") ||
            LastCarMention(s) || LiveTarget60(s) || Unbound60(s) || Potential61(s) || Potential62(s) || PotentialWindow62(s) ||
-           Potential63(s) || Potential64(s) ||
+           Potential63(s) ||
            either("trajectory", "trail") || either("trajectory", "last") || either("trajectory", "tail") ||
            (s.contains("trail") && s.contains("behind") && s.contains("car")) ||
            either("comparison", "offset") ||
@@ -625,7 +620,6 @@ inline std::optional<Command> ParseUncached(const QString &original, bool prefer
     if (!command) command=ParseDedicated62(text);
     if (!command) command=ParseWindow62(text);
     if (!command) command=ParseTicks63(surface,text);
-    if (!command) command=ParseBazooka64(text);
     // Don't turn an established target setter into a .61-only clause when
     // this host has no new goal contract/live readiness. This also keeps
     // older, already-supported command combinations and N-best intact.
@@ -642,8 +636,7 @@ inline std::optional<Command> ParseUncached(const QString &original, bool prefer
             R"(^(?:(?:can|could|would|should|do|does|did|will|may|is|are|has|have) (?:i|we|you|it|this|that|there|the|pass|requiring|setting)\b|(?:how|what|when|where|why|which)\b))");
         if (WrittenQuestion(surface) ||
             ((New62(command->capability) || IsWindow62(*command) || IsTicks63(*command)) && question.match(surface).hasMatch()) ||
-            ((LastCarMention(text) || Unbound60(text) || New61(command->capability) || New62(command->capability) ||
-              IsBazooka64(*command)) &&
+            ((LastCarMention(text) || Unbound60(text) || New61(command->capability) || New62(command->capability)) &&
              question.match(text).hasMatch()))
             return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
     }
@@ -737,9 +730,6 @@ inline bool Advertised(const Command &command, const QJsonObject &descriptors) {
             if (!value.isString() || !found) return false;
         } else if (type=="bool" && New62(command.capability)) {
             if (key!="enabled" || !value.isBool() || !arg.value("required").toBool())return false;
-        } else if (type=="number" && IsBazooka64(command)) {
-            const auto v=value.toDouble();
-            if (!value.isDouble() || !std::isfinite(v) || v<arg.value("min").toDouble(v) || v>arg.value("max").toDouble(v)) return false;
         } else if (type=="integer") {
             const auto v=value.toDouble();
             if (!value.isDouble() || v!=std::floor(v) ||
@@ -789,7 +779,6 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
     const bool preferLegacyGoal=!descriptors.contains("setup.race_goal_v1") ||
                                 !context.contains("race_goal_choices_v1");
     const bool preferLegacyPanel=!descriptors.contains("setup.search_controls_panel_v1");
-    BindBazooka64(context,descriptors,contextFields);
     auto chosen=Parse(text,preferLegacyGoal,preferLegacyPanel);
     const bool compound=!chosen && ContainsFeatureClause(text,preferLegacyGoal,preferLegacyPanel);
     const auto rows=mode=="typed"?QJsonArray{}:request.value("alternatives").toArray();
@@ -840,11 +829,6 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
     if (disagreement || targetDisagreement || invalid)
         return Refusal(request,"The readings disagree about this setting. Nothing changed.","disagree");
     if (!chosen)return std::nullopt;
-    if (IsBazooka64(*chosen)) {
-        const auto why=!descriptors.contains(chosen->capability) ? chosen->name+" needs a newer ForeverTAS." :
-                       Resolve64(context,contextFields);
-        if (!why.isEmpty())return Refusal(request,why+" Nothing changed.");
-    }
     if (!chosen->error.isEmpty())return Refusal(request,chosen->error+" Nothing changed.","invalid");
     if (New61(chosen->capability) && descriptors.contains(chosen->capability)) {
         const auto why=Resolve61(*chosen,context,contextFields);
@@ -891,6 +875,5 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
 #include "module/post062_graphics.h"
 #include "module/post062_windows.h"
 #include "module/post063_ticks.h"
-#include "module/post064_bazooka.h"
 
 #endif

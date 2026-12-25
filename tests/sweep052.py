@@ -138,9 +138,6 @@ CASES = [
     ("start the search and require speed above 300 for the last 20 ticks", "Give that setting as its own command"),
     ("require body pitch rate above 100 degrees per second and start the search", "Give that setting as its own command"),
     ("is the body pitch rate above 3 radians per second?", ""), ("can i require body pitch rate above 100 degrees per second", ""),
-    # the Bazooka target without its context (tests/bazooka.py has the rest): nothing runs, and a search never starts
-    *[(text, "") for text in ("find a bazooka", "find me a backwards bazooka", "set the target to a backwards bazooka", "use the bazooka target",
-        "start a bazooka search", "search for a running bazooka at least 2 metres high", "minimum height 2 metres")],
 ]
 # 14: an angle follows the user's convention if the app says which one it is; 0.5.1 does not, and keeps the default. The
 # self-test, which every app has to pass, asks this only with the default (tests/selftest_hosts.py).

@@ -21,6 +21,10 @@ ALONE = [
     # Car pose has no second goal of its own point: the pose has a position
     "within pose tolerance go closest to the point", "when we're within pose tolerance choose the closest result to my configured point",
     "when the pose matches, find the shortest distance to the point",
+    # the Bazooka target
+    "find a bazooka", "find me a backwards bazooka", "set the target to a backwards bazooka", "use the bazooka target", "target a bazooka",
+    "start a bazooka search", "search for a running bazooka at least 2 metres high", "make the bazooka backwards", "minimum height 2 metres",
+    "make it a running one", "set the bazooka's minimum speed to 900 km/h",
 ]
 AFTER = [" and start the search", ", then go to 5 seconds"]
 
