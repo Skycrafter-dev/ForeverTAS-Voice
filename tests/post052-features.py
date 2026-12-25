@@ -22,7 +22,6 @@ missing = [
     "Make speed hold for 3 ticks",
     "Require speed to hold for four ticks",
     "Reject 1-tick ubers",
-    "Make direction hold for 6 ticks",
     "Set steering hold on pass 2 from 30 to 50 ms",
     "Hold steering on pass 2 for at least 30 ms",
     "Set trigger speed weight to 35 percent",
@@ -34,8 +33,6 @@ missing = [
     "Show the last two seconds of trajectory",
     "Set trajectory trail length to 2.5 seconds",
     "Set comparison offset to minus 120 milliseconds",
-    "Use keyboard steering on pass 2",
-    "Allow only left and straight keyboard steering on pass 2",
 ]
 angles = [
     ("Require TMInterface roll below 15 degrees", "deg(car.tmi.roll) < 15"),
@@ -45,13 +42,10 @@ angles = [
 ]
 invalid = [
     "Make speed hold for 0 ticks",
-    "Make direction hold for 300000 ticks",
     "Set steering hold on pass 2 from 55 to 30 ms",
     "Set steering hold on pass 2 from 31 to 60 ms",
     "Set trigger speed weight to 125 percent",
     "Add an anti-trigger for box 2 from 2.5 to 1.5 seconds",
-    "Allow only left and left keyboard steering on pass 2",
-    "Use keyboard steering on pass 0",
     "Require TMInterface roll below 420 degrees",
 ]
 compound = [

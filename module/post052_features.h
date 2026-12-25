@@ -97,12 +97,6 @@ inline bool LastCarMention(const QString &text) {
            text.contains("previous improvement") || text.contains("last_improvement");
 }
 
-inline bool KeyboardMention(const QString &text) {
-    return (text.contains("steer") && (text.contains("keyboard") || text.contains("digital"))) ||
-           ((text.contains("pass ") || text.contains("pass:") || text.endsWith(QLatin1String(" pass"))) &&
-             (text.contains("keyboard") || text.contains("arrow key") || text.contains("steering key") || text.contains("key state for inserted steering")));
-}
-
 inline bool LiveTarget60(const QString &text) {
     return text.contains("path follow") || text.contains("path-follow") ||
            text.contains("stunt points") || text.contains("stunts points") ||
@@ -179,13 +173,13 @@ inline bool Potential(const QString &s) {
     return either("hold", "tick") || either("reject", "uber") ||
            either("steering", "hold") ||
            either("anti", "trigger") || either("pose", "tolerance") || s.contains("pose matches") ||
-           LastCarMention(s) || KeyboardMention(s) || LiveTarget60(s) || Unbound60(s) || Potential61(s) || Potential62(s) || PotentialWindow62(s) ||
+           LastCarMention(s) || LiveTarget60(s) || Unbound60(s) || Potential61(s) || Potential62(s) || PotentialWindow62(s) ||
            Potential63(s) || Potential64(s) ||
            either("trajectory", "trail") || either("trajectory", "last") || either("trajectory", "tail") ||
            (s.contains("trail") && s.contains("behind") && s.contains("car")) ||
-           either("comparison", "offset") || either("keyboard", "steering") ||
+           either("comparison", "offset") ||
            s.contains("tminterface") || s.contains("tm interface") || s.contains(".tmi.") ||
-           either("speed", "tick") || either("direction", "tick") || either("uber", "tick") || either("steer", "digital") ||
+           either("speed", "tick") || either("uber", "tick") ||
            either("steer", "pass") || either("trigger", "percent") || either("trigger", "%") ||
            either("trigger", "weight") || (s.contains("trigger") && s.contains("speed")) ||
            (s.contains("box") && (s.contains("avoid") || s.contains("keep out") || s.contains("stay out") || s.contains("touch") || s.contains("enter"))) ||
@@ -199,14 +193,12 @@ inline bool Potential(const QString &s) {
 
 inline std::optional<Command> ParseCanonical(const QString &surface, const QString &text) {
     static const QRegularExpression hold(
-        R"(^(?:(?:make |require )?(?:the )?(speed|direction)(?: alignment)? (?:must hold|(?:to )?hold)|(?:hold|keep) (?:the )?(speed|direction)(?: alignment)?) for (?:at least )?([0-9]{1,6}) ticks?$)");
+        R"(^(?:(?:make |require )?(?:the )?speed (?:must hold|(?:to )?hold)|(?:hold|keep) (?:the )?speed) for (?:at least )?([0-9]{1,6}) ticks?$)");
     static const QRegularExpression rejectUber(R"(^reject (?:[1]|one)[ -]tick ubers?$)");
     if (const auto m=hold.match(text);m.hasMatch()) {
-        const auto ticks=Int(m.captured(3),1,16);
-        const auto kind=m.captured(1).isEmpty()?m.captured(2):m.captured(1);
-        const auto named=kind=="speed"?QStringLiteral("Speed hold"):QStringLiteral("Direction hold");
-        if (!ticks)return Invalid(named,"setup.velocity_hold_v1","Choose a whole number of ticks from 1 to 16.");
-        return Command{named,"setup.velocity_hold_v1",{{"kind",kind},{"ticks",*ticks}}, {}, false};
+        const auto ticks=Int(m.captured(1),1,16);
+        if (!ticks)return Invalid("Speed hold","setup.velocity_hold_v1","Choose a whole number of ticks from 1 to 16.");
+        return Command{"Speed hold","setup.velocity_hold_v1",{{"kind","speed"},{"ticks",*ticks}}, {}, false};
     }
     if (rejectUber.match(text).hasMatch())
         return Command{"Rejecting one-tick ubers","setup.velocity_hold_v1",{{"kind","speed"},{"ticks",2}}, {}, false};
@@ -231,24 +223,6 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
             return Invalid("Steering hold range","setup.steering_hold_v1","Use a pass number and a duration in 10 ms ticks.");
         return Command{"Steering hold range","setup.steering_hold_v1",
                        {{"pass_number",*pass},{m.captured(2)=="at least"?"minimum_ms":"maximum_ms",*duration}}, {}, false};
-    }
-
-    static const QRegularExpression keyboardAll(R"(^use keyboard steering on pass ([0-9]{1,3})$)");
-    static const QRegularExpression keyboardSubset(
-        R"(^allow only (left|straight|right)(?: and (left|straight|right))? keyboard steering on pass ([0-9]{1,3})$)");
-    if (const auto m=keyboardAll.match(text);m.hasMatch()) {
-        const auto pass=Int(m.captured(1),1,128);
-        if (!pass)return Invalid("Keyboard steering","setup.keyboard_steering_v1","Use a pass number from 1 to 128.");
-        return Command{"Keyboard steering","setup.keyboard_steering_v1",{{"pass_number",*pass}}, {}, false};
-    }
-    if (const auto m=keyboardSubset.match(text);m.hasMatch()) {
-        const auto pass=Int(m.captured(3),1,128);
-        const auto first=m.captured(1),second=m.captured(2);
-        if (!pass||first==second)
-            return Invalid("Keyboard steering","setup.keyboard_steering_v1","Choose distinct directions and a pass number.");
-        const auto bit=[](const QString &direction){return direction=="left"?1:direction=="straight"?2:direction=="right"?4:0;};
-        return Command{"Keyboard steering","setup.keyboard_steering_v1",
-                       {{"pass_number",*pass},{"directions",bit(first)|bit(second)}}, {}, false};
     }
 
     static const QRegularExpression weight(R"(^(?:set (?:the )?trigger (?:speed )?weight to|make (?:the )?trigger speed weight|use (?:a )?speed weight(?: of)?) ([0-9]{1,4}) ?(?:percent|%)(?: for (?:the )?trigger)?$)");
@@ -358,112 +332,6 @@ inline constexpr char kComparisonNeedsOrigin[] =
     "Specify the desired offset from the original replay timing, rather than a relative move.";
 
 inline std::optional<Command> ParseDedicated60(const QString &surface,const QString &t) {
-    if (KeyboardMention(t)) {
-        static constexpr auto cap="setup.keyboard_steering_v1";
-        static const QString pass=QStringLiteral(
-            R"((?:(?:the )?(?:added[ -]input )?pass (?:number )?([0-9]{1,3}|[a-z]{3,18})|(?:the )?([0-9]{1,3}(?:st|nd|rd|th)|[a-z]{3,18}) pass))");
-        const auto passNumber=[](const QString &cardinal,const QString &ordinal) {
-            if (cardinal.isEmpty())return Int(OrdinalNumber(ordinal),1,128);
-            if (const auto raw=Int(cardinal,1,128))return raw;
-            static const QStringList cardinals{"one","two","three","four","five","six","seven","eight","nine","ten",
-                 "eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"};
-            const auto idx=cardinals.indexOf(cardinal);
-            return idx<0?std::optional<int>{}:std::optional<int>{idx+1};
-        };
-        static const QString keys=QStringLiteral(
-            R"((?:the )?(?:keyboard(?: steering)?|digital steering|arrow keys(?: to steer| for steering)?|steering keys))");
-        static const QRegularExpression use(
-            QStringLiteral(R"(^(?:use|steer with) )")+keys+QStringLiteral(R"( (?:in|on|for) )")+pass+u'$');
-        static const QRegularExpression make(
-            QStringLiteral(R"(^(?:make|set|configure) )")+pass+QStringLiteral(R"( (?:to )?(?:use|steer with) )")+keys+u'$');
-        auto m=use.match(t);
-        if (!m.hasMatch())m=make.match(t);
-        static const QRegularExpression direct(
-            QStringLiteral(R"(^(?:keyboard|digital) steering (?:in|on|for) )")+pass+u'$');
-        if (!m.hasMatch())m=direct.match(t);
-        static const QRegularExpression insertDigital(
-            QStringLiteral(R"(^use digital (?:rather than (?:analogue|analog) )?steering for the inputs )")+
-            pass+QStringLiteral(R"( (?:adds|inserts)$)"));
-        if (!m.hasMatch())m=insertDigital.match(t);
-        if (m.hasMatch()) {
-            const auto idx=passNumber(m.captured(1),m.captured(2));
-            if (!idx)return Invalid("Keyboard steering",cap,"Name a pass from 1 to 128.");
-            return Command{"Keyboard steering",cap,{{"pass_number",*idx}}, {}, false};
-        }
-        static const QString direction=QStringLiteral(R"((?:hard )?(left|right|straight[ -]ahead|straight|neutral))");
-        static const QString separator=QStringLiteral(R"((?:,? (?:and|or) |, ))");
-        static const QString list=direction+QStringLiteral("(?:")+separator+direction+QStringLiteral(")?(?:")+
-                                  separator+direction+QStringLiteral(")?");
-        static const QString keyLabel=QStringLiteral(R"((?:arrow keys?|steering keys?|digital steering(?: inputs?)?|keyboard steering(?: inputs?)?))");
-        static const QRegularExpression limitPrefix(
-            QStringLiteral(R"(^(?:on|in|for) )")+pass+QStringLiteral(R"(,? (?:allow|use|enable|permit) only )")+
-            list+QStringLiteral(" ")+keyLabel+u'$');
-        static const QRegularExpression limitSuffix(
-            QStringLiteral(R"(^(?:allow|use|enable|permit) only )")+list+QStringLiteral(" ")+keyLabel+
-            QStringLiteral(R"( (?:on|in|for) )")+pass+u'$');
-        static const QRegularExpression choicesAfter(
-            QStringLiteral(R"(^(?:on|in|for) )")+pass+QStringLiteral(R"(,? (?:use|allow) )")+keyLabel+
-            QStringLiteral(R"(,? (?:but )?(?:leave|make|keep) )")+list+
-            QStringLiteral(R"( (?:as )?the only (?:options|choices|directions)$)"));
-        static const QRegularExpression oneKey(
-            QStringLiteral(R"(^(?:on|in|for) )")+pass+QStringLiteral(R"(,? (?:make|use|allow) )")+direction+
-            QStringLiteral(R"( (?:as )?the only (?:keyboard |digital )?steering key(?: (?:it can|to) (?:add|insert))?$)"));
-        static const QRegularExpression soleInserted(
-            QStringLiteral(R"(^(?:on|in|for) )")+pass+QStringLiteral(R"(,? (?:the only steering key (?:i want|to insert) is) )")+
-            direction+u'$');
-        static const QRegularExpression labelledChoice(
-            QStringLiteral("^")+pass+QStringLiteral(R"(:? (?:keyboard|digital) steering,? )")+list+
-            QStringLiteral(R"( only$)"));
-        static const QRegularExpression labelledKey(
-            QStringLiteral("^")+pass+QStringLiteral(": ")+direction+
-            QStringLiteral(R"( (?:keyboard |digital )?steering key only$)"));
-        static const QRegularExpression labelledInserted(
-            QStringLiteral("^")+pass+QStringLiteral(R"(: only (?:allow|use) (?:the )?)")+direction+
-            QStringLiteral(R"( key state for inserted steering$)"));
-        static const QRegularExpression endpointKeys(
-            QStringLiteral(R"(^(?:on|in|for) )")+pass+
-            QStringLiteral(R"(,? (?:let|allow) (?:the )?keyboard steering inputs (?:to )?go )")+list+
-            QStringLiteral(R"([.;] ?no (left|straight|right|neutral)$)"));
-        auto limited=limitPrefix.match(t);
-        int ordinal=1, first=3, count=3;
-        bool excluded=false;
-        if (!limited.hasMatch() && (limited=limitSuffix.match(t)).hasMatch()) {
-            ordinal=4;first=1;
-        }
-        if (!limited.hasMatch())limited=choicesAfter.match(t);
-        if (!limited.hasMatch())limited=labelledChoice.match(t);
-        if (!limited.hasMatch() && (limited=endpointKeys.match(t)).hasMatch())excluded=true;
-        if (!limited.hasMatch() && ((limited=oneKey.match(t)).hasMatch() ||
-              (limited=soleInserted.match(t)).hasMatch() || (limited=labelledKey.match(t)).hasMatch() ||
-              (limited=labelledInserted.match(t)).hasMatch()))count=1;
-        if (limited.hasMatch()) {
-            const auto idx=passNumber(limited.captured(ordinal),limited.captured(ordinal+1));
-            const auto bitFor=[](const QString &d){return d=="left"?1:d=="right"?4:2;};
-            int mask=0;
-            for (int i=first;i<first+count;++i) {
-                const auto d=limited.captured(i);
-                if (d.isEmpty())continue;
-                const int bit=bitFor(d);
-                if (mask&bit)return Invalid("Keyboard steering",cap,"Choose distinct directions.");
-                mask|=bit;
-            }
-            if (excluded && (mask&bitFor(limited.captured(6))))
-                return Invalid("Keyboard steering",cap,"A direction cannot be both allowed and excluded.");
-            if (!idx || !mask)return Invalid("Keyboard steering",cap,"Name a pass from 1 to 128 and its allowed directions.");
-            return Command{"Keyboard steering",cap,{{"pass_number",*idx},{"directions",mask}}, {}, false};
-        }
-        static const QRegularExpression allStates(
-            QStringLiteral(R"(^give )")+pass+
-            QStringLiteral(R"( all (?:3|three) digital steering states:? left,? straight,? and right$)"));
-        if (const auto match=allStates.match(t);match.hasMatch()) {
-            const auto idx=passNumber(match.captured(1),match.captured(2));
-            if (!idx)return Invalid("Keyboard steering",cap,"Name a pass from 1 to 128.");
-            return Command{"Keyboard steering",cap,{{"pass_number",*idx},{"directions",7}}, {}, false};
-        }
-        static const QRegularExpression noPass(
-            QStringLiteral(R"(^(?:use|steer with|switch to) )")+keys+u'$');
-        if (noPass.match(t).hasMatch())return Invalid("Keyboard steering",cap,"Say which pass to change.");
-    }
     if (LastCarMention(t)) {
         static constexpr auto cap="setup.last_improvement_condition_v1";
         const auto make=[](const QString &field,const QString &op) {
@@ -543,20 +411,16 @@ inline std::optional<Command> ParseNatural(const QString &t) {
     if (t.contains("tick")) {
         static const QRegularExpression speed(
             R"(^(?:only (?:count|score|accept) speed that (?:lasts|holds|persists)(?: for)?|require speed to (?:last|persist) for) (?:at least )?([0-9]{1,6}) ticks?$)");
-        static const QRegularExpression direction(
-            R"(^(?:require (?:the )?direction(?: alignment)? (?:to (?:last|stay aligned) )?for|only (?:count|score|accept) direction(?: alignment)? that (?:lasts|holds|persists)(?: for)?) (?:at least )?([0-9]{1,6}) ticks?$)");
         static const QRegularExpression spikes(
             R"(^(?:ignore|filter out|reject|discard|don't count|do not count) (?:the )?(?:1|one|single)[ -]tick (?:speed (?:spikes?|bursts?)|uber(?:bug)?s?)$)");
         static const QRegularExpression shorter(
             R"(^(?:ignore|filter out|reject|discard|don't count|do not count) (?:the )?speed (?:spikes?|bursts?) (?:shorter than|lasting under|lasting less than) ([0-9]{1,6}) ticks?$)");
         static const QRegularExpression setting(
-            R"(^(?:set|change) (?:the )?(speed|direction)(?: hold| persistence) to ([0-9]{1,6}) ticks?$)");
+            R"(^(?:set|change) (?:the )?speed(?: hold| persistence) to ([0-9]{1,6}) ticks?$)");
         if (const auto m=speed.match(t);m.hasMatch())
             return canonical(QStringLiteral("make speed hold for %1 ticks").arg(m.captured(1)));
-        if (const auto m=direction.match(t);m.hasMatch())
-            return canonical(QStringLiteral("make direction hold for %1 ticks").arg(m.captured(1)));
         if (const auto m=setting.match(t);m.hasMatch())
-            return canonical(QStringLiteral("make %1 hold for %2 ticks").arg(m.captured(1),m.captured(2)));
+            return canonical(QStringLiteral("make speed hold for %1 ticks").arg(m.captured(1)));
         if (spikes.match(t).hasMatch())return canonical(QStringLiteral("reject 1-tick ubers"));
         if (const auto m=shorter.match(t);m.hasMatch())
             return canonical(QStringLiteral("make speed hold for %1 ticks").arg(m.captured(1)));
@@ -607,28 +471,6 @@ inline std::optional<Command> ParseNatural(const QString &t) {
             return canonical(QStringLiteral("hold steering on pass %1 for %2 %3 %4")
                        .arg(m.captured(2), m.captured(1)=="minimum"?QStringLiteral("at least"):QStringLiteral("at most"),
                             m.captured(3),m.captured(4)));
-        static const QRegularExpression digital(
-            R"(^(?:switch|change|set) (?:the )?(?:pass ([0-9]{1,3})|([0-9]{1,3}(?:st|nd|rd|th)) pass)(?:'s)?(?: steering)? to (?:digital|keyboard)(?: steering)?$)");
-        static const QRegularExpression useDigital(QStringLiteral(
-            R"(^(?:steer with (?:the )?keyboard|use digital steering) (?:on|for) )")+namedPass+u'$');
-        if (const auto m=useDigital.match(t);m.hasMatch() && !pass(m).isEmpty())
-            return canonical(QStringLiteral("use keyboard steering on pass %1").arg(pass(m)));
-        static const QRegularExpression subset(
-            R"(^(?:on|for) (?:the )?(?:pass ([0-9]{1,3})|([0-9]{1,3}(?:st|nd|rd|th)) pass),? (?:allow|permit|use) only (left|straight|right)(?:(?:,? (?:and|or) |,? )(left|straight|right))?(?:(?:,? (?:and|or) |,? )(left|straight|right))? (?:keyboard|digital) steering(?: inputs?)?$)");
-        if (const auto m=digital.match(t);m.hasMatch() && !pass(m).isEmpty())
-            return canonical(QStringLiteral("use keyboard steering on pass %1").arg(pass(m)));
-        if (const auto m=subset.match(t);m.hasMatch() && !pass(m).isEmpty()) {
-            const auto idx=Int(pass(m),1,128);
-            auto mask=0;
-            for (int i=3;i<=5;++i) {
-                if (m.captured(i).isEmpty()) continue;
-                const auto bit=m.captured(i)=="left"?1:m.captured(i)=="straight"?2:4;
-                if (mask&bit) return Invalid("Keyboard steering","setup.keyboard_steering_v1","Choose distinct directions.");
-                mask|=bit;
-            }
-            if (!idx)return Invalid("Keyboard steering","setup.keyboard_steering_v1","Use a pass number from 1 to 128.");
-            return Command{"Keyboard steering","setup.keyboard_steering_v1",{{"pass_number",*idx},{"directions",mask}}, {}, false};
-        }
     }
     if (t.contains("trigger")) {
         static const QRegularExpression score(
@@ -801,7 +643,7 @@ inline std::optional<Command> ParseUncached(const QString &original, bool prefer
             R"(^(?:(?:can|could|would|should|do|does|did|will|may|is|are|has|have) (?:i|we|you|it|this|that|there|the|pass|requiring|setting)\b|(?:how|what|when|where|why|which)\b))");
         if (WrittenQuestion(surface) ||
             ((New62(command->capability) || IsWindow62(*command) || IsTicks63(*command)) && question.match(surface).hasMatch()) ||
-            ((LastCarMention(text) || KeyboardMention(text) || Unbound60(text) || New61(command->capability) || New62(command->capability) ||
+            ((LastCarMention(text) || Unbound60(text) || New61(command->capability) || New62(command->capability) ||
               IsBazooka64(*command)) &&
              question.match(text).hasMatch()))
             return Invalid(command->name,command->capability,"That sounds like a question about this setting.");
@@ -932,7 +774,7 @@ inline bool ContainsFeatureClause(const QString &source, bool preferLegacyGoal=f
         return false;
     };
     // A hard "then" separates clauses before a conjunction inside a
-    // duration range or permitted-directions list can split its arguments.
+    // duration range can split its arguments.
     return contains(hard) || contains(soft);
 }
 

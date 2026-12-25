@@ -20,8 +20,6 @@ valid = [
     ("Require speed to persist for five ticks", "velocity_hold_v1", {"kind":"speed","ticks":5}),
     ("Ignore single-tick speed spikes", "velocity_hold_v1", {"kind":"speed","ticks":2}),
     ("Don't count one-tick ubers", "velocity_hold_v1", {"kind":"speed","ticks":2}),
-    ("Require direction alignment for at least six ticks", "velocity_hold_v1", {"kind":"direction","ticks":6}),
-    ("Set direction hold to 3 ticks", "velocity_hold_v1", {"kind":"direction","ticks":3}),
     ("On the third pass, make steering last between forty and eighty milliseconds",
      "steering_hold_v1", {"pass_number":3,"minimum_ms":40,"maximum_ms":80}),
     ("For pass four make inserted steering hold between 0.03 and 0.06 seconds",
@@ -49,12 +47,7 @@ valid = [
     ("Set the comparison replay to play 240 ms later", "comparison_offset_v1", {"offset_ms":240}),
     ("Move the comparison 0.25 seconds earlier than its original replay", "comparison_offset_v1", {"offset_ms":-250}),
     ("Reset the comparison time offset", "comparison_offset_v1", {"offset_ms":0}),
-    ("Switch the second pass to digital steering", "keyboard_steering_v1", {"pass_number":2}),
-    ("On pass two permit only left or straight keyboard steering", "keyboard_steering_v1", {"pass_number":2,"directions":3}),
-    ("For the third pass use only left, straight, and right digital steering", "keyboard_steering_v1",
-     {"pass_number":3,"directions":7}),
     ("Hold the speed for five ticks", "velocity_hold_v1", {"kind":"speed","ticks":5}),
-    ("Keep the direction for four ticks", "velocity_hold_v1", {"kind":"direction","ticks":4}),
     ("Don't count speed bursts shorter than three ticks", "velocity_hold_v1", {"kind":"speed","ticks":3}),
     ("On pass two, hold steering between 20 and 40 ms", "steering_hold_v1",
      {"pass_number":2,"minimum_ms":20,"maximum_ms":40}),
@@ -75,7 +68,6 @@ valid = [
     ("Set the trajectory tail to 3 seconds", "trajectory_tail_v1", {"tail_ms":3000}),
     ("Show a three second trail behind the car", "trajectory_tail_v1", {"tail_ms":3000}),
     ("Set the comparison replay offset to plus 50 ms", "comparison_offset_v1", {"offset_ms":50}),
-    ("Steer with the keyboard on the second pass", "keyboard_steering_v1", {"pass_number":2}),
 ]
 angles = [
     ("Require roll to stay below twelve degrees using TMInterface angles", "deg(car.tmi.roll) < 12"),
@@ -93,16 +85,14 @@ invalid = [
     "Avoid the second box between 5 seconds and 1 second",
     "Require a lower speed than the last improvement's height",
     "Shorten the trajectory trail to 121 seconds",
-    "Delay the comparison car by 100 milliseconds",
     "Move the comparison 0.25 seconds earlier",
-    "On the third pass use only left and left keyboard steering",
     "Ignore single-tick speed spikes?!",
     "Require ForeverTAS roll under eleven degrees?",
     "Require TMInterface roll below 15 degrees?",
     "Can you require TMInterface roll below 15 degrees?",
     "Would you please require TMInterface roll below 15 degrees? !",
     "Require roll under 15 degrees using the ForeverTAS convention?!",
-    "Can you set direction hold to 3 ticks?",
+    "Can you set speed hold to 3 ticks?",
     "Could you reset the comparison time offset?",
     "On the third pass, hold steering between 20 and 45 milliseconds",
     "Make the trigger speed weight 120 percent",
@@ -134,17 +124,16 @@ for mode in ("typed","speech"):
         case(text,"invalid",mode=mode,preview_staged=True)
     for text in mixed:
         case(text,"mixed",mode=mode,preview_staged=True)
+    case("Delay the comparison car by 100 milliseconds","shift",mode=mode,preview_staged=True)
     case("Disable pass 2", "control",mode=mode)
     case("Set target to velocity", "control",mode=mode)
-    case("Allow left keyboard steering on the second pass", "no-write",mode=mode)
     case("How do I set the comparison replay to play 240 ms later?", "no-write",mode=mode)
 for text,alt,agree in [
         (valid[0][0],"Make speed hold for 4 ticks",True),
         (valid[0][0],"Only count speed that lasts at least five ticks",False),
-        (valid[14][0],"Keep out of box three from 1.5 s through 4 s",False),
-        (valid[24][0],"Set comparison offset to minus 150 milliseconds",True),
-        (valid[24][0],"Set comparison offset to 150 milliseconds",False),
-        (valid[29][0],"Allow only right and straight keyboard steering on pass 2",False),
+        (valid[12][0],"Keep out of box three from 1.5 s through 4 s",False),
+        (valid[22][0],"Set comparison offset to minus 150 milliseconds",True),
+        (valid[22][0],"Set comparison offset to 150 milliseconds",False),
         (angles[0][0],"Require TMInterface roll below 12 degrees",True),
         (angles[0][0],"Require ForeverTAS roll below 12 degrees",False),
         (angles[0][0],"Require TMInterface roll below 12 degrees?",False)]:
@@ -163,6 +152,8 @@ def exact(host,q,r,w,cap,vals):
         return "incorrect reply identity"
     if (w=="write" and host!="rc16") or (w=="angle" and host=="legacy") or (w=="rank" and host!="rc16"):
         w="newer"
+    if w=="shift":  # relative where the app offers that; else it must say what the time counts from
+        w,cap,vals=("write","comparison_shift_v1",{"delta_ms":100}) if host=="rc16" else ("invalid",None,None)
     if w=="regular":
         expr="deg(car.tmi.roll) < 15" if host!="legacy" and q["context"]["orientation_condition_convention_v1"]=="tminterface" else "deg(car.roll) < 15"
         cap="condition"

@@ -176,7 +176,6 @@ void WarmUp() {
         "only accept runs where Y is at least 82, start the search and ping me when speed improves by 5 kilometers per hour.",
         "first checkpoint compare selected history with comparison car",
         "one hundred and twenty three point five seconds",
-        "Can I use arrow keys on pass 2",
         "Add a Once condition from one to two seconds: less than half a second since the last restart.",
         "um restart when best reaches twelve point five",
         "Use the real car model",
