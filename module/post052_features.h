@@ -172,7 +172,7 @@ inline bool Potential(const QString &s) {
            either("comparison", "offset") ||
            either("speed", "tick") || either("uber", "tick") ||
            either("steer", "pass") || either("trigger", "percent") || either("trigger", "%") ||
-           either("trigger", "weight") || (s.contains("trigger") && s.contains("speed")) ||
+           either("trigger", "weight") || either("entry time", "speed") || (s.contains("trigger") && s.contains("speed")) ||
            (s.contains("box") && (s.contains("avoid") || s.contains("keep out") || s.contains("stay out") || s.contains("touch") || s.contains("enter"))) ||
            (s.contains("comparison") && (s.contains("delay") || s.contains("advance") || s.contains("earlier") ||
                                         s.contains("later") || s.contains("ahead") || s.contains("behind") ||
@@ -220,6 +220,16 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
         const auto percent=Int(m.captured(1),0,100);
         if (!percent)return Invalid("Trigger speed weight","setup.trigger_weight_v1","Use a weight from 0 to 100 percent.");
         return Command{"Trigger speed weight","setup.trigger_weight_v1",{{"speed_percent",*percent}}, {}};
+    }
+    // The same step chooses the built-in Custom target "Entry time + speed". Its weight is always written, so a request
+    // without one is asked again instead of resetting the number that is there.
+    static const QRegularExpression entry(
+        R"(^(?:(?:set|change|switch) (?:the )?target to|(?:use|select|choose|pick|switch to)) (?:the )?entry time ?(?:and|plus|[+&]) ?(?:entry )?speed(?: target)?(?:,? ?(?:(?:with|at) )?(?:a )?(?:speed weight (?:of |at )?)?([0-9]{1,4}) ?(?:percent|%)(?: (?:for )?speed| speed weight)?)?$)");
+    if (const auto m=entry.match(text);m.hasMatch()) {
+        const auto percent=Int(m.captured(1),0,100);
+        if (!percent)return Invalid("The Entry time + speed target","setup.trigger_weight_v1",
+            "Say how much the speed counts, from 0 to 100 percent: \"set the target to entry time and speed, 40 percent speed\".");
+        return Command{"The Entry time + speed target","setup.trigger_weight_v1",{{"speed_percent",*percent}}, {}};
     }
 
     static const QRegularExpression anti(
