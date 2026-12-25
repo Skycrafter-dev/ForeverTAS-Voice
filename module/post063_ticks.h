@@ -46,7 +46,7 @@ inline bool Potential63(const QString &t) {
 }
 
 inline Command Condition63(const QString &expr) {
-    return Command{QString::fromLatin1(kTicksName63),"setup.condition",{{"expr",expr}},{},false};
+    return Command{QString::fromLatin1(kTicksName63),"setup.condition",{{"expr",expr}},{}};
 }
 inline Command Invalid63(const char *why) { return Invalid(QString::fromLatin1(kTicksName63),{},QString::fromLatin1(why)); }
 

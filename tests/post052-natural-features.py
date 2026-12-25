@@ -68,13 +68,6 @@ valid = [
     ("Show a three second trail behind the car", "trajectory_tail_v1", {"tail_ms":3000}),
     ("Set the comparison replay offset to plus 50 ms", "comparison_offset_v1", {"offset_ms":50}),
 ]
-angles = [
-    ("Require roll to stay below twelve degrees using TMInterface angles", "deg(car.tmi.roll) < 12"),
-    ("Keep yaw at most 95 degrees in the TM Interface convention", "deg(car.tmi.yaw) <= 95"),
-    ("Set a condition that pitch is above minus six degrees using ForeverTAS angles", "deg(car.pitch) > -6"),
-    ("Require ForeverTAS roll under eleven degrees", "deg(car.roll) < 11"),
-    ("Only score if yaw stays at least 3 degrees by the ForeverTAS angle convention", "deg(car.yaw) >= 3"),
-]
 invalid = [
     "Only count speed that lasts for 17 ticks",
     "On the second pass make steering last between forty and thirty milliseconds",
@@ -86,11 +79,6 @@ invalid = [
     "Shorten the trajectory trail to 121 seconds",
     "Move the comparison 0.25 seconds earlier",
     "Ignore single-tick speed spikes?!",
-    "Require ForeverTAS roll under eleven degrees?",
-    "Require TMInterface roll below 15 degrees?",
-    "Can you require TMInterface roll below 15 degrees?",
-    "Would you please require TMInterface roll below 15 degrees? !",
-    "Require roll under 15 degrees using the ForeverTAS convention?!",
     "Can you set speed hold to 3 ticks?",
     "Could you reset the comparison time offset?",
     "On the third pass, hold steering between 20 and 45 milliseconds",
@@ -106,19 +94,16 @@ mixed = [
     "Show a three second trail behind the car and start the search",
 ]
 tests=[]
-def case(text,want,cap=None,params=None,mode="typed",convention="tminterface",**extra):
+def case(text,want,cap=None,params=None,mode="typed",**extra):
     req=dict(interface=1,id=f"p56-{len(tests)+1}",context_revision=56,transcript=text,mode=mode,final=True,
              confidence=None,native_final=mode=="speech",stable=mode=="speech",
-             context={"orientation_condition_convention_v1":convention},alternatives=[])
+             context={},alternatives=[])
     req.update(extra)
     tests.append((req,want,cap,params))
 for mode in ("typed","speech"):
-    for convention in ("forevertas","tminterface"):
-        for text,cap,params in valid:
-            case(text,"write",cap,params,mode,convention,preview_staged=True)
-        for text,expr in angles:
-            case(text,"angle","condition",{"expr":expr},mode,convention)
-        case("Require roll below 15 degrees","regular","condition",{},mode,convention)
+    for text,cap,params in valid:
+        case(text,"write",cap,params,mode,preview_staged=True)
+    case("Require roll below 15 degrees","condition","condition",{"expr":"deg(car.roll) < 15"},mode)
     for text in invalid:
         case(text,"invalid",mode=mode,preview_staged=True)
     for text in mixed:
@@ -132,14 +117,10 @@ for text,alt,agree in [
         (valid[0][0],"Only count speed that lasts at least five ticks",False),
         (valid[12][0],"Keep out of box three from 1.5 s through 4 s",False),
         (valid[21][0],"Set comparison offset to minus 150 milliseconds",True),
-        (valid[21][0],"Set comparison offset to 150 milliseconds",False),
-        (angles[0][0],"Require TMInterface roll below 12 degrees",True),
-        (angles[0][0],"Require ForeverTAS roll below 12 degrees",False),
-        (angles[0][0],"Require TMInterface roll below 12 degrees?",False)]:
+        (valid[21][0],"Set comparison offset to 150 milliseconds",False)]:
     mapping={r[0]:(r[1],r[2]) for r in valid}
-    mapping.update({r[0]:("condition",{"expr":r[1]}) for r in angles})
     cap,values=mapping[text]
-    case(text,("angle" if cap=="condition" else "write") if agree else "disagree",cap,values,
+    case(text,"write" if agree else "disagree",cap,values,
          mode="speech",preview_staged=True,alternatives=[{"text":text,"logprob":-1},{"text":alt,"logprob":-2}])
 case(valid[0][0],"none",mode="speech",final=False)
 case(valid[0][0],"none",mode="speech",pending={"token":"unrelated"})
@@ -149,16 +130,11 @@ no_fields=("options","chosen_text","allow_default","steps","intents")
 def exact(host,q,r,w,cap,vals):
     if (r.get("interface"),r.get("id"),r.get("context_revision"))!=(1,q["id"],56):
         return "incorrect reply identity"
-    if (w=="write" and host!="rc16") or (w=="angle" and host=="legacy") or (w=="rank" and host!="rc16"):
+    if w in ("write","rank") and host!="rc16":
         w="newer"
     if w=="shift":  # relative where the app offers that; else it must say what the time counts from
         w,cap,vals=("write","comparison_shift_v1",{"delta_ms":100}) if host=="rc16" else ("invalid",None,None)
-    if w=="regular":
-        expr="deg(car.tmi.roll) < 15" if host!="legacy" and q["context"]["orientation_condition_convention_v1"]=="tminterface" else "deg(car.roll) < 15"
-        cap="condition"
-        vals={"expr":expr}
-        w="write"
-    if w in ("write","angle"):
+    if w in ("write","condition"):
         if r.get("kind")!="program" or r.get("steps")!=[{"capability":"setup."+cap,"args":vals}]:
             return f"expected exact {cap} {vals}"
     elif w=="control":

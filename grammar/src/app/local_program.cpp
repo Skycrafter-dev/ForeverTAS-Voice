@@ -1465,10 +1465,9 @@ std::optional<LocalProgram> ParseLocalProgram(const QString &spoken, QString &pr
     if (trailQuestion.match(spoken).hasMatch()) { problem = QStringLiteral("Which one? Say it with its number or name."); return {}; }
     static const auto hypothetical = Rx(R"(\b(?:hypothetically|hypothetical|if it were|if it was|if the car were|imagine|pretend|in theory|theoretically)\b)");
     if (hypothetical.match(spoken).hasMatch()) { problem = QStringLiteral("That sounds hypothetical. Nothing changed."); return {}; }
-    // A literal coordinate-system name is an explicit choice, not
-    // conversational shorthand and not a sentence split at its dots.
+    // A property written out is not a sentence split at its dots.
     static const auto literalAngle=QRegularExpression(
-        R"(^(?:please +)?(?:(?:add|set) (?:(?:a|the) )?condition(?: that)? +|require +)((?:deg[(])?car[.](?:prev[.])?(?:tmi[.])?(?:pitch|roll|yaw))(\)?)[ \t]*(>=|<=|!=|==|=|>|<)[ \t]*(-?\d{1,7}(?:[.]\d{1,6})?)(?: please)?[.]?$)",
+        R"(^(?:please +)?(?:(?:add|set) (?:(?:a|the) )?condition(?: that)? +|require +)((?:deg[(])?car[.](?:prev[.])?(?:pitch|roll|yaw))(\)?)[ \t]*(>=|<=|!=|==|=|>|<)[ \t]*(-?\d{1,7}(?:[.]\d{1,6})?)(?: please)?[.]?$)",
         QRegularExpression::CaseInsensitiveOption);
     if (const auto match=literalAngle.match(spoken.trimmed());match.hasMatch()) {
         auto expr=match.captured(1).toLower();

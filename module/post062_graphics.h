@@ -46,7 +46,7 @@ inline std::optional<Command> ParseDedicated62(const QString &source) {
     const auto toCommand=[](bool wireframe, bool on) {
         return Command{wireframe?QStringLiteral("In-game wireframe overlay"):QStringLiteral("Real car model in Simplified"),
             wireframe?QString::fromLatin1(kInGameWireframe62):QString::fromLatin1(kSimplifiedRealCar62),
-            {{"enabled",on}}, {}, false};
+            {{"enabled",on}}, {}};
     };
 
     static const QRegularExpression questions(

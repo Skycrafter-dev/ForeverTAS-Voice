@@ -29,6 +29,13 @@ ALONE = [
     "use path follow as the scoring target for my loaded comparison", "set the target to path follow", "score by path follow",
     "switch the target to path-follow for the loaded comparison", "set the target to follow the comparison path", "choose path follow",
     "configure the target to follow my comparison path without starting a search",
+    # TMInterface's angles: the sign and zero of some differ, so they never pass for the app's own
+    "require TMInterface roll below 15 degrees", "only if deg(car.tmi.roll) < 15", "require TM interface pitch at least minus 4 degrees",
+    "require car.tmi.yaw < 20", "require deg(car.prev.tmi.pitch) > 3", "add a condition car.tmi.pitch < 0",
+    "require roll to stay below twelve degrees using TMInterface angles", "keep yaw at most 95 degrees in the TM Interface convention",
+    "show angles in the TMInterface convention", "use TMInterface angles", "require tmi yaw above 20 degrees",
+    "only when yaw is above 20 degrees in TMInterface",
+    "require yaw above 20 TMInterface degrees for the last 200 ms",
 ]
 AFTER = [" and start the search", ", then go to 5 seconds"]
 

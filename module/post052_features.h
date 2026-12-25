@@ -24,7 +24,6 @@ struct Command {
     QString capability;
     QJsonObject arguments;
     QString error;
-    bool needsAngleContext = false;
 };
 
 inline bool Potential61(const QString &text);
@@ -83,7 +82,7 @@ inline std::optional<int> Milliseconds(const QString &number, const QString &uni
 }
 
 inline Command Invalid(QString name, QString capability, QString error) {
-    return {std::move(name), std::move(capability), {}, std::move(error), false};
+    return {std::move(name), std::move(capability), {}, std::move(error)};
 }
 
 inline bool LastCarMention(const QString &text) {
@@ -171,7 +170,6 @@ inline bool Potential(const QString &s) {
            either("trajectory", "trail") || either("trajectory", "last") || either("trajectory", "tail") ||
            (s.contains("trail") && s.contains("behind") && s.contains("car")) ||
            either("comparison", "offset") ||
-           s.contains("tminterface") || s.contains("tm interface") || s.contains(".tmi.") ||
            either("speed", "tick") || either("uber", "tick") ||
            either("steer", "pass") || either("trigger", "percent") || either("trigger", "%") ||
            either("trigger", "weight") || (s.contains("trigger") && s.contains("speed")) ||
@@ -180,8 +178,7 @@ inline bool Potential(const QString &s) {
                                         s.contains("later") || s.contains("ahead") || s.contains("behind") ||
                                         s.contains("line up") || s.contains("shift") ||
                                         (s.contains("move") && s.contains(" by ")))) ||
-           (s.contains("trajectory") && (s.contains("whole") || s.contains("past") || s.contains("full"))) ||
-           (s.contains("forevertas") && (s.contains("angle") || s.contains("yaw") || s.contains("pitch") || s.contains("roll")));
+           (s.contains("trajectory") && (s.contains("whole") || s.contains("past") || s.contains("full")));
 }
 
 inline std::optional<Command> ParseCanonical(const QString &surface, const QString &text) {
@@ -191,10 +188,10 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     if (const auto m=hold.match(text);m.hasMatch()) {
         const auto ticks=Int(m.captured(1),1,16);
         if (!ticks)return Invalid("Speed hold","setup.velocity_hold_v1","Choose a whole number of ticks from 1 to 16.");
-        return Command{"Speed hold","setup.velocity_hold_v1",{{"kind","speed"},{"ticks",*ticks}}, {}, false};
+        return Command{"Speed hold","setup.velocity_hold_v1",{{"kind","speed"},{"ticks",*ticks}}, {}};
     }
     if (rejectUber.match(text).hasMatch())
-        return Command{"Rejecting one-tick ubers","setup.velocity_hold_v1",{{"kind","speed"},{"ticks",2}}, {}, false};
+        return Command{"Rejecting one-tick ubers","setup.velocity_hold_v1",{{"kind","speed"},{"ticks",2}}, {}};
 
     static const QRegularExpression steeringRange(
         R"(^set (?:the )?steering hold on pass ([0-9]{1,3}) from ([0-9]{1,7}(?:[.][0-9]{1,3})?)(?: (ms|s|milliseconds?|seconds?))? to ([0-9]{1,7}(?:[.][0-9]{1,3})?) (ms|s|milliseconds?|seconds?)$)");
@@ -207,7 +204,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
         if (!pass||!lo||!hi||*lo>*hi)
             return Invalid("Steering hold range","setup.steering_hold_v1","Use a pass number and an ordered range in 10 ms ticks.");
         return Command{"Steering hold range","setup.steering_hold_v1",
-                       {{"pass_number",*pass},{"minimum_ms",*lo},{"maximum_ms",*hi}}, {}, false};
+                       {{"pass_number",*pass},{"minimum_ms",*lo},{"maximum_ms",*hi}}, {}};
     }
     if (const auto m=steeringOne.match(text);m.hasMatch()) {
         const auto pass=Int(m.captured(1),1,128);
@@ -215,14 +212,14 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
         if (!pass||!duration)
             return Invalid("Steering hold range","setup.steering_hold_v1","Use a pass number and a duration in 10 ms ticks.");
         return Command{"Steering hold range","setup.steering_hold_v1",
-                       {{"pass_number",*pass},{m.captured(2)=="at least"?"minimum_ms":"maximum_ms",*duration}}, {}, false};
+                       {{"pass_number",*pass},{m.captured(2)=="at least"?"minimum_ms":"maximum_ms",*duration}}, {}};
     }
 
     static const QRegularExpression weight(R"(^(?:set (?:the )?trigger (?:speed )?weight to|make (?:the )?trigger speed weight|use (?:a )?speed weight(?: of)?) ([0-9]{1,4}) ?(?:percent|%)(?: for (?:the )?trigger)?$)");
     if (const auto m=weight.match(text);m.hasMatch()) {
         const auto percent=Int(m.captured(1),0,100);
         if (!percent)return Invalid("Trigger speed weight","setup.trigger_weight_v1","Use a weight from 0 to 100 percent.");
-        return Command{"Trigger speed weight","setup.trigger_weight_v1",{{"speed_percent",*percent}}, {}, false};
+        return Command{"Trigger speed weight","setup.trigger_weight_v1",{{"speed_percent",*percent}}, {}};
     }
 
     static const QRegularExpression anti(
@@ -233,7 +230,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
         const auto hi=Milliseconds(m.captured(4),m.captured(5),0,36000000,10);
         if (!box || !lo || !hi || *lo>=*hi)
             return Invalid("Anti-trigger rules","setup.anti_trigger_v1","Name a box and an increasing window in 10 ms ticks.");
-        return Command{"Anti-trigger rules","setup.anti_trigger_v1",{{"box_number",*box},{"from_ms",*lo},{"to_ms",*hi}}, {}, false};
+        return Command{"Anti-trigger rules","setup.anti_trigger_v1",{{"box_number",*box},{"from_ms",*lo},{"to_ms",*hi}}, {}};
     }
 
     static const QRegularExpression pose(
@@ -241,7 +238,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     if (const auto m=pose.match(text);m.hasMatch()) {
         const auto goal=m.captured(1);
         return Command{"Pose secondary goals","setup.pose_secondary_v1",
-                       {{"goal",goal.contains("time")?"time":"speed"}}, {}, false};
+                       {{"goal",goal.contains("time")?"time":"speed"}}, {}};
     }
 
     static const QRegularExpression trail(
@@ -249,7 +246,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     if (const auto m=trail.match(text);m.hasMatch() && text.contains("trajectory")) {
         const auto duration=Milliseconds(m.captured(1),m.captured(2),0,120000);
         if (!duration)return Invalid("Trajectory trail length","setup.trajectory_tail_v1","Use a whole-millisecond trail from 0 to 120 seconds.");
-        return Command{"Trajectory trail length","setup.trajectory_tail_v1",{{"tail_ms",*duration}}, {}, false};
+        return Command{"Trajectory trail length","setup.trajectory_tail_v1",{{"tail_ms",*duration}}, {}};
     }
 
     static const QRegularExpression offset(
@@ -257,7 +254,7 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     if (const auto m=offset.match(text);m.hasMatch()) {
         const auto ms=Milliseconds(m.captured(1),m.captured(2),-36000000,36000000);
         if (!ms)return Invalid("Comparison offset","setup.comparison_offset_v1","Use a signed, whole-millisecond comparison offset within ten hours.");
-        return Command{"Comparison offset","setup.comparison_offset_v1",{{"offset_ms",*ms}}, {}, false};
+        return Command{"Comparison offset","setup.comparison_offset_v1",{{"offset_ms",*ms}}, {}};
     }
 
     static const QRegularExpression lastHeight(
@@ -266,35 +263,16 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
         R"(^(?:require|only if|only score if) car[.](y|x|z|speed|yaw|pitch|roll) *(>=|<=|>|<|==|=|!=) *last_improvement[.](y|x|z|speed|yaw|pitch|roll)$)");
     if (const auto m=lastHeight.match(text);m.hasMatch()) {
         return Command{"Last-improvement conditions","setup.last_improvement_condition_v1",
-                      {{"expr",QStringLiteral("car.y %1 last_improvement.y").arg(m.captured(1)=="above"?">":"<")}}, {}, false};
+                      {{"expr",QStringLiteral("car.y %1 last_improvement.y").arg(m.captured(1)=="above"?">":"<")}}, {}};
     }
     // Preserve punctuation for an explicitly typed expression. This grammar
     // only admits a same-field comparison, not injected arbitrary source.
     if (const auto m=lastCode.match(surface.trimmed());m.hasMatch() && m.captured(1)==m.captured(3)) {
         const auto op=m.captured(2)=="=="?QStringLiteral("="):m.captured(2);
         return Command{"Last-improvement conditions","setup.last_improvement_condition_v1",
-                       {{"expr",QStringLiteral("car.%1 %2 last_improvement.%3").arg(m.captured(1),op,m.captured(3))}}, {}, false};
+                       {{"expr",QStringLiteral("car.%1 %2 last_improvement.%3").arg(m.captured(1),op,m.captured(3))}}, {}};
     }
 
-    static const QRegularExpression namedAngle(
-        R"(^(?:require|only if|only score if) (?:the )?(tminterface|tm interface|forevertas) (yaw|pitch|roll) (?:is )?(below|under|above|over|at least|at most|equal to) (-?[0-9]{1,3}(?:[.][0-9]{1,4})?) degrees?$)");
-    static const QRegularExpression tmiCode(
-        R"(^(?:require|only if|only score if) deg[(]car[.]tmi[.](yaw|pitch|roll)[)] *(>=|<=|>|<|==|=|!=) *(-?[0-9]{1,3}(?:[.][0-9]{1,4})?)$)");
-    auto angle=namedAngle.match(text);
-    const bool spoken=angle.hasMatch();
-    if (spoken || (angle=tmiCode.match(surface.trimmed())).hasMatch()) {
-        const auto axis=angle.captured(spoken?2:1),word=angle.captured(spoken?3:2),value=angle.captured(spoken?4:3);
-        const bool tmi=!spoken || angle.captured(1)!="forevertas";
-        const QString label=tmi?QStringLiteral("TMInterface angle conditions"):QStringLiteral("ForeverTAS angle conditions");
-        const auto op=word=="below"||word=="under"?QStringLiteral("<"):
-                      word=="above"||word=="over"?QStringLiteral(">"):
-                      word=="at least"?QStringLiteral(">="):word=="at most"?QStringLiteral("<="):
-                      word=="equal to"||word=="=="?QStringLiteral("="):word;
-        if (std::abs(value.toDouble())>360.0)
-            return Invalid(label,"setup.condition","Use an angle between minus 360 and 360 degrees.");
-        return Command{label,"setup.condition",
-                       {{"expr",QStringLiteral("deg(car.%1%2) %3 %4").arg(tmi?QStringLiteral("tmi."):QString{},axis,op,value)}}, {}, true};
-    }
     return std::nullopt;
 }
 
@@ -329,25 +307,12 @@ inline std::optional<Command> ParseDedicated60(const QString &surface,const QStr
         static constexpr auto cap="setup.last_improvement_condition_v1";
         const auto make=[](const QString &field,const QString &op) {
             return Command{"Last-improvement conditions","setup.last_improvement_condition_v1",
-                {{"expr",QStringLiteral("car.%1 %2 last_improvement.%1").arg(field,op)}}, {}, false};
+                {{"expr",QStringLiteral("car.%1 %2 last_improvement.%1").arg(field,op)}}, {}};
         };
         static const QRegularExpression addExpression(
             R"(^(?:add|set) (?:a|the) condition:? (car[.](?:x|y|z|speed|yaw|pitch|roll) *(?:>=|<=|>|<|==|=|!=) *last_improvement[.](?:x|y|z|speed|yaw|pitch|roll))[.!?]*$)");
         if (const auto m=addExpression.match(surface);m.hasMatch())
             return ParseCanonical(QStringLiteral("require ")+m.captured(1),t);
-        if (t.contains("forevertas")) {
-            static const QRegularExpression angleComparison(
-                R"(^(?:(?:using forevertas angles|in (?:the )?forevertas angle convention),? )?(?:require|keep (?:a|the) candidate only if) (?:the car(?:'s)?|its) (forevertas )?(yaw|pitch|roll) (?:to |is )?(no greater than|no less than|exceed|be above|be below|equal|greater than|less than|at least|at most) (?:the )?last (?:accepted )?improvement's (?:forevertas )?(yaw|pitch|roll)$)");
-            if (const auto m=angleComparison.match(t);m.hasMatch() &&
-                (t.startsWith(QLatin1String("using forevertas ")) || t.startsWith(QLatin1String("in the forevertas ")) ||
-                 t.startsWith(QLatin1String("in forevertas ")) || !m.captured(1).isEmpty()) && m.captured(2)==m.captured(4)) {
-                const auto op=m.captured(3);
-                return make(m.captured(2),op=="no greater than"||op=="at most"?QStringLiteral("<="):
-                    op=="no less than"||op=="at least"?QStringLiteral(">="):
-                    op=="exceed"||op=="be above"||op=="greater than"?QStringLiteral(">"):
-                    op=="equal"?QStringLiteral("="):QStringLiteral("<"));
-            }
-        }
         static const QString accepted=QStringLiteral(R"((?:the )?last (?:accepted )?improvement(?:'s speed| (?:car|run))?)");
         static const QString speedOrder=QStringLiteral(
             R"((faster than|slower than|at least as fast as|at most as fast as|no slower than|no faster than|as fast as))");
@@ -568,7 +533,7 @@ inline std::optional<Command> ParseNatural(const QString &t) {
             const auto ms=Milliseconds(amount,unit,0,36000000);
             if (!ms)return Invalid("Relative comparison shift",kComparisonShift,
                                     "Use a whole-millisecond shift no longer than ten hours.");
-            return Command{"Relative comparison shift",kComparisonShift,{{"delta_ms",earlier?-*ms:*ms}}, {}, false};
+            return Command{"Relative comparison shift",kComparisonShift,{{"delta_ms",earlier?-*ms:*ms}}, {}};
         };
         // A signed delta never falls through to the absolute setter. The
         // native host owns the starting offset and validates the final sum.
@@ -583,15 +548,6 @@ inline std::optional<Command> ParseNatural(const QString &t) {
         if (relative.match(t).hasMatch())
             return Invalid("Comparison offset","setup.comparison_offset_v1",kComparisonNeedsOrigin);
         if (zero.match(t).hasMatch())return canonical(QStringLiteral("set comparison offset to 0 ms"));
-    }
-    if (t.contains("tminterface") || t.contains("tm interface") || t.contains("forevertas")) {
-        static const QRegularExpression angular(
-            R"(^(?:(?:add|set) (?:a |the )?condition (?:that |where )?|keep |require |only (?:count|score) if )(?:the )?(yaw|pitch|roll) (?:is |stays? |to stay )?(above|below|under|over|at least|at most|equal to) ([+-]?[0-9]{1,3}(?:[.][0-9]{1,4})?) degrees? (?:using|in|by) (?:the )?(tminterface|tm interface|forevertas) (?:angles|angle convention|convention)$)");
-        if (const auto m=angular.match(t);m.hasMatch()) {
-            auto n=m.captured(3);
-            if (n.startsWith(u'+'))n=n.mid(1);
-            return canonical(QStringLiteral("require %1 %2 %3 %4 degrees").arg(m.captured(4),m.captured(1),m.captured(2),n));
-        }
     }
     return {};
 }
@@ -670,29 +626,6 @@ inline QJsonObject Refusal(const QJsonObject &request,const QString &why,const c
     result.insert("reason",why);
     if (request.value("preview_staged").toBool())result.insert("restore_preview",true);
     return result;
-}
-
-// Also protect angle conditions reached through the older condition
-// grammar: an explicit convention question is not an edit or a proposal.
-inline QJsonObject GuardExplicitAngleQuestions(const QJsonObject &request,QJsonObject answer) {
-    const auto source=request.value("transcript").toString().toLower();
-    if (!WrittenQuestion(source))return answer;
-    const bool named=source.contains("tminterface") || source.contains("tm interface") ||
-        source.contains(".tmi.") || source.contains("forevertas angle") ||
-        source.contains("forevertas convention");
-    if (!named)return answer;
-    const auto hasCondition=[](const QJsonArray &steps) {
-        for (const auto &step:steps) {
-            const auto cap=step.toObject().value("capability").toString();
-            if (cap=="setup.condition" || cap=="setup.review_condition_v1")return true;
-        }
-        return false;
-    };
-    bool writes=hasCondition(answer.value("steps").toArray());
-    for (const auto &option:answer.value("options").toArray())
-        writes=writes || hasCondition(option.toObject().value("steps").toArray());
-    if (writes)return Refusal(request,"That sounds like a question about the angle condition. Nothing changed.","invalid");
-    return answer;
 }
 
 inline bool Equivalent(const Command &a,const Command &b) {
@@ -842,8 +775,7 @@ inline std::optional<QJsonObject> Answer(const QJsonObject &request,
         if (!contextFields.contains(key) || !available.isBool() || !available.toBool())
             return Refusal(request,"This ForeverTAS can't verify clock or attempt windows. Nothing changed.");
     }
-    if (!Advertised(*chosen,descriptors) ||
-        (chosen->needsAngleContext && !contextFields.contains("orientation_condition_convention_v1"))) {
+    if (!Advertised(*chosen,descriptors)) {
         if (chosen->capability==QLatin1String(kComparisonShift))
             return Refusal(request,QString::fromLatin1(kComparisonNeedsOrigin)+" Nothing changed.","invalid");
         return Refusal(request,chosen->name+" needs a newer ForeverTAS. Nothing changed.");

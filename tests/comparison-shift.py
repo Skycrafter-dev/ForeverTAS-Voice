@@ -62,7 +62,7 @@ def add(text, capability=None, value=None, mode="typed", **overrides):
     q = dict(interface=1, id=f"p59-shift-{i}", context_revision=59000+i, mode=mode,
              transcript=text, final=True, native_final=mode=="speech", stable=mode=="speech",
              confidence=-1 if mode=="speech" else None, alternatives=[],
-             context={"orientation_condition_convention_v1":"forevertas"})
+             context={})
     q.update(overrides)
     tests.append((q, capability, value))
 

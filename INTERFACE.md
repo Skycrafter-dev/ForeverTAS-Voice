@@ -103,8 +103,7 @@ a default or executable choice. Pure read-only answers do not need this recovery
 "while height is at least 82, require roll below zero" produces one implication, not two plain conditions.
 An independent "only when speed is above 150 km/h" remains a plain scoring restriction; it may be
 combined with other setup settings but cannot schedule a command to execute when the car reaches that state.
-A latched "once" is not inferred. On a host advertising orientation_condition_convention_v1, only
-new natural angle expressions use its TMInterface preference; existing explicit names stay unchanged.
+A latched "once" is not inferred.
 
 ## 6. Self-test (`fv_selftest`)
 `{"cases": [{"request": {...}, "expect": {...}, "must": bool}]}`. When loading, the host runs every case through

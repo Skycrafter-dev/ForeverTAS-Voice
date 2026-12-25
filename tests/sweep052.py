@@ -116,6 +116,8 @@ CASES = [
         ("require speed above 300 for the last 20 ticks", f"ticks_at_least(20, 20, {SPEED} > 300)"),
         ("require speed above three hundred on at least one of the last twenty ticks", f"ticks_at_least(1, 20, {SPEED} > 300)"),
         ("require speed above 300 in at least 7 of the last 8 ticks", f"ticks_at_least(7, 8, {SPEED} > 300)"),
+        ("require yaw above 20 degrees for the last 200 ms", "ticks_at_least(20, 20, deg(car.yaw) > 20)"),
+        ("require roll below 15 degrees for the last 5 ticks", "ticks_at_least(5, 5, deg(car.roll) < 15)"),
         ("require the car airborne for 0.2 seconds", f"ticks_at_least(20, 20, {AIRBORNE})"),
         ("require speed above 300 or y above 20 for the last 200 ms", f"ticks_at_least(20, 20, {SPEED} > 300 or car.position.y > 20)"),
         ("require speed 10 ticks ago above 300", f"ticks_ago(10, {SPEED}) > 300"),
@@ -139,16 +141,12 @@ CASES = [
     ("require body pitch rate above 100 degrees per second and start the search", "Give that setting as its own command"),
     ("is the body pitch rate above 3 radians per second?", ""), ("can i require body pitch rate above 100 degrees per second", ""),
 ]
-# 14: an angle follows the user's convention if the app says which one it is; 0.5.1 does not, and keeps the default. The
-# self-test, which every app has to pass, asks this only with the default (tests/selftest_hosts.py).
-FIELD = "orientation_condition_convention_v1"
 with open(sys.argv[2]) as f:
     HOST = json.load(f)
-KNOWN = FIELD in [c["name"] for c in HOST["context"]]
 ARGS = {c["name"]: {a["name"]: a for a in c["args"]} for c in HOST["capabilities"]}
 CASES.append(("require speed to last for 5 ticks", [("setup.velocity_hold_v1", {"kind": "speed", "ticks": 5})]
               if "setup.velocity_hold_v1" in ARGS else "Speed hold needs a newer ForeverTAS"))
-# 15: a checkpoint of the map is its number in the race view, from 0
+# 14: a checkpoint of the map is its number in the race view, from 0
 NEAR = "setup.checkpoint_collision_distance_v1"
 SLOT = ARGS.get(NEAR, {}).get("checkpoint", {"min": 0, "max": -1})
 for n in (0, 1, 1023):
@@ -158,10 +156,6 @@ for n in (0, 1, 1023):
 CASES += [("require the car distance to checkpoint 1024 less than 5 metres", "Give a nonnegative distance"),
           ("require the car distance to the nearest checkpoint less than 5 metres", [(NEAR, {"millimetres": 5000, "relation": "lt"})]
            if NEAR in ARGS else "Checkpoint collision")]
-ANGLES = [({FIELD: convention} if convention else {}, text, RULE(expr.replace("car.", car))) for convention, car in
-          (("tminterface", "car.tmi." if KNOWN else "car."), ("forevertas", "car."), (None, "car.")) for text, expr in (
-              ("require yaw above 20 degrees for the last 200 ms", "ticks_at_least(20, 20, deg(car.yaw) > 20)"),
-              ("require roll below 15 degrees for the last 5 ticks", "ticks_at_least(5, 5, deg(car.roll) < 15)"))]
 def request_for(text, speech, number, readings=()):
     return dict(interface=1, id=f"sweep052-{number}", context_revision=52, mode="speech" if speech else "typed", transcript=text,
                 final=True, native_final=speech, stable=speech, confidence=None, context={}, alternatives=list(readings))
@@ -175,10 +169,6 @@ def ask(requests):
     return answers
 requests = [request_for(text, speech, i * 2 + speech) for i, (text, _) in enumerate(CASES) for speech in (False, True)]
 wants = [want for _, want in CASES for _ in range(2)]
-for context, text, want in ANGLES:
-    for speech in (False, True):
-        requests.append({**request_for(text, speech, len(requests)), "context": context})
-        wants.append(want)
 answers = ask(requests)
 bad = 0
 for request, want, answer in zip(requests, wants, answers):
@@ -190,7 +180,7 @@ for request, want, answer in zip(requests, wants, answers):
         ok = answer["kind"] != "program" and not answer.get("options") and str(answer.get("reason", "")).startswith(want or "")
     if not ok:
         bad += 1
-        print("WRONG", request["mode"], *request["context"].values(), request["transcript"], "\n  want", want, "\n  got ", json.dumps(answer)[:300])
+        print("WRONG", request["mode"], request["transcript"], "\n  want", want, "\n  got ", json.dumps(answer)[:300])
 # 10: 60 over-long requests take no longer than 60 of 300 characters, give or take the start of the program (before: three
 # to five times as long)
 def seconds(unit, n, readings):

@@ -140,7 +140,7 @@ inline std::optional<Command> ParseWindow62(const QString &t) {
         return Invalid("Search condition window",{},"Use one attempt-number or elapsed search-clock comparison.");
     return Command{"Search condition window","setup.condition",
        {{"expr",(once?QStringLiteral("once "):QStringLiteral("always "))+WindowSeconds62(*from)+u'-'+
-                   WindowSeconds62(*to)+QStringLiteral(": ")+test}}, {}, false};
+                   WindowSeconds62(*to)+QStringLiteral(": ")+test}}, {}};
 }
 
 inline bool IsWindow62(const Command &cmd) {

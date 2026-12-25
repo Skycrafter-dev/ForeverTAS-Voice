@@ -53,14 +53,14 @@ inline std::optional<Command> ParseDedicated61(const QString &t) {
     if (LiveTarget60(t)) {
         static const QRegularExpression goal(
             R"(^(?:(?:set|switch|change) (?:the |my )?(?:(?:evaluation|search|scoring) )?target to |(?:select|choose|pick|use) (?:(?:the |my )?(?:(?:evaluation|search|scoring) )?target )?|make |score by |score by using )stunts?[ -]points(?: (?:as|for) (?:the |my )?(?:(?:evaluation|search|scoring) )?target| (?:the |my )(?:(?:evaluation|search|scoring) )?target)?[.,]?(?: (?:and leave the search stopped|without (?:starting|running) (?:the |a )?search|just pick the target))?$)");
-        if (goal.match(t).hasMatch())return Command{"Race goal",kGoal61,{{"goal","stunt-points"}},{},false};
+        if (goal.match(t).hasMatch())return Command{"Race goal",kGoal61,{{"goal","stunt-points"}},{}};
     }
     if (t.contains("panel") || t.contains("search control")) {
         static const QRegularExpression visible(
             R"(^(show|open|reveal|bring up|bring|hide|close) (?:the |my )?(?:search controls(?: panel)?|start\s*(?:[/–-]| and | or | )\s*stop panel|panel (?:labelled|labeled|named) start\s*(?:[/–-]| and | )\s*stop)(?: back(?: into view)?)?(?:[.,]? (?:leave my search alone|without stopping the current search))?$)");
         if (const auto m=visible.match(t);m.hasMatch())
             return Command{"Search controls panel",kPanel61,{{"operation",
-                m.captured(1)==u"hide" || m.captured(1)==u"close"?QStringLiteral("hide"):QStringLiteral("show")}}, {}, false};
+                m.captured(1)==u"hide" || m.captured(1)==u"close"?QStringLiteral("hide"):QStringLiteral("show")}}, {}};
     }
     if (t.contains("checkpoint") && (t.contains("car") || t.contains("collision gap"))) {
         static const QString prefix=QStringLiteral(
@@ -111,7 +111,7 @@ inline std::optional<Command> ParseDedicated61(const QString &t) {
                           word==u"above"||word==u"over"||word==u"greater than"?QStringLiteral("gt"):QStringLiteral("lt");
             QJsonObject args{{"millimetres",*mm},{"relation",op}};
             if (cp)args.insert("checkpoint",*cp);
-            return Command{"Checkpoint collision distance",kDistance61,args,{},false};
+            return Command{"Checkpoint collision distance",kDistance61,args,{}};
         }
     }
     if (t.contains("comparison") && !t.contains("offset") && !t.contains("timing")) {
@@ -133,7 +133,7 @@ inline std::optional<Command> ParseDedicated61(const QString &t) {
             const auto type=!m.captured(1).isEmpty()?QStringLiteral("base"):
                 !m.captured(3).isEmpty()?QStringLiteral("pasted"):
                 !named.isEmpty()?QStringLiteral("tas"):QStringLiteral("history");
-            return Command{"Comparison inputs",kComparison61,{{"source_kind",type},{"source_name",named.isEmpty()?historyName:named}}, {}, false};
+            return Command{"Comparison inputs",kComparison61,{{"source_kind",type},{"source_name",named.isEmpty()?historyName:named}}, {}};
         }
     }
     return {};
