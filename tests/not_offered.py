@@ -25,6 +25,10 @@ ALONE = [
     "find a bazooka", "find me a backwards bazooka", "set the target to a backwards bazooka", "use the bazooka target", "target a bazooka",
     "start a bazooka search", "search for a running bazooka at least 2 metres high", "make the bazooka backwards", "minimum height 2 metres",
     "make it a running one", "set the bazooka's minimum speed to 900 km/h",
+    # the Path follow target
+    "use path follow as the scoring target for my loaded comparison", "set the target to path follow", "score by path follow",
+    "switch the target to path-follow for the loaded comparison", "set the target to follow the comparison path", "choose path follow",
+    "configure the target to follow my comparison path without starting a search",
 ]
 AFTER = [" and start the search", ", then go to 5 seconds"]
 

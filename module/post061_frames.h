@@ -10,7 +10,7 @@ inline constexpr char kPanel61[] = "setup.search_controls_panel_v1";
 inline constexpr char kComparison61[] = "setup.comparison_inputs_v1";
 
 inline bool Potential61(const QString &t) {
-    return LiveTarget60(t) || (t.contains("comparison path") && t.contains("target")) || (t.contains("checkpoint") &&
+    return LiveTarget60(t) || (t.contains("checkpoint") &&
                 ((t.contains("car") && (t.contains("collision") || t.contains("distance"))) ||
                  t.contains("collision gap"))) ||
            (t.contains("search control") || (t.contains("panel") && t.contains("start") && t.contains("stop"))) ||
@@ -52,15 +52,8 @@ inline std::optional<Command> ParseDedicated61(const QString &t) {
     if (!Potential61(t))return {};
     if (LiveTarget60(t)) {
         static const QRegularExpression goal(
-            R"(^(?:(?:set|switch|change) (?:the |my )?(?:(?:evaluation|search|scoring) )?target to |(?:select|choose|pick|use) (?:(?:the |my )?(?:(?:evaluation|search|scoring) )?target )?|make |score by |score by using )(path[ -]follow|stunts?[ -]points)(?: (?:as|for) (?:the |my )?(?:(?:evaluation|search|scoring) )?target| (?:the |my )(?:(?:evaluation|search|scoring) )?target)?(?: for (?:my |the )?(?:already[ -])?loaded comparison)?[.,]?(?: (?:and leave the search stopped|without (?:starting|running) (?:the |a )?search|just pick the target))?$)");
-        if (const auto m=goal.match(t);m.hasMatch())
-            return Command{"Race goal",kGoal61,{{"goal",m.captured(1).startsWith(QLatin1String("path"))
-                       ? QStringLiteral("path-follow") : QStringLiteral("stunt-points")}}, {}, false};
-    }
-    if (t.contains("comparison path") && t.contains("target")) {
-        static const QRegularExpression path(
-            R"(^(?:configure|set) (?:the )?target to follow (?:the |my )?comparison path(?: without starting (?:a |the )search)?$)");
-        if (path.match(t).hasMatch())return Command{"Race goal",kGoal61,{{"goal","path-follow"}},{},false};
+            R"(^(?:(?:set|switch|change) (?:the |my )?(?:(?:evaluation|search|scoring) )?target to |(?:select|choose|pick|use) (?:(?:the |my )?(?:(?:evaluation|search|scoring) )?target )?|make |score by |score by using )stunts?[ -]points(?: (?:as|for) (?:the |my )?(?:(?:evaluation|search|scoring) )?target| (?:the |my )(?:(?:evaluation|search|scoring) )?target)?[.,]?(?: (?:and leave the search stopped|without (?:starting|running) (?:the |a )?search|just pick the target))?$)");
+        if (goal.match(t).hasMatch())return Command{"Race goal",kGoal61,{{"goal","stunt-points"}},{},false};
     }
     if (t.contains("panel") || t.contains("search control")) {
         static const QRegularExpression visible(

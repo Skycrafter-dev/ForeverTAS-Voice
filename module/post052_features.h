@@ -93,8 +93,7 @@ inline bool LastCarMention(const QString &text) {
 }
 
 inline bool LiveTarget60(const QString &text) {
-    return text.contains("path follow") || text.contains("path-follow") ||
-           text.contains("stunt points") || text.contains("stunts points") ||
+    return text.contains("stunt points") || text.contains("stunts points") ||
            text.contains("stunt-points");
 }
 
@@ -156,8 +155,7 @@ inline bool Unbound60(const QString &text) {
     const auto old=forevertas::app::ParseLocalIntent(text,problem);
     using A=forevertas::app::LocalAction;
     if (old && old->action==A::SetTarget &&
-        (old->argument==u"stunt points" || old->argument==u"stunt-points" ||
-         old->argument==u"path follow" || old->argument==u"path-follow")) return false;
+        (old->argument==u"stunt points" || old->argument==u"stunt-points")) return false;
     return !old || forevertas::app::LocalActionEffect(old->action)!=forevertas::app::LocalEffect::Read;
 }
 
