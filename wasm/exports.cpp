@@ -186,8 +186,8 @@ void WarmUp() {
         "My inputs after 2 seconds should be 0.2 seconds later.",
         "Set the target to Stunt points.",
         "Start a finish-distance search with basic bruteforce measured at a tenth of a second.",
-        "require body pitch rate above 100 degrees per second for the last 5 ticks",
-        "require body roll rate below 2 radians per second",
+        "require local pitch rate above 100 degrees per second for the last 5 ticks",
+        "require local roll rate below 2 radians per second",
         "find a backwards bazooka, minimum height 2 metres",
     };
     int spoken = 4;  // the first ones also as a spoken final: its readings are compared by patterns of their own

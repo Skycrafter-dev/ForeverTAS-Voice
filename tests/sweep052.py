@@ -13,7 +13,7 @@ BACK = lambda ms: ("viewer.rewind", {"integer": ms})
 RANGE = lambda state, first, last: ("passes.set_range", {"argument": f"{state}:{last}", "integer": first})
 RULE = lambda expr: [("setup.condition", {"expr": expr})]
 AIRBORNE = " AND ".join(f"car.wheels.{w}.groundcontact = 0" for w in ("frontleft", "frontright", "backleft", "backright"))
-PITCH, SPEED = "car.velocity.body_pitch", "kmh(car.speed)"
+PITCH, SPEED = "car.velocity.localpitch", "kmh(car.speed)"
 INPUT = lambda line: ("tas.add_input", {"argument": line})
 ALERT = ("notifications.existing_job", {"integer": 500})
 LISTED, TAB, REPLAY = "Say one pass at a time", "Change the tab first, then", "Move the replay first, then"
@@ -100,13 +100,17 @@ CASES = [
     # 13: conditions on the spin about the car's own axes and on the latest ticks
     *[(text, RULE(expr)) for text, expr in (
         ("require body pitch rate above 100 degrees per second", f"deg({PITCH}) > 100"),
-        ("Require the car's body yaw speed to be at least 3 radians per second.", "car.velocity.body_yaw >= 3"),
-        ("only when body yaw rate is at most 90 degrees a second", "deg(car.velocity.body_yaw) <= 90"),
-        ("require body roll spin under 50 deg/s in either direction", "abs(deg(car.velocity.body_roll)) < 50"),
+        ("Require the car's body yaw speed to be at least 3 radians per second.", "car.velocity.localyaw >= 3"),
+        ("require local pitch rate above 100 degrees per second", f"deg({PITCH}) > 100"),
+        ("Only when the car's local roll rate is under 2 radians per second.", "car.velocity.localroll < 2"),
+        ("require localyaw above 3 radians per second", "car.velocity.localyaw > 3"),
+        ("require car.prev.velocity.localpitch > 3", "car.prev.velocity.localpitch > 3"),
+        ("only when body yaw rate is at most 90 degrees a second", "deg(car.velocity.localyaw) <= 90"),
+        ("require body roll spin under 50 deg/s in either direction", "abs(deg(car.velocity.localroll)) < 50"),
         ("only when it flips backwards faster than 300 degrees per second", f"deg({PITCH}) > 300"),
         ("only when the car flips forwards faster than 300 degrees per second", f"0 - deg({PITCH}) > 300"),
-        ("require the car rolls faster than 200 degrees per second", "abs(deg(car.velocity.body_roll)) > 200"),
-        ("require car.velocity.body_pitch > 3", f"{PITCH} > 3"),
+        ("require the car rolls faster than 200 degrees per second", "abs(deg(car.velocity.localroll)) > 200"),
+        ("require car.velocity.localpitch > 3", f"{PITCH} > 3"),
         ("add condition ticks_at_least(20, 20, car.wheels.backleft.groundcontact = 1)", "ticks_at_least(20, 20, car.wheels.backleft.groundcontact = 1)"),
         ("require car.speed - ticks_ago(10, car.speed) > 5", "car.speed - ticks_ago(10, car.speed) > 5"),
         ("require speed above 300 for the last 20 ticks", f"ticks_at_least(20, 20, {SPEED} > 300)"),
@@ -123,7 +127,9 @@ CASES = [
         ("only when the car dropped more than 3 metres in the last 0.3 seconds", "ticks_ago(30, car.y) - car.y > 3"),
         ("require the car to have flipped at least 80 degrees backwards in the last 8 ticks", f"deg(sum_ticks(8, {PITCH}) * 0.01) >= 80"),
         ("require the car flipped forwards at least 80 degrees over the last 8 ticks", f"0 - deg(sum_ticks(8, {PITCH}) * 0.01) >= 80"))],
-    ("require pitch rate above 100 degrees per second", "Say body pitch, body yaw or body roll rate"),
+    ("require pitch rate above 100 degrees per second", "Say local pitch, local yaw or local roll rate"),
+    ("require local pitch rate above 100", "Say the spin in degrees or radians per second"),
+    ("require car.velocity.body_pitch > 3", ""), ("what is the local pitch rate", None),
     ("require body pitch rate above 100", "Say the spin in degrees or radians per second"),
     ("require the car spins faster than 200 degrees per second", "Say which spin"),
     ("require speed above 300 for the last 40 ticks", "The latest ticks go back 1 to 32 ticks"),
@@ -132,7 +138,6 @@ CASES = [
     ("start the search and require speed above 300 for the last 20 ticks", "Give that setting as its own command"),
     ("require body pitch rate above 100 degrees per second and start the search", "Give that setting as its own command"),
     ("is the body pitch rate above 3 radians per second?", ""), ("can i require body pitch rate above 100 degrees per second", ""),
-    ("require speed to last for 5 ticks", [("setup.velocity_hold_v1", {"kind": "speed", "ticks": 5})]),
     # the Bazooka target without its context (tests/bazooka.py has the rest): nothing runs, and a search never starts
     *[(text, "") for text in ("find a bazooka", "find me a backwards bazooka", "set the target to a backwards bazooka", "use the bazooka target",
         "start a bazooka search", "search for a running bazooka at least 2 metres high", "minimum height 2 metres")],
@@ -141,7 +146,21 @@ CASES = [
 # self-test, which every app has to pass, asks this only with the default (tests/selftest_hosts.py).
 FIELD = "orientation_condition_convention_v1"
 with open(sys.argv[2]) as f:
-    KNOWN = FIELD in [c["name"] for c in json.load(f)["context"]]
+    HOST = json.load(f)
+KNOWN = FIELD in [c["name"] for c in HOST["context"]]
+ARGS = {c["name"]: {a["name"]: a for a in c["args"]} for c in HOST["capabilities"]}
+CASES.append(("require speed to last for 5 ticks", [("setup.velocity_hold_v1", {"kind": "speed", "ticks": 5})]
+              if "setup.velocity_hold_v1" in ARGS else "Speed hold needs a newer ForeverTAS"))
+# 15: a checkpoint of the map is its number in the race view, from 0
+NEAR = "setup.checkpoint_collision_distance_v1"
+SLOT = ARGS.get(NEAR, {}).get("checkpoint", {"min": 0, "max": -1})
+for n in (0, 1, 1023):
+    want = [(NEAR, {"checkpoint": n, "millimetres": 5000, "relation": "lt"})] if SLOT["min"] <= n <= SLOT["max"] else "Checkpoint collision"
+    CASES += [(text, want) for text in (
+        f"require the car distance to checkpoint {n} less than 5 metres", f"only keep runs when the car's collision distance to checkpoint slot {n} is under 5 m")]
+CASES += [("require the car distance to checkpoint 1024 less than 5 metres", "Give a nonnegative distance"),
+          ("require the car distance to the nearest checkpoint less than 5 metres", [(NEAR, {"millimetres": 5000, "relation": "lt"})]
+           if NEAR in ARGS else "Checkpoint collision")]
 ANGLES = [({FIELD: convention} if convention else {}, text, RULE(expr.replace("car.", car))) for convention, car in
           (("tminterface", "car.tmi." if KNOWN else "car."), ("forevertas", "car."), (None, "car.")) for text, expr in (
               ("require yaw above 20 degrees for the last 200 ms", "ticks_at_least(20, 20, deg(car.yaw) > 20)"),

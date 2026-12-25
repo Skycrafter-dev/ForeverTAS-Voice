@@ -18,6 +18,9 @@ ALONE = [
     "give pass 2 all three digital steering states: left, straight, and right", "make pass 2 use the arrow keys",
     "pass 2: right steering key only", "use digital rather than analogue steering for the inputs pass 2 adds",
     "let pass 2 steer like a keyboard", "only steer left on pass 2",
+    # Car pose has no second goal of its own point: the pose has a position
+    "within pose tolerance go closest to the point", "when we're within pose tolerance choose the closest result to my configured point",
+    "when the pose matches, find the shortest distance to the point",
 ]
 AFTER = [" and start the search", ", then go to 5 seconds"]
 

@@ -147,10 +147,16 @@ and incompatible targets refuse the whole edit. Approximate physics changes
 fidelity only on a device which offers it; it never changes the chosen device
 or starts a search.
 
+### Distance to a checkpoint
+
+`setup.checkpoint_collision_distance_v1` adds one condition on the distance between the car's collision shape and a checkpoint:
+`relation` (`lt`, `lte`, `gt`, `gte`), `millimetres`, and optionally `checkpoint`, the number of the checkpoint on the map, from 0
+as in the race view. Without `checkpoint` it is the nearest one.
+
 ### Latest ticks and spin
 
 Rules on the latest ticks (`ticks_at_least`, `ticks_ago`, `sum_ticks`, `max_ticks`, 1 to 32 ticks) and on the spin about
-the car's own axes (`car.velocity.body_pitch`, `body_yaw`, `body_roll`) are plain `setup.condition` steps, one per request.
+the car's own axes (`car.velocity.localpitch`, `localyaw`, `localroll`) are plain `setup.condition` steps, one per request.
 No capability announces them: a host whose condition compiler doesn't know the names refuses the step, and nothing changes.
 
 ### Bazooka target

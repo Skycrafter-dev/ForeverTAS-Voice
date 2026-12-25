@@ -109,10 +109,10 @@ inline std::optional<Command> ParseDedicated61(const QString &t) {
             const auto word=m.captured(pointFirst?2:1);
             const auto mm=Millimetres61(m.captured(pointFirst?3:2),m.captured(pointFirst?4:3));
             const auto slot=m.captured(pointFirst?1:4);
-            const auto cp=Int(slot,1,1024);
+            const auto cp=Int(slot,0,1023);
             if (!mm || (!slot.isEmpty() && !cp))
                 return Invalid("Checkpoint collision distance",kDistance61,
-                      "Give a nonnegative distance to the nearest millimetre and a map checkpoint from 1 to 1024.");
+                      "Give a nonnegative distance to the nearest millimetre and a map checkpoint from 0 to 1023, as numbered in the race view.");
             const auto op=word==u"at most"||word==u"no more than"||word==u"within"?QStringLiteral("lte"):
                           word==u"at least"||word==u"no less than"?QStringLiteral("gte"):
                           word==u"above"||word==u"over"||word==u"greater than"?QStringLiteral("gt"):QStringLiteral("lt");

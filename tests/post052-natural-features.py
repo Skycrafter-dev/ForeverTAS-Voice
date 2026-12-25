@@ -37,7 +37,6 @@ valid = [
     ("Don't enter box 4 from 0 to 200 ms", "anti_trigger_v1", {"box_number":4,"from_ms":0,"to_ms":200}),
     ("When the pose is within tolerance, pick the earliest hit", "pose_secondary_v1", {"goal":"time"}),
     ("Within pose tolerance favor the highest speed", "pose_secondary_v1", {"goal":"speed"}),
-    ("When we're within pose tolerance choose the closest result to my configured point", "pose_secondary_v1", {"goal":"point"}),
     ("Only score runs with higher Y than the last improvement", "last_improvement_condition_v1", {"expr":"car.y > last_improvement.y"}),
     ("Require a lower speed than the last improvement's speed", "last_improvement_condition_v1", {"expr":"car.speed < last_improvement.speed"}),
     ("Keep only the past two and a half seconds of the trajectory", "trajectory_tail_v1", {"tail_ms":2500}),
@@ -132,8 +131,8 @@ for text,alt,agree in [
         (valid[0][0],"Make speed hold for 4 ticks",True),
         (valid[0][0],"Only count speed that lasts at least five ticks",False),
         (valid[12][0],"Keep out of box three from 1.5 s through 4 s",False),
-        (valid[22][0],"Set comparison offset to minus 150 milliseconds",True),
-        (valid[22][0],"Set comparison offset to 150 milliseconds",False),
+        (valid[21][0],"Set comparison offset to minus 150 milliseconds",True),
+        (valid[21][0],"Set comparison offset to 150 milliseconds",False),
         (angles[0][0],"Require TMInterface roll below 12 degrees",True),
         (angles[0][0],"Require ForeverTAS roll below 12 degrees",False),
         (angles[0][0],"Require TMInterface roll below 12 degrees?",False)]:

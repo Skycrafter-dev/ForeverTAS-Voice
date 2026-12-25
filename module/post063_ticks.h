@@ -2,7 +2,7 @@
 #define FV_VOICE_POST063_TICKS_H
 
 // Conditions of ForeverTAS 0.5.2 that read the latest ticks (ticks_at_least, ticks_ago, sum_ticks, max_ticks) and the
-// spin about the car's own axes (car.velocity.body_pitch, body_yaw, body_roll). They use the setup.condition every host
+// spin about the car's own axes (car.velocity.localpitch, localyaw, localroll). They use the setup.condition every host
 // has: the host compiles the expression before it changes anything, so one without these names refuses the whole request.
 
 #include "app/local_program.h"
@@ -12,14 +12,14 @@ namespace fvoice::post052 {
 inline constexpr char kTicksName63[] = "Latest-ticks condition";
 inline constexpr char kTicksRange63[] = "The latest ticks go back 1 to 32 ticks (0.32 seconds), in whole ticks of 10 ms.";
 inline constexpr char kSpinUnit63[] = "Say the spin in degrees or radians per second.";
-inline constexpr char kSpinAxis63[] = "Say which spin: body pitch, body yaw or body roll rate.";
+inline constexpr char kSpinAxis63[] = "Say which spin: local pitch, local yaw or local roll rate.";
 
 inline bool Literal63(const QString &t) {
-    return t.contains("body_pitch") || t.contains("body_yaw") || t.contains("body_roll") || t.contains("ticks_at_least") ||
+    return t.contains("velocity.localpitch") || t.contains("velocity.localyaw") || t.contains("velocity.localroll") || t.contains("ticks_at_least") ||
            t.contains("ticks_ago") || t.contains("sum_ticks") || t.contains("max_ticks");
 }
 
-// Only an instruction to add a condition: "what is the body pitch rate" and "how long is a tick" stay questions, and an
+// Only an instruction to add a condition: "what is the local pitch rate" and "how long is a tick" stay questions, and an
 // alert or a playback command about ticks stays what it is.
 inline QString Rule63(const QString &t) {
     static const QRegularExpression lead(QStringLiteral(
@@ -41,7 +41,7 @@ inline bool Potential63(const QString &t) {
     if (!t.contains("pitch") && !t.contains("yaw") && !t.contains("roll") && !t.contains("spin") && !t.contains("flip") &&
         !t.contains("rotat") && !t.contains("turn")) return false;
     static const QRegularExpression spin(QStringLiteral(
-        R"(\bbody (?:pitch|yaw|roll)\b|\b(?:pitch|yaw|roll) (?:rate|spin|velocity|speed|angular|rotation)\b|\b(?:deg|degrees?|rad|radians?) ?(?:per|a|/) ?s)"));
+        R"(\b(?:body |local ?)(?:pitch|yaw|roll)\b|\b(?:pitch|yaw|roll) (?:rate|spin|velocity|speed|angular|rotation)\b|\b(?:deg|degrees?|rad|radians?) ?(?:per|a|/) ?s)"));
     return spin.match(t).hasMatch();
 }
 
@@ -105,20 +105,20 @@ inline Value63 Quantity63(const QString &words,const QString &unit) {
         return {{},"Say the height in metres."};
     }
     static const QRegularExpression spin(QStringLiteral(
-        R"(^(?:car )?(?:own )?(body |car-local |local |own )?(pitch|yaw|roll)(?: (rate|speed|spin|spin rate|spin speed|velocity|angular (?:velocity|speed|rate)|rotation (?:rate|speed)))?$)"));
+        R"(^(?:car )?(?:own )?(body |car-local |local ?|own )?(pitch|yaw|roll)(?: (rate|speed|spin|spin rate|spin speed|velocity|angular (?:velocity|speed|rate)|rotation (?:rate|speed)))?$)"));
     const auto m=spin.match(words);
     if (!m.hasMatch()) return {};
     static const QRegularExpression degrees(R"(^(?:degrees?|deg) ?(?:per|a|1|/) ?(?:second|sec|s)$)");
     static const QRegularExpression radians(R"(^(?:radians?|rad) ?(?:per|a|1|/) ?(?:second|sec|s)$)");
     const bool deg=degrees.match(unit).hasMatch();
     if (!deg && !radians.match(unit).hasMatch()) {
-        // "body yaw above 20 degrees" is no spin at all; "yaw rate above 3" is one without its unit.
+        // "local yaw above 20 degrees" is no spin at all; "yaw rate above 3" is one without its unit.
         if (m.captured(3).isEmpty() && m.captured(1).isEmpty()) return {};
         return {{},kSpinUnit63};
     }
     if (m.captured(1).isEmpty())
-        return {{},"Say body pitch, body yaw or body roll rate for the spin about the car's own axis."};
-    const auto read=QStringLiteral("car.velocity.body_")+m.captured(2);
+        return {{},"Say local pitch, local yaw or local roll rate for the spin about the car's own axis."};
+    const auto read=QStringLiteral("car.velocity.local")+m.captured(2);
     return {deg ? QStringLiteral("deg(%1)").arg(read) : read};
 }
 
@@ -161,7 +161,7 @@ inline std::optional<Command> ParseLiteral63(const QString &surface) {
         if (depth<0) break;
     }
     if (depth!=0 || !plain.match(expr).hasMatch() || !compares.match(expr).hasMatch())
-        return Invalid63("Write it as one condition, for example car.velocity.body_pitch > 3.");
+        return Invalid63("Write it as one condition, for example car.velocity.localpitch > 3.");
     if (expr.contains("inside(") || expr.contains("outside(") || expr.contains("avoids("))
         return Invalid63("By voice, a box can't be checked over the latest ticks.");
     return Condition63(expr);
@@ -216,7 +216,7 @@ inline std::optional<Command> ParseTicks63(const QString &surface,const QString 
         if (!axis) return Invalid63("Say how it turned: flipped forwards or backwards, rolled or yawed.");
         const int n=Ticks63(m.captured(7),m.captured(8),1,32);
         if (n<0) return Invalid63(kTicksRange63);
-        auto sum=QStringLiteral("sum_ticks(%1, car.velocity.body_%2) * 0.01").arg(n).arg(QLatin1String(axis));
+        auto sum=QStringLiteral("sum_ticks(%1, car.velocity.local%2) * 0.01").arg(n).arg(QLatin1String(axis));
         if (m.captured(5).startsWith(u'd')) sum=QStringLiteral("deg(%1)").arg(sum);
         const auto rest=u' '+(m.captured(3).isEmpty() ? QStringLiteral(">=") : Compare63(m.captured(3)))+u' '+m.captured(4);
         if (way.startsWith(u'b')) return Condition63(sum+rest);
@@ -250,7 +250,7 @@ inline std::optional<Command> ParseTicks63(const QString &surface,const QString 
         const auto which=m.captured(1);
         const int n=Ticks63(m.captured(3),m.captured(4),1,32);
         const auto q=Quantity63(m.captured(2),m.captured(7));
-        if (q.expr.isEmpty() && !q.problem) return Invalid63("Say speed, height or a body pitch, yaw or roll rate over the latest ticks.");
+        if (q.expr.isEmpty() && !q.problem) return Invalid63("Say speed, height or a local pitch, yaw or roll rate over the latest ticks.");
         if (!q.problem && n<0) return Invalid63(kTicksRange63);
         const auto rest=u' '+Compare63(m.captured(5))+u' '+m.captured(6);
         return value(q,[&](const QString &v) {
@@ -272,7 +272,7 @@ inline std::optional<Command> ParseTicks63(const QString &surface,const QString 
     if (m.hasMatch()) {
         const int n=Ticks63(m.captured(last?5:2),m.captured(last?6:3),0,31);
         const auto q=Quantity63(m.captured(1),m.captured(last?4:6));
-        if (q.expr.isEmpty() && !q.problem) return Invalid63("Say speed, height or a body pitch, yaw or roll rate some ticks ago.");
+        if (q.expr.isEmpty() && !q.problem) return Invalid63("Say speed, height or a local pitch, yaw or roll rate some ticks ago.");
         if (!q.problem && n<0) return Invalid63("A value can be read 0 to 31 ticks ago (0.31 seconds), in whole ticks of 10 ms.");
         return value(q,[&](const QString &v) {
             return QStringLiteral("ticks_ago(%1, %2) ").arg(n).arg(v)+Compare63(m.captured(last?2:4))+u' '+m.captured(last?3:5);
@@ -291,7 +291,7 @@ inline std::optional<Command> ParseTicks63(const QString &surface,const QString 
         static const QRegularExpression plain(QStringLiteral(R"(^([a-z][a-z -]{0,40}?))")+Is63()+Relation63()+u' '+Number63()+unit+u'$');
         Value63 rule;
         if (const auto p=plain.match(words);p.hasMatch() && (words.contains("pitch") || words.contains("yaw") || words.contains("roll")))
-            if (const auto q=Quantity63(p.captured(1),p.captured(4));q.problem || q.expr.contains("body_"))
+            if (const auto q=Quantity63(p.captured(1),p.captured(4));q.problem || q.expr.contains("velocity.local"))
                 rule=q.problem ? q : Value63{q.expr+u' '+Compare63(p.captured(2))+u' '+p.captured(3)};
         if (rule.expr.isEmpty() && !rule.problem) rule=OneTick63(words);
         if (rule.problem) return Invalid63(rule.problem);
@@ -314,7 +314,7 @@ inline std::optional<Command> ParseTicks63(const QString &surface,const QString 
         QStringLiteral(R"(( (?:in either direction|either way|in any direction))?$)"));
     if (const auto s=now.match(r);s.hasMatch()) {
         const auto q=Quantity63(s.captured(1),s.captured(4));
-        if (!q.problem && !q.expr.contains("body_")) return {};  // speed and height have their own rules
+        if (!q.problem && !q.expr.contains("velocity.local")) return {};  // speed and height have their own rules
         const auto rest=u' '+Compare63(s.captured(2))+u' '+s.captured(3);
         return value(q,[&](const QString &v) {
             return (s.captured(5).isEmpty() ? v : QStringLiteral("abs(%1)").arg(v))+rest;

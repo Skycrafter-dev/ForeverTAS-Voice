@@ -244,11 +244,11 @@ inline std::optional<Command> ParseCanonical(const QString &surface, const QStri
     }
 
     static const QRegularExpression pose(
-        R"(^(?:within|inside) (?:the )?pose tolerance ?(?:, )?(maximize speed|go (?:as fast as possible|for maximum speed)|find the earliest time|minimize time|go for minimum time|go closest to the point)$)");
+        R"(^(?:within|inside) (?:the )?pose tolerance ?(?:, )?(maximize speed|go (?:as fast as possible|for maximum speed)|find the earliest time|minimize time|go for minimum time)$)");
     if (const auto m=pose.match(text);m.hasMatch()) {
         const auto goal=m.captured(1);
         return Command{"Pose secondary goals","setup.pose_secondary_v1",
-                       {{"goal",goal.contains("time")?"time":goal.contains("point")?"point":"speed"}}, {}, false};
+                       {{"goal",goal.contains("time")?"time":"speed"}}, {}, false};
     }
 
     static const QRegularExpression trail(
@@ -508,12 +508,11 @@ inline std::optional<Command> ParseNatural(const QString &t) {
     }
     if (t.contains("pose") && (t.contains("tolerance") || t.contains("pose matches"))) {
         static const QRegularExpression secondary(
-            R"(^(?:(?:within|inside) (?:the )?pose tolerance|when (?:the )?pose is within (?:the )?tolerance|when we(?: are|\x27re) within (?:the )?pose tolerance|when (?:the )?pose matches),? (?:(?:favor|prefer|aim for|pick|choose|find) )?(?:(?:the )?(highest speed|fastest (?:one|1|result|run)|earliest (?:hit|result|one|1|run)|closest result to (?:the|my) (?:configured )?point|shortest distance to (?:the|my) (?:configured )?point))$)");
+            R"(^(?:(?:within|inside) (?:the )?pose tolerance|when (?:the )?pose is within (?:the )?tolerance|when we(?: are|\x27re) within (?:the )?pose tolerance|when (?:the )?pose matches),? (?:(?:favor|prefer|aim for|pick|choose|find) )?(?:(?:the )?(highest speed|fastest (?:one|1|result|run)|earliest (?:hit|result|one|1|run)))$)");
         if (const auto m=secondary.match(t);m.hasMatch()) {
             const auto goal=m.captured(1);
             return canonical(QStringLiteral("within pose tolerance ") + (goal.contains("earliest")
-                ?QStringLiteral("find the earliest time"):goal.contains("point")
-                ?QStringLiteral("go closest to the point"):QStringLiteral("maximize speed")));
+                ?QStringLiteral("find the earliest time"):QStringLiteral("maximize speed")));
         }
     }
     if (t.contains("last improvement")) {
